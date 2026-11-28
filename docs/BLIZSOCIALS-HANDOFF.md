@@ -51,3 +51,21 @@ See "Priority plan" in the Claude project doc claude/blizsocials-automations-nex
 5. YouTube comments tab in Inbox (read now; reply needs youtube.force-ssl scope added to Google verification).
 6. Speed: Results hero loads every client's posts; consider a server-side cache table filled by the snapshot job.
 7. Then TikTok, LinkedIn, Pinterest, Google Business reports and inbox tabs as approvals arrive.
+
+## Free hosting setup (decided 28 Nov 2026, not built yet)
+Goal: ₦0 a month, nothing that sleeps, nightly backups. Oracle Always Free was ruled out: Diana is in Nigeria and her card is a US virtual card, which Oracle almost always declines (location mismatch, virtual card). Only Oracle and Google e2-micro are genuinely always-free servers in 2026; AWS is 6 months, Koyeb closed free sign-ups after the Mistral acquisition, Render free sleeps and has no free workers.
+
+| Job | Free tool | Notes |
+|---|---|---|
+| Web app (Next.js) | Vercel Hobby (current) | Hobby is non-commercial by Vercel's rules; keep a fallback ready (move web to the Google VM or another host) |
+| Worker (BullMQ: DMs, scheduled posts) | Google Cloud e2-micro, Always Free | Must be in a US region (us-central1, us-west1 or us-east1); 1 GB RAM, 30 GB disk; Diana can sign up from Nigeria |
+| Redis (queue) | Same Google VM | Avoids Upstash free command limits (BullMQ polls constantly) |
+| Postgres | Neon or Supabase free | Small DB; daily use keeps it awake. Confirm current limits when setting up |
+| Video and image files | Cloudflare R2 free | No egress fees when Instagram/TikTok fetch files; replaces Vercel Blob over time |
+| Nightly backups | GitHub Actions cron | pg_dump at 2 AM Lagos to R2 and Google Drive (blizsocials@gmail.com), keep 30 days; restore test first Monday monthly |
+| Alerts | UptimeRobot free | Site and worker health, emails blizsocials@gmail.com and grace.ese@blizsocials.com |
+| Secrets | Bitwarden free | Diana's account; never only in Vercel or Northflank |
+
+Google Cloud sign-up for Diana: https://cloud.google.com/free. First try country Nigeria with her Nigerian address and the US virtual card; if refused, try once with country United States and the card's US billing address; if both fail, stop (fallback: $5 to $7 a month server such as DigitalOcean from January). Diana enters the card and passwords herself.
+
+Setup order once Google works: 1) create e2-micro (US region), install Node, Redis, the worker (systemd), 2) Diana creates Neon; migrate DB (pg_dump/restore), update DATABASE_URL in Vercel and the worker, 3) Diana creates Cloudflare and UptimeRobot; wire R2, backups (GitHub Actions secrets set by Diana), alerts, 4) retire Northflank worker, 5) update this file and the project doc.
