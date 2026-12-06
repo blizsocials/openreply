@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db/client";
 import { createInstagramContext } from "@/lib/instagram/provider";
 import { getUserInfo } from "@/lib/instagram/provider";
+import { recordDailyReach } from "@/lib/reports/daily-reach";
 import {
   backfillFollowerHistory,
   recordFollowerSnapshot,
@@ -45,6 +46,7 @@ export async function GET(request: NextRequest) {
 
   let recorded = 0;
   let backfilled = 0;
+  let reachDays = 0;
   const failures: Array<{ username: string; reason: string }> = [];
 
   for (const account of accounts) {
@@ -66,6 +68,8 @@ export async function GET(request: NextRequest) {
           });
         continue;
       }
+      // Keep daily reach too. A failure here must never stop the follower count.
+      reachDays += await recordDailyReach(account.id, token, account.instagramId).catch(() => 0);
       const info = await getUserInfo({ context: token });
 
       if (typeof info.followers_count !== "number") {
@@ -114,6 +118,7 @@ export async function GET(request: NextRequest) {
       accounts: accounts.length,
       recorded,
       backfilled,
+      reachDays,
       failures,
     },
   });

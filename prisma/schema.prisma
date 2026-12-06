@@ -160,6 +160,7 @@ model InstagramAccount {
   dmLogs      DmLog[]
   linkClicks  LinkClick[]
   followerSnapshots FollowerSnapshot[]
+  dailyReach        AccountDailyReach[]
 
   @@index([workspaceId])
 }
@@ -176,6 +177,23 @@ model FollowerSnapshot {
   /// True when the row was reconstructed from follower_count insight deltas
   /// rather than observed directly, so it can be corrected later.
   backfilled         Boolean  @default(false)
+  createdAt          DateTime @default(now())
+
+  instagramAccount InstagramAccount @relation(fields: [instagramAccountId], references: [id], onDelete: Cascade)
+
+  @@unique([instagramAccountId, date])
+  @@index([instagramAccountId, date])
+}
+
+/// One row per account per day with that day's reach, kept by the nightly job.
+/// Instagram only keeps about 30 days of account insights, so this table is
+/// what makes month to month comparisons possible later.
+model AccountDailyReach {
+  id                 String   @id @default(cuid())
+  instagramAccountId String
+  /// Midnight UTC of the day this reach belongs to.
+  date               DateTime @db.Date
+  reach              Int
   createdAt          DateTime @default(now())
 
   instagramAccount InstagramAccount @relation(fields: [instagramAccountId], references: [id], onDelete: Cascade)

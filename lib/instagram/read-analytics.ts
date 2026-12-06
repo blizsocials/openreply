@@ -123,3 +123,15 @@ export async function getZernioFollowerSnapshots(context: ZernioContext) {
     followers: p.value,
   }));
 }
+
+export async function getDailyReachSeries({
+  context,
+  igUserId,
+}: {
+  context: InstagramContext;
+  igUserId: string;
+}): Promise<Array<{ date: string; reach: number }> | null> {
+  if (context.provider === "META")
+    return meta.getDailyReachSeries(context.accessToken, igUserId);
+  return null;
+}

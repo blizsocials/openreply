@@ -828,6 +828,46 @@ export async function getFollowerCountSeries(
   }
 }
 
+/**
+ * Daily account reach for up to the last 30 days. Returns null when Instagram
+ * does not provide it for the account, so callers can show "n/a".
+ */
+export async function getDailyReachSeries(
+  accessToken: string,
+  instagramAccountId: string,
+  days: number = 30
+): Promise<Array<{ date: string; reach: number }> | null> {
+  const span = Math.min(Math.max(days, 1), 30);
+  const until = Math.floor(Date.now() / 1000);
+  const since = until - (span - 1) * 86_400;
+  const url = new URL(`${instagramGraphBase()}/${instagramAccountId}/insights`);
+  url.searchParams.set("metric", "reach");
+  url.searchParams.set("period", "day");
+  url.searchParams.set("since", String(since));
+  url.searchParams.set("until", String(until));
+  url.searchParams.set("access_token", accessToken);
+  try {
+    const data = await handleResponse<{
+      data: Array<{
+        name: string;
+        values: Array<{ value: number; end_time?: string }>;
+      }>;
+    }>(await metaFetch(url.toString()));
+    const metric = data.data.find((d) => d.name === "reach");
+    if (!metric?.values?.length) return null;
+    return metric.values
+      .filter((v) => typeof v.value === "number" && v.end_time)
+      .map((v) => ({ date: (v.end_time as string).slice(0, 10), reach: v.value }));
+  } catch (err) {
+    if (err instanceof PermissionError) throw err;
+    console.warn(
+      "[Instagram] daily reach unavailable:",
+      err instanceof Error ? err.message : err
+    );
+    return null;
+  }
+}
+
 export async function getLongLivedToken(
   shortLivedToken: string
 ): Promise<{ accessToken: string; expiresIn: number }> {
