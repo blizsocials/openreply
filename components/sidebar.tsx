@@ -24,6 +24,8 @@ const navGroups = [
       { label: "Inbox", href: "/inbox", icon: "inbox" },
       { label: "Automations", href: "/campaigns", icon: "automations" },
       { label: "Ads", href: "/ads", icon: "ads" },
+      { label: "Contacts", href: "/contacts", icon: "contacts" },
+      { label: "Email", href: "/email", icon: "email" },
       { label: "DM logs", href: "/logs", icon: "logs" },
     ],
   },

@@ -1,0 +1,137 @@
+import { randomBytes } from "node:crypto";
+import nodemailer from "nodemailer";
+import { prisma } from "@/lib/db/client";
+import { decryptToken } from "@/lib/meta/oauth";
+
+/**
+ * Blizsocials Email: Mailchimp-style campaigns on the cheapest sending there
+ * is. A sender is any SMTP server (Brevo free: 300 a day, Gmail, Zoho, Amazon
+ * SES at $0.10 per 1,000) or a Resend key. The worker sends in small batches
+ * and respects each sender's daily limit, carrying on the next day by itself.
+ */
+
+export const APP_URL = (process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || "https://automations.blizsocials.com").replace(/\/$/, "");
+
+export { renderEmail, type Block } from "@/lib/growth/email-render";
+import { renderEmail, type Block } from "@/lib/growth/email-render";
+
+type Sender = { provider: string; secret: string; fromName: string; fromEmail: string; replyTo: string | null };
+
+export async function sendWith(sender: Sender, msg: { to: string; subject: string; html: string; text: string; headers?: Record<string, string> }) {
+  const secret = decryptToken(sender.secret);
+  const from = `${sender.fromName} <${sender.fromEmail}>`;
+  if (sender.provider === "resend") {
+    const r = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ from, to: [msg.to], subject: msg.subject, html: msg.html, text: msg.text, reply_to: sender.replyTo ?? undefined, headers: msg.headers }),
+    });
+    if (!r.ok) throw new Error(`Resend ${r.status}: ${(await r.text()).slice(0, 200)}`);
+    return;
+  }
+  await nodemailer.createTransport(secret).sendMail({ from, to: msg.to, subject: msg.subject, html: msg.html, text: msg.text, replyTo: sender.replyTo ?? undefined, headers: msg.headers });
+}
+
+const today = () => new Date(Date.now() + 3600000).toISOString().slice(0, 10);
+
+/** Build the recipient list and start sending (or wait for the scheduled time). */
+export async function queueCampaign(workspaceId: string, campaignId: string, scheduledAt?: Date | null) {
+  const c = await prisma.emailCampaign.findFirst({ where: { id: campaignId, workspaceId } });
+  if (!c) throw new Error("Campaign not found");
+  if (!c.senderId) throw new Error("Choose who the email comes from");
+  if (!c.subject.trim()) throw new Error("Add a subject line");
+  if (!Array.isArray(c.blocks) || !(c.blocks as unknown[]).length) throw new Error("The email is empty");
+  const contacts = await prisma.contact.findMany({
+    where: { workspaceId, emailStatus: "subscribed", email: { not: null }, ...(c.instagramAccountId ? { instagramAccountId: c.instagramAccountId } : {}), ...(c.audienceTags.length ? { tags: { hasSome: c.audienceTags } } : {}) },
+    select: { id: true, email: true },
+  });
+  if (!contacts.length) throw new Error("Nobody matches this audience yet. Contacts need an email and email consent.");
+  await prisma.emailSend.createMany({
+    data: contacts.map((x) => ({ campaignId, contactId: x.id, email: x.email!, token: randomBytes(12).toString("base64url") })),
+    skipDuplicates: true,
+  });
+  const total = await prisma.emailSend.count({ where: { campaignId } });
+  await prisma.emailCampaign.update({ where: { id: campaignId }, data: { total, status: scheduledAt && scheduledAt > new Date() ? "SCHEDULED" : "SENDING", scheduledAt: scheduledAt ?? new Date() } });
+  return { total };
+}
+
+/** Worker tick: send the next small batch for every campaign that is due. */
+export async function processEmailQueue() {
+  const due = await prisma.emailCampaign.findMany({ where: { OR: [{ status: "SENDING" }, { status: "SCHEDULED", scheduledAt: { lte: new Date() } }] }, take: 20 });
+  let sentNow = 0;
+  for (const c of due) {
+    if (c.status === "SCHEDULED") await prisma.emailCampaign.update({ where: { id: c.id }, data: { status: "SENDING" } });
+    const sender = c.senderId ? await prisma.emailSender.findUnique({ where: { id: c.senderId } }) : null;
+    if (!sender) {
+      await prisma.emailCampaign.update({ where: { id: c.id }, data: { status: "FAILED" } });
+      continue;
+    }
+    const day = today();
+    const usedToday = sender.sentDay === day ? sender.sentToday : 0;
+    const room = Math.max(0, sender.dailyLimit - usedToday);
+    if (!room) continue; // daily limit reached; carries on tomorrow
+    const batch = await prisma.emailSend.findMany({ where: { campaignId: c.id, status: "QUEUED" }, take: Math.min(room, 40) });
+    if (!batch.length) {
+      await prisma.emailCampaign.update({ where: { id: c.id }, data: { status: "SENT", sentAt: c.sentAt ?? new Date() } });
+      continue;
+    }
+    const blocks = (c.blocks ?? []) as Block[];
+    let ok = 0, bad = 0;
+    for (const s of batch) {
+      const contact = await prisma.contact.findUnique({ where: { id: s.contactId }, select: { name: true, emailStatus: true } });
+      if (contact?.emailStatus !== "subscribed") {
+        await prisma.emailSend.update({ where: { id: s.id }, data: { status: "SKIPPED" } });
+        continue;
+      }
+      const unsub = `${APP_URL}/e/u/${s.token}`;
+      const { html, text } = renderEmail({
+        blocks, preheader: c.preheader, fromName: sender.fromName,
+        vars: { name: contact.name?.split(" ")[0] || "there", first_name: contact.name?.split(" ")[0] || "there", email: s.email },
+        link: (u) => `${APP_URL}/e/c/${s.token}?u=${encodeURIComponent(u)}`,
+        unsubscribeUrl: unsub, pixelUrl: `${APP_URL}/e/o/${s.token}.gif`,
+      });
+      try {
+        await sendWith(sender, { to: s.email, subject: c.subject.replace(/\{\{\s*(first_name|name)\s*\}\}/g, contact.name?.split(" ")[0] || "there"), html, text, headers: { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } });
+        await prisma.emailSend.update({ where: { id: s.id }, data: { status: "SENT", sentAt: new Date(), error: null } });
+        await prisma.contactActivity.create({ data: { workspaceId: c.workspaceId, contactId: s.contactId, kind: "email_sent", summary: `Was sent the email "${c.subject}"` } });
+        ok++;
+      } catch (e) {
+        await prisma.emailSend.update({ where: { id: s.id }, data: { status: "FAILED", error: e instanceof Error ? e.message.slice(0, 300) : "Failed" } });
+        bad++;
+      }
+    }
+    sentNow += ok;
+    await prisma.emailSender.update({ where: { id: sender.id }, data: { sentDay: day, sentToday: usedToday + ok + bad } });
+    await prisma.emailCampaign.update({ where: { id: c.id }, data: { sent: { increment: ok }, failed: { increment: bad } } });
+  }
+  return { sentNow };
+}
+
+export async function recordOpen(token: string) {
+  const s = await prisma.emailSend.findUnique({ where: { token } });
+  if (!s || s.openedAt) return;
+  await prisma.emailSend.update({ where: { id: s.id }, data: { openedAt: new Date() } });
+  const c = await prisma.emailCampaign.update({ where: { id: s.campaignId }, data: { opens: { increment: 1 } } });
+  await prisma.contactActivity.create({ data: { workspaceId: c.workspaceId, contactId: s.contactId, kind: "email_open", summary: `Opened "${c.subject}"` } });
+}
+
+export async function recordClick(token: string, url: string) {
+  const s = await prisma.emailSend.findUnique({ where: { token } });
+  if (!s) return;
+  const first = !s.clickedAt;
+  await prisma.emailSend.update({ where: { id: s.id }, data: { clickedAt: s.clickedAt ?? new Date(), openedAt: s.openedAt ?? new Date() } });
+  const c = await prisma.emailCampaign.update({ where: { id: s.campaignId }, data: { ...(first ? { clicks: { increment: 1 } } : {}), ...(!s.openedAt ? { opens: { increment: 1 } } : {}) } });
+  await prisma.contactActivity.create({ data: { workspaceId: c.workspaceId, contactId: s.contactId, kind: "email_click", summary: `Clicked ${url} in "${c.subject}"` } });
+  await prisma.contact.update({ where: { id: s.contactId }, data: { lastActivityAt: new Date() } });
+}
+
+export async function unsubscribe(token: string) {
+  const s = await prisma.emailSend.findUnique({ where: { token } });
+  if (!s) return false;
+  const contact = await prisma.contact.findUnique({ where: { id: s.contactId } });
+  if (contact?.emailStatus === "unsubscribed") return true;
+  await prisma.contact.update({ where: { id: s.contactId }, data: { emailStatus: "unsubscribed" } });
+  const c = await prisma.emailCampaign.update({ where: { id: s.campaignId }, data: { unsubscribes: { increment: 1 } } });
+  await prisma.contactActivity.create({ data: { workspaceId: c.workspaceId, contactId: s.contactId, kind: "email_unsub", summary: `Unsubscribed from emails (from "${c.subject}")` } });
+  return true;
+}

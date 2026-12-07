@@ -5,6 +5,7 @@ import { attachPendingNextReels } from "@/lib/automation/attach-next-reel";
 import os from "node:os";
 import { publishDuePosts } from "@/lib/publishing/publish-due";
 import { runAdsMonitor } from "@/lib/meta/ads-tools";
+import { runGrowthTick } from "@/lib/growth/tick";
 
 const worker = createDMWorker();
 const startedAt = new Date().toISOString();
@@ -82,6 +83,22 @@ async function adsTick() {
 }
 setTimeout(() => void adsTick(), 120_000);
 const adsTimer = setInterval(() => void adsTick(), 60 * 60_000);
+
+// Blizsocials growth suite: email batches every minute; contacts sync,
+// competitor checks, WhatsApp broadcasts and weekly portal emails on their own schedules inside.
+let growing = false;
+async function growthTick() {
+  if (growing) return;
+  growing = true;
+  try {
+    await runGrowthTick();
+  } catch (error) {
+    console.error("[Growth] tick failed:", error instanceof Error ? error.message : error);
+  } finally {
+    growing = false;
+  }
+}
+const growthTimer = setInterval(() => void growthTick(), 60_000);
 const pollTimer = setInterval(() => void poll(), POLL_INTERVAL_MS);
 
 async function shutdown(signal: string) {
@@ -89,6 +106,7 @@ async function shutdown(signal: string) {
   clearInterval(heartbeatTimer);
   clearInterval(pollTimer);
   clearInterval(adsTimer);
+  clearInterval(growthTimer);
   clearInterval(publishTimer);
   await worker.close();
   process.exit(0);

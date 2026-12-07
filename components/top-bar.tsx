@@ -13,6 +13,8 @@ import { usePathname } from "next/navigation";
 const subtitles: Record<string, string> = {
   "/dashboard": "How every client is doing, in one place",
   "/overview": "Followers, reach and posts for each client",
+  "/contacts": "Everyone who has talked to your clients, in one place",
+  "/email": "Bulk emails on free or cheapest sending",
   "/ads": "Run, watch and protect every client's Meta ads",
   "/reports": "Detailed client reports, any period, compared side by side",
   "/schedule": "Plan and publish to every platform at once",
@@ -27,6 +29,8 @@ const subtitles: Record<string, string> = {
 const plainTitles: Record<string, string> = {
   "/logs": "DM logs",
   "/ads": "Ads",
+  "/contacts": "Contacts",
+  "/email": "Email",
   "/reports": "Client reports",
   "/inbox": "Inbox",
   "/settings": "Settings",

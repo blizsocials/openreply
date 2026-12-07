@@ -546,3 +546,207 @@ model InboxThreadState {
 
   @@unique([workspaceId, key])
 }
+
+// ---------------------------------------------------------------------------
+// Blizsocials growth suite: contacts, email, client portal, competitor watch
+// and WhatsApp. Kept free of hard relations (like SocialConnection) so each
+// piece can be switched on independently.
+// ---------------------------------------------------------------------------
+
+/// One record per person per client, whatever channel they came from.
+model Contact {
+  id                 String    @id @default(cuid())
+  workspaceId        String
+  instagramAccountId String?
+  name               String    @default("")
+  email              String?
+  phone              String?
+  instagramId        String?
+  instagramUsername  String?
+  facebookId         String?
+  tags               String[]  @default([])
+  source             String    @default("manual")
+  emailStatus        String    @default("none")
+  emailConsentAt     DateTime?
+  whatsappOptIn      Boolean   @default(false)
+  notes              String    @default("")
+  lastActivityAt     DateTime  @default(now())
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([workspaceId, instagramAccountId])
+  @@index([workspaceId, email])
+  @@index([workspaceId, phone])
+  @@index([workspaceId, instagramId])
+}
+
+model ContactActivity {
+  id          String   @id @default(cuid())
+  workspaceId String
+  contactId   String
+  kind        String
+  summary     String
+  meta        Json?
+  at          DateTime @default(now())
+
+  @@index([contactId, at])
+  @@index([workspaceId, at])
+}
+
+/// A way to send email: any SMTP server (Brevo free, Gmail, Zoho, Amazon SES) or Resend.
+model EmailSender {
+  id                 String    @id @default(cuid())
+  workspaceId        String
+  instagramAccountId String?
+  label              String
+  fromName           String
+  fromEmail          String
+  replyTo            String?
+  provider           String    @default("smtp")
+  secret             String
+  dailyLimit         Int       @default(300)
+  sentToday          Int       @default(0)
+  sentDay            String    @default("")
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([workspaceId])
+}
+
+model EmailCampaign {
+  id                 String    @id @default(cuid())
+  workspaceId        String
+  instagramAccountId String?
+  senderId           String?
+  name               String
+  subject            String    @default("")
+  preheader          String    @default("")
+  blocks             Json?
+  audienceTags       String[]  @default([])
+  status             String    @default("DRAFT")
+  scheduledAt        DateTime?
+  sentAt             DateTime?
+  total              Int       @default(0)
+  sent               Int       @default(0)
+  failed             Int       @default(0)
+  opens              Int       @default(0)
+  clicks             Int       @default(0)
+  unsubscribes       Int       @default(0)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([workspaceId, status])
+  @@index([status, scheduledAt])
+}
+
+model EmailSend {
+  id         String    @id @default(cuid())
+  campaignId String
+  contactId  String
+  email      String
+  token      String    @unique
+  status     String    @default("QUEUED")
+  error      String?
+  sentAt     DateTime?
+  openedAt   DateTime?
+  clickedAt  DateTime?
+
+  @@unique([campaignId, contactId])
+  @@index([campaignId, status])
+}
+
+/// A client's private portal link: reports, post approvals, weekly email.
+model PortalLink {
+  id                 String   @id @default(cuid())
+  workspaceId        String
+  instagramAccountId String
+  clientName         String
+  token              String   @unique
+  enabled            Boolean  @default(true)
+  weeklyEmailTo      String?
+  lastWeeklyAt       DateTime?
+  createdAt          DateTime @default(now())
+
+  @@index([workspaceId])
+}
+
+model PostApproval {
+  id              String   @id @default(cuid())
+  workspaceId     String
+  scheduledPostId String   @unique
+  status          String   @default("PENDING")
+  note            String   @default("")
+  decidedAt       DateTime?
+  createdAt       DateTime @default(now())
+
+  @@index([workspaceId])
+}
+
+model Competitor {
+  id                 String    @id @default(cuid())
+  workspaceId        String
+  instagramAccountId String?
+  username           String
+  name               String    @default("")
+  avatarUrl          String?
+  followers          Int?
+  mediaCount         Int?
+  lastPostAt         DateTime?
+  lastCheckedAt      DateTime?
+  error              String?
+  createdAt          DateTime  @default(now())
+
+  @@unique([workspaceId, instagramAccountId, username])
+  @@index([workspaceId])
+}
+
+model CompetitorSnapshot {
+  id           String   @id @default(cuid())
+  competitorId String
+  date         String
+  followers    Int
+  mediaCount   Int
+  postsLast7   Int      @default(0)
+  avgLikes     Float    @default(0)
+  avgComments  Float    @default(0)
+  topPosts     Json?
+  createdAt    DateTime @default(now())
+
+  @@unique([competitorId, date])
+}
+
+model WhatsAppMessage {
+  id           String   @id @default(cuid())
+  workspaceId  String
+  connectionId String
+  waId         String
+  contactName  String   @default("")
+  direction    String
+  type         String   @default("text")
+  text         String   @default("")
+  waMessageId  String?  @unique
+  status       String   @default("received")
+  error        String?
+  at           DateTime @default(now())
+
+  @@index([workspaceId, connectionId, waId, at])
+}
+
+model WhatsAppBroadcast {
+  id           String    @id @default(cuid())
+  workspaceId  String
+  connectionId String
+  name         String
+  templateName String
+  language     String    @default("en")
+  variables    String[]  @default([])
+  audienceTags String[]  @default([])
+  status       String    @default("DRAFT")
+  total        Int       @default(0)
+  sent         Int       @default(0)
+  failed       Int       @default(0)
+  createdAt    DateTime  @default(now())
+  sentAt       DateTime?
+
+  @@index([workspaceId])
+}
