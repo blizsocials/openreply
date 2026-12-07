@@ -6,6 +6,7 @@
  * as not connected until their APIs are approved. Paid is never mixed in.
  */
 
+import { PaidAdsReport } from "@/components/paid-ads-report";
 import { useEffect, useMemo, useState } from "react";
 import { onClientChange, readClient, writeClient } from "@/lib/client-selection";
 import { PlatformIcon } from "@/components/platform-icon";
@@ -192,9 +193,14 @@ export default function ReportsPage() {
                 <PlatformIcon id={id as never} size={14} />{nm}
               </button>
             ))}
+            <button type="button" onClick={() => setPlatform("paid")} className="flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold" style={platform === "paid" ? { background: "#FFD701", color: "#0E0E0E", borderColor: "#FFD701" } : { borderColor: "var(--color-border, #E8E6DF)" }}>
+              <span aria-hidden>₦</span>Paid ads
+            </button>
           </div>
 
-          {!["instagram", "facebook", "youtube"].includes(platform) ? (
+          {platform === "paid" ? (
+            <PaidAdsReport from={range.from} to={range.to} prevFrom={prev.from} prevTo={prev.to} rangeLabel={label(range)} />
+          ) : !["instagram", "facebook", "youtube"].includes(platform) ? (
             <p className="rounded-xl border border-dashed border-border p-6 text-sm text-muted">This platform&apos;s report switches on as soon as its connection is approved for this client. Until then nothing is shown here, so no number is ever guessed.</p>
           ) : error ? (
             <p className="rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</p>

@@ -1,3 +1,4 @@
+import { saveMetaAdsToken } from "@/lib/meta/ads";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db/client";
@@ -37,6 +38,11 @@ export async function GET(request: NextRequest) {
     const shortToken = await exchangeFacebookCode(code, redirectUri);
     const userToken = await getLongLivedFacebookUserToken(shortToken);
     const pages = await listManagedInstagramAccounts(userToken);
+
+    // Keep the user token so the Paid ads report can read ad accounts.
+    await saveMetaAdsToken(state.workspaceId, userToken).catch((e) =>
+      console.warn("[Facebook Callback] Could not save ads token:", e)
+    );
 
     let connected = 0;
     let skipped = 0;
