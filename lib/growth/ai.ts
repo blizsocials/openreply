@@ -15,7 +15,21 @@ Rules: warm, human, never corporate or robotic. No em dashes or en dashes. Niger
 export async function generate(prompt: string, opts: { temperature?: number; json?: boolean } = {}) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("The AI assistant needs a free Gemini key. Create one at aistudio.google.com/apikey and add it in Vercel as GEMINI_API_KEY.");
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL()}:generateContent`, {
+  // Busy or rate-limited: try again, then fall back to the lighter free model.
+  const models = [MODEL(), MODEL(), "gemini-flash-lite-latest"];
+  let r: Response | null = null;
+  for (const [i, m] of models.entries()) {
+    if (i) await new Promise((res) => setTimeout(res, 1500));
+    r = await call(m);
+    if (r.status !== 503 && r.status !== 429) break;
+  }
+  const d = await r!.json().catch(() => ({}));
+  if (!r!.ok) throw new Error(d.error?.message ?? `AI request failed (${r!.status})`);
+  const text: string = d.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
+  return text.replace(/[\u2013\u2014]/g, ",").trim();
+
+  function call(model: string) {
+  return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": key },
     body: JSON.stringify({
@@ -24,8 +38,5 @@ export async function generate(prompt: string, opts: { temperature?: number; jso
       generationConfig: { temperature: opts.temperature ?? 0.8, ...(opts.json ? { responseMimeType: "application/json" } : {}) },
     }),
   });
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error?.message ?? `AI request failed (${r.status})`);
-  const text: string = d.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
-  return text.replace(/[–—]/g, ",").trim();
+  }
 }
