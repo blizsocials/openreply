@@ -24,9 +24,18 @@ const navGroups = [
       { label: "Inbox", href: "/inbox", icon: "inbox" },
       { label: "Automations", href: "/campaigns", icon: "automations" },
       { label: "Ads", href: "/ads", icon: "ads" },
+      { label: "DM logs", href: "/logs", icon: "logs" },
+    ],
+  },
+  {
+    title: "Grow",
+    items: [
       { label: "Contacts", href: "/contacts", icon: "contacts" },
       { label: "Email", href: "/email", icon: "email" },
-      { label: "DM logs", href: "/logs", icon: "logs" },
+      { label: "WhatsApp", href: "/whatsapp", icon: "whatsapp" },
+      { label: "Competitor watch", href: "/competitors", icon: "competitors" },
+      { label: "Client portal", href: "/portal", icon: "portal" },
+      { label: "AI assistant", href: "/assistant", icon: "assistant" },
     ],
   },
   {

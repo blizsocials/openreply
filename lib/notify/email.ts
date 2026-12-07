@@ -4,10 +4,10 @@ import { prisma } from "@/lib/db/client";
 const FROM = process.env.EMAIL_FROM ?? "Blizsocials Automations <login@example.com>";
 
 /** Send one plain email through the same transport the login links use. */
-export async function sendEmail(to: string[], subject: string, text: string) {
+export async function sendEmail(to: string[], subject: string, text: string, html?: string) {
   if (!to.length) return;
   if (process.env.EMAIL_SERVER) {
-    await nodemailer.createTransport(process.env.EMAIL_SERVER).sendMail({ from: FROM, to, subject, text });
+    await nodemailer.createTransport(process.env.EMAIL_SERVER).sendMail({ from: FROM, to, subject, text, html });
     return;
   }
   const key = process.env.RESEND_API_KEY;
@@ -15,7 +15,7 @@ export async function sendEmail(to: string[], subject: string, text: string) {
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ from: FROM, to, subject, text }),
+    body: JSON.stringify({ from: FROM, to, subject, text, html }),
   });
   if (!res.ok) throw new Error(`Email failed (${res.status})`);
 }

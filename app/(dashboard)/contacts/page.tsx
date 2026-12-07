@@ -30,6 +30,11 @@ export default function ContactsPage() {
   const { data, error, reload } = useLoad<List>(`/api/contacts?${qs}`);
 
   useEffect(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get("q");
+    if (fromUrl) void Promise.resolve().then(() => setQ(fromUrl));
+  }, []);
+
+  useEffect(() => {
     const t = setTimeout(() => { setSearch(q); setPage(0); }, 350);
     return () => clearTimeout(t);
   }, [q]);
@@ -53,6 +58,7 @@ export default function ContactsPage() {
         <ClientSelect clients={clients} value={client} onChange={(v) => { setClient(v); setPage(0); }} />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, email, phone or @username" className="h-9 min-w-[240px] flex-1 rounded-lg border border-border bg-white px-3 text-sm" />
         <Ghost onClick={sync}>Sync from automations</Ghost>
+        <Ghost onClick={async () => { setNote("Pulling lead form leads from every Page…"); try { const r = await api<{ pages: number; forms: number; added: number }>("/api/leads", {}); setNote(`${r.added} new leads from ${r.forms} lead forms on ${r.pages} Pages. New leads now arrive here instantly.`); reload(); } catch (e) { setNote(e instanceof Error ? e.message : "Lead sync failed"); } }}>Pull lead ad leads</Ghost>
         <Ghost onClick={() => setPanel(panel === "import" ? null : "import")}>Import CSV</Ghost>
         <Yellow onClick={() => setPanel(panel === "add" ? null : "add")}>Add contact</Yellow>
       </div>

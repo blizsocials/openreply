@@ -61,6 +61,18 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  // Blizsocials growth suite: WhatsApp messages and lead form leads.
+  const obj = (payload as { object?: string }).object;
+  if (obj === "whatsapp_business_account") {
+    const { handleWhatsAppWebhook } = await import("@/lib/growth/whatsapp");
+    await handleWhatsAppWebhook(payload as Parameters<typeof handleWhatsAppWebhook>[0]).catch((e) => console.error("[WhatsApp webhook]", e));
+    return NextResponse.json({ success: true });
+  }
+  if (obj === "page" && rawBody.includes('"leadgen"')) {
+    const { handleLeadgen } = await import("@/lib/growth/leads");
+    await handleLeadgen(payload as Parameters<typeof handleLeadgen>[0]).catch((e) => console.error("[Leadgen webhook]", e));
+  }
+
   try {
     await processInstagramWebhook({ payload: payload as Parameters<typeof parseCommentEvents>[0], provider: 'META' });
     return NextResponse.json({ success: true });

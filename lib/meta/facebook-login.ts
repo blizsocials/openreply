@@ -134,6 +134,9 @@ export const FACEBOOK_LOGIN_SCOPES = [
   "ads_read",
   "ads_management",
   "pages_manage_ads",
+  "leads_retrieval",
+  "whatsapp_business_management",
+  "whatsapp_business_messaging",
 ];
 
 function graphBase() {

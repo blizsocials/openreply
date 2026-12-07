@@ -1,0 +1,60 @@
+import { NextRequest } from "next/server";
+import { prisma } from "@/lib/db/client";
+import { aiReady, generate } from "@/lib/growth/ai";
+import { bad, ok, withWorkspace } from "@/lib/growth/http";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+export async function GET() {
+  return withWorkspace(async () => ok({ ready: aiReady() }));
+}
+
+// POST { tool: caption | reply | summary | ideas, ... }
+export async function POST(req: NextRequest) {
+  return withWorkspace(async (ws) => {
+    const b = await req.json();
+    const acct = b.instagramAccountId ? await prisma.instagramAccount.findFirst({ where: { id: b.instagramAccountId, workspaceId: ws }, select: { id: true, username: true, name: true } }) : null;
+
+    if (b.tool === "caption") {
+      const past = acct ? await prisma.scheduledPost.findMany({ where: { instagramAccountId: acct.id, caption: { not: "" } }, orderBy: { createdAt: "desc" }, take: 8, select: { caption: true } }) : [];
+      const prompt = `Write 3 different Instagram captions for ${acct ? `@${acct.username} (${acct.name ?? ""})` : "a client"}.
+Brief: ${String(b.brief ?? "").slice(0, 1500)}
+Goal: ${b.goal || "engagement"}. Tone: ${b.tone || "match the brand's past captions"}.${b.keyword ? `\nEnd with a call to action asking people to comment "${b.keyword}" to get the link in their DMs.` : ""}
+${past.length ? `Match the voice of these past captions:\n${past.map((p, i) => `${i + 1}. ${p.caption.slice(0, 500)}`).join("\n")}` : ""}
+Each caption: a strong first line hook, short paragraphs, 3 to 8 relevant hashtags at the end. Return JSON: {"captions": ["...", "...", "..."]}`;
+      const out = await generate(prompt, { json: true });
+      try { return ok(JSON.parse(out)); } catch { return ok({ captions: [out] }); }
+    }
+
+    if (b.tool === "reply") {
+      const prompt = `A customer wrote to ${acct ? `@${acct.username}` : "our client"} on ${b.channel || "Instagram"}:
+"${String(b.message ?? "").slice(0, 1500)}"
+${b.context ? `What the business wants you to know: ${String(b.context).slice(0, 1500)}` : ""}
+Suggest 3 short replies the team could send: one friendly, one that moves toward a sale or booking, one that asks a helpful question. Do not promise prices or facts that were not given. Return JSON: {"replies": ["...", "...", "..."]}`;
+      const out = await generate(prompt, { json: true, temperature: 0.7 });
+      try { return ok(JSON.parse(out)); } catch { return ok({ replies: [out] }); }
+    }
+
+    if (b.tool === "summary") {
+      const prompt = `Write a monthly results summary for a client report, in first person as Diana, Creative Director of Blizsocials.
+Go straight to the numbers, no storytelling. Never blend paid and organic numbers. If a number is missing, say it is not available rather than guessing. 4 to 6 short sentences, then 3 bullet points: what worked, what we will change, what we need from the client.
+Numbers (JSON): ${JSON.stringify(b.numbers ?? {}).slice(0, 6000)}`;
+      return ok({ text: await generate(prompt, { temperature: 0.4 }) });
+    }
+
+    if (b.tool === "ideas") {
+      const comps = await prisma.competitor.findMany({ where: { workspaceId: ws, ...(acct ? { instagramAccountId: acct.id } : {}) }, take: 8 });
+      const snaps = await Promise.all(comps.map((c) => prisma.competitorSnapshot.findFirst({ where: { competitorId: c.id }, orderBy: { date: "desc" } })));
+      const tops = comps.flatMap((c, i) => (((snaps[i]?.topPosts as { top?: { caption?: string; like_count?: number; comments_count?: number; media_type?: string }[] } | null)?.top ?? []).slice(0, 4).map((p) => `@${c.username} (${p.media_type}, ${p.like_count ?? 0} likes, ${p.comments_count ?? 0} comments): ${(p.caption ?? "").slice(0, 300)}`)));
+      if (!tops.length) return bad("Add competitors in Competitor watch first, so the ideas come from what is working in this niche.");
+      const prompt = `These are the best-performing recent posts from competitors of ${acct ? `@${acct.username}` : "our client"}:
+${tops.join("\n")}
+${b.brief ? `About our client: ${String(b.brief).slice(0, 800)}` : ""}
+Give 7 original content ideas for our client inspired by what is working (never copy). For each: a title, the format (Reel, carousel, image, story), the hook for the first line or first 3 seconds, and why it should work. Return JSON: {"ideas": [{"title": "", "format": "", "hook": "", "why": ""}]}`;
+      const out = await generate(prompt, { json: true });
+      try { return ok(JSON.parse(out)); } catch { return ok({ ideas: [{ title: out, format: "", hook: "", why: "" }] }); }
+    }
+    return bad("Unknown tool");
+  });
+}
