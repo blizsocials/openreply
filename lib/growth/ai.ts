@@ -31,7 +31,7 @@ export async function generate(prompt: string, opts: { temperature?: number; jso
   function call(model: string) {
   return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+    headers: { "Content-Type": "application/json", "x-goog-api-key": key as string },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: HOUSE_STYLE }] },
       contents: [{ role: "user", parts: [{ text: prompt }] }],
