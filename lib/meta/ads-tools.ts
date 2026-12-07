@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db/client";
 import { getMetaGraphApiVersion } from "@/lib/env";
 import { decryptToken } from "@/lib/meta/oauth";
+import { sendEmail, workspaceEmails } from "@/lib/notify/email";
 
 /**
  * Blizsocials Ads tools: manage, bulk launch, creative scoring, hygiene
@@ -278,6 +279,12 @@ async function alertOnce(workspaceId: string, key: string, level: "WARNING" | "E
   });
   if (seen) return false;
   await prisma.operationalEvent.create({ data: { workspaceId, source: "SYSTEM", level, message, payload: { kind: "ads_alert", key, ...payload } } });
+  try {
+    const to = await workspaceEmails(workspaceId);
+    await sendEmail(to, `${level === "ERROR" ? "Urgent" : "Heads up"}: ${message}`, `${message}\n\nOpen the Ads alerts: https://automations.blizsocials.com/ads?tab=alerts\n\nBlizsocials Automations`);
+  } catch (e) {
+    console.warn("[Ads monitor] alert email failed:", e instanceof Error ? e.message : e);
+  }
   return true;
 }
 
