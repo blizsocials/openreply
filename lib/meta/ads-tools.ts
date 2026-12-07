@@ -223,10 +223,10 @@ export async function hygiene(workspaceId: string, accountId: string) {
   const token = await tokenFor(workspaceId);
   const id = act(accountId);
   const [ads, acct] = await Promise.all([
-    all<{ id: string; name: string; effective_status: string; insights?: { data?: { spend?: string }[] } }>(
+    all<{ id: string; name: string; effective_status: string; ad_review_feedback?: { global?: Record<string, string> }; insights?: { data?: { spend?: string }[] } }>(
       token,
       `${id}/ads`,
-      { fields: "id,name,effective_status,insights.date_preset(last_7d){spend}", effective_status: JSON.stringify(["ACTIVE", "PAUSED", "DISAPPROVED", "WITH_ISSUES", "PENDING_REVIEW", "ADSET_PAUSED", "CAMPAIGN_PAUSED"]) },
+      { fields: "id,name,effective_status,ad_review_feedback,insights.date_preset(last_7d){spend}", effective_status: JSON.stringify(["ACTIVE", "PAUSED", "DISAPPROVED", "WITH_ISSUES", "PENDING_REVIEW", "ADSET_PAUSED", "CAMPAIGN_PAUSED"]) },
       2000
     ),
     call<{ account_status: number; disable_reason?: number; name: string }>(token, id, { fields: "account_status,disable_reason,name" }),
@@ -243,7 +243,7 @@ export async function hygiene(workspaceId: string, accountId: string) {
     rejectedCount: rejected.length,
     rejectionRate: rate,
     risk: rate >= 10 ? "high" : rate >= 5 ? "watch" : "healthy",
-    rejected: rejected.map((a) => ({ id: a.id, name: a.name, spend: spendOf(a), share: total ? (spendOf(a) / total) * 100 : 0 })).sort((a, b) => b.spend - a.spend),
+    rejected: rejected.map((a) => ({ id: a.id, name: a.name, spend: spendOf(a), share: total ? (spendOf(a) / total) * 100 : 0, reasons: Object.entries(a.ad_review_feedback?.global ?? {}).map(([k, v]) => `${k.replace(/_/g, " ").toLowerCase()}: ${v}`) })).sort((a, b) => b.spend - a.spend),
     topSpenders: top,
   };
 }
@@ -332,6 +332,12 @@ export async function runAdsMonitor() {
           const h = await hygiene(c.workspaceId, a.id);
           for (const r of h.rejected.filter((x) => x.share >= 10)) {
             if (await alertOnce(c.workspaceId, `toprejected:${r.id}`, "ERROR", `${a.name}: top ad rejected (${r.name}, ${Math.round(r.share)}% of spend)`, { accountId: a.id, adId: r.id })) raised++;
+          }
+          // Urgent and fatigue items from the Today checks (spend limit, unpaid balance, tired creatives).
+          const { getToday } = await import("@/lib/meta/ads-insights");
+          const today = await getToday(c.workspaceId, a.id).catch(() => null);
+          for (const rec of today?.recs.filter((r) => r.severity === "urgent" || r.title.startsWith("Creative fatigue")) ?? []) {
+            if (await alertOnce(c.workspaceId, `today:${a.id}:${rec.title}:${new Date().toISOString().slice(0, 10)}`, rec.severity === "urgent" ? "ERROR" : "WARNING", `${a.name}: ${rec.title}. ${rec.why}`, { accountId: a.id })) raised++;
           }
           if (h.rejectionRate >= 5) {
             if (await alertOnce(c.workspaceId, `rate:${a.id}:${new Date().toISOString().slice(0, 10)}`, h.rejectionRate >= 10 ? "ERROR" : "WARNING", `${a.name}: rejection rate ${h.rejectionRate.toFixed(1)}%, account at risk`, { accountId: a.id })) raised++;

@@ -11,10 +11,12 @@ import { upload as blobUpload } from "@vercel/blob/client";
 import { PaidAdsReport } from "@/components/paid-ads-report";
 import type { AdAccount } from "@/lib/meta/ads";
 import type { ManagedCampaign, ScoredCreative } from "@/lib/meta/ads-tools";
+import type { Performance, Recommendation } from "@/lib/meta/ads-insights";
 
 const KEY = "bliz.adAccount";
 const TABS = [
-  ["overview", "Overview"],
+  ["today", "Today"],
+  ["overview", "Performance"],
   ["manage", "Manage"],
   ["launch", "Bulk launch"],
   ["scores", "Creative scores"],
@@ -59,7 +61,7 @@ const Box = ({ children, className = "" }: { children: React.ReactNode; classNam
 const Msg = ({ error, text }: { error?: string | null; text?: string }) => (error ? <p className="rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</p> : <p className="p-6 text-sm text-muted">{text ?? "Loading…"}</p>);
 
 export default function AdsPage() {
-  const [tab, setTab] = useState<Tab>("overview");
+  const [tab, setTab] = useState<Tab>("today");
   const [accounts, setAccounts] = useState<AdAccount[] | null>(null);
   const [account, setAccount] = useState("");
   const [connectMsg, setConnectMsg] = useState<string | null>(null);
@@ -131,6 +133,8 @@ export default function AdsPage() {
         <Msg text="Finding your ad accounts…" />
       ) : !account ? (
         <Msg text="No ad accounts are shared with this Facebook profile yet. Ask each client to add Blizsocials as a partner on their ad account in Business Manager, then reconnect Facebook." />
+      ) : tab === "today" ? (
+        <Today account={account} goTo={go} />
       ) : tab === "overview" ? (
         <Overview account={account} />
       ) : tab === "manage" ? (
@@ -152,23 +156,92 @@ export default function AdsPage() {
 
 const money = (v: number | null | undefined, cur = "NGN") => (v == null ? "n/a" : new Intl.NumberFormat("en-NG", { style: "currency", currency: cur, maximumFractionDigits: v < 100 ? 2 : 0 }).format(v));
 
-/* ---------- Overview ---------- */
+/* ---------- Performance ---------- */
 function Overview({ account }: { account: string }) {
-  const [days, setDays] = useState(7);
+  const [days, setDays] = useState(30);
   const [today] = useState(() => Date.now());
   const r = useMemo(() => ({ from: iso(today - (days - 1) * DAY), to: iso(today), pf: iso(today - (2 * days - 1) * DAY), pt: iso(today - days * DAY) }), [days, today]);
+  const { data: changes } = useLoad<{ items: { at: string }[] }>(`/api/ads/changes?adAccountId=${account}&days=${Math.min(90, days)}`);
+  const marks = useMemo(() => new Set((changes?.items ?? []).map((i) => iso(Date.parse(i.at)))), [changes]);
   return (
     <div className="space-y-3">
-      <div className="flex gap-1">
+      <div className="flex flex-wrap gap-1">
         {[7, 14, 30, 90].map((d) => (
           <button key={d} type="button" onClick={() => setDays(d)} className="h-8 rounded-lg border px-3 text-xs font-semibold" style={days === d ? { background: "#0E0E0E", color: "#fff", borderColor: "#0E0E0E" } : { borderColor: "#E8E6DF" }}>
             Last {d} days
           </button>
         ))}
+        <span className="self-center text-xs text-muted">compared with the {days} days before</span>
       </div>
-      <Box>
-        <PaidAdsReport accountId={account} from={r.from} to={r.to} prevFrom={r.pf} prevTo={r.pt} rangeLabel={`the last ${days} days`} />
-      </Box>
+      <PaidAdsReport full accountId={account} marks={marks} from={r.from} to={r.to} prevFrom={r.pf} prevTo={r.pt} rangeLabel={`the last ${days} days`} />
+    </div>
+  );
+}
+
+/* ---------- Today ---------- */
+type TodayData = { currency: string; mainLabel: string; recs: Recommendation[]; pacing: { today: number; yesterday: number; weekAvg: number; projectedMonth: number; activeBudgets: number } };
+const SEV: Record<Recommendation["severity"], [string, string, string]> = {
+  urgent: ["Urgent", "#DC2626", "#FEF2F2"],
+  act: ["Act now", "#EA580C", "#FFF7ED"],
+  opportunity: ["Opportunity", "#16A34A", "#F0FDF4"],
+  info: ["Good to know", "#2B4C9B", "#F4F7FF"],
+};
+function Today({ account, goTo }: { account: string; goTo: (t: Tab) => void }) {
+  const { data, error, reload } = useLoad<TodayData>(`/api/ads/today?adAccountId=${account}`);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [done, setDone] = useState<Record<string, string>>({});
+  if (!data) return <Msg error={error} text="Checking every campaign, ad set and ad from the last 7 days…" />;
+  const m = (v: number) => money(v, data.currency);
+  async function run(r: Recommendation) {
+    const a = r.action;
+    if (!a) return;
+    if (!window.confirm(`${a.label}?\n\n${r.why}\n\nThis changes the live ad account.`)) return;
+    setBusy(a.id);
+    try {
+      if (a.type === "pause") await api("/api/ads/status", { id: a.id, status: "PAUSED" });
+      else await api("/api/ads/budget", { id: a.id, amount: a.value });
+      setDone((d) => ({ ...d, [a.id]: a.type === "pause" ? "Paused" : "Budget raised" }));
+    } catch (e) {
+      setDone((d) => ({ ...d, [a.id]: e instanceof Error ? e.message : "Failed" }));
+    } finally {
+      setBusy(null);
+    }
+  }
+  const order = ["urgent", "act", "opportunity", "info"];
+  const recs = [...data.recs].sort((a, b) => order.indexOf(a.severity) - order.indexOf(b.severity));
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        {([["Spent today", m(data.pacing.today)], ["Yesterday", m(data.pacing.yesterday)], ["Daily average (7 days)", m(data.pacing.weekAvg)], ["Live daily budgets", m(data.pacing.activeBudgets)], ["30-day spend at this pace", m(data.pacing.projectedMonth)]] as const).map(([l, v], i) => (
+          <div key={l} className="rounded-xl border border-border p-4" style={i === 0 ? { background: "#0E0E0E", color: "#fff", borderColor: "#0E0E0E" } : { background: "#fff" }}>
+            <p className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: i === 0 ? "#FFD701" : undefined }}>{l}</p>
+            <p className="mt-1 text-xl font-semibold" style={{ fontFamily: "var(--font-display)" }}>{v}</p>
+          </div>
+        ))}
+      </div>
+      <div className="flex items-center gap-2">
+        <p className="text-sm font-semibold">What to do today ({recs.filter((r) => r.severity !== "info").length})</p>
+        <button type="button" onClick={reload} className="h-7 rounded-lg border border-border px-2 text-xs">Check again</button>
+        <span className="ml-auto text-[11px] text-muted">Based on the last 7 days against the 7 before. Main result: {data.mainLabel.toLowerCase()}.</span>
+      </div>
+      {recs.map((r, i) => {
+        const [label, col, bg] = SEV[r.severity];
+        return (
+          <div key={i} className="flex flex-wrap items-start gap-3 rounded-2xl border p-4" style={{ background: bg, borderColor: col + "33" }}>
+            <span className="rounded-md px-2 py-0.5 text-[11px] font-bold text-white" style={{ background: col }}>{label}</span>
+            <div className="min-w-[240px] flex-1">
+              <p className="text-sm font-semibold">{r.title}</p>
+              <p className="mt-0.5 text-sm text-zinc-700">{r.why}</p>
+            </div>
+            {r.action && (done[r.action.id] ? (
+              <span className="text-sm font-semibold text-green-700">{done[r.action.id]}</span>
+            ) : (
+              <button type="button" disabled={busy === r.action.id} onClick={() => run(r)} className="h-9 rounded-lg px-4 text-sm font-bold disabled:opacity-50" style={{ background: "#0E0E0E", color: "#fff" }}>{r.action.label}</button>
+            ))}
+            {!r.action && r.title.startsWith("Creative fatigue") && <button type="button" onClick={() => goTo("launch")} className="h-9 rounded-lg border border-border bg-white px-4 text-sm font-semibold">Launch fresh creatives</button>}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -267,35 +340,114 @@ function Manage({ account, currency }: { account: string; currency?: string }) {
 }
 
 /* ---------- Bulk launch ---------- */
-type Row = { id: string; file: File; preview: string; kind: "image" | "video"; name: string; primaryText: string; headline: string; link: string; cta: string; state: "ready" | "uploading" | "launching" | "done" | "failed"; note?: string };
-const CTAS = [["LEARN_MORE", "Learn more"], ["SHOP_NOW", "Shop now"], ["SIGN_UP", "Sign up"], ["MESSAGE_PAGE", "Send message"], ["CONTACT_US", "Contact us"], ["BOOK_TRAVEL", "Book now"], ["GET_OFFER", "Get offer"], ["DOWNLOAD", "Download"]];
+type Row = { id: string; file: File; preview: string; kind: "image" | "video"; ratio: number | null; seconds: number | null; name: string; primaryText: string; headline: string; link: string; cta: string; state: "ready" | "uploading" | "launching" | "done" | "failed"; note?: string };
+type Formats = { mainLabel: string; accountCpr: number | null; formats: { format: string; ads: number; spend: number; results: number; costPerResult: number | null; avgCtr: number | null }[] };
+const CTAS = [["LEARN_MORE", "Learn more"], ["SHOP_NOW", "Shop now"], ["SIGN_UP", "Sign up"], ["MESSAGE_PAGE", "Send message"], ["CONTACT_US", "Contact us"], ["BOOK_TRAVEL", "Book now"], ["GET_OFFER", "Get offer"], ["DOWNLOAD", "Download"], ["ORDER_NOW", "Order now"], ["WHATSAPP_MESSAGE", "Send WhatsApp message"]];
+
+function measure(file: File, url: string): Promise<{ ratio: number | null; seconds: number | null }> {
+  return new Promise((resolve) => {
+    if (file.type.startsWith("video")) {
+      const v = document.createElement("video");
+      v.preload = "metadata";
+      v.onloadedmetadata = () => resolve({ ratio: v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : null, seconds: v.duration || null });
+      v.onerror = () => resolve({ ratio: null, seconds: null });
+      v.src = url;
+    } else {
+      const i = new Image();
+      i.onload = () => resolve({ ratio: i.naturalWidth / i.naturalHeight, seconds: null });
+      i.onerror = () => resolve({ ratio: null, seconds: null });
+      i.src = url;
+    }
+  });
+}
+
+/** Score a creative before it spends: 60 points from this account's own history for the format, 40 from proven best practice. */
+function preScore(r: Row, h: Formats | null): { score: number; notes: string[] } {
+  const notes: string[] = [];
+  let hist = 30;
+  const fmt = h?.formats.find((f) => f.format === (r.kind === "video" ? "Video" : "Image"));
+  if (fmt?.costPerResult && h?.accountCpr && fmt.results >= 3) {
+    const idx = Math.max(0.5, Math.min(1.6, h.accountCpr / fmt.costPerResult));
+    hist = Math.round(((idx - 0.5) / 1.1) * 60);
+    const diff = Math.round((1 - fmt.costPerResult / h.accountCpr) * 100);
+    notes.push(`${r.kind === "video" ? "Videos" : "Images"} in this account cost ${Math.abs(diff)}% ${diff >= 0 ? "less" : "more"} per ${h.mainLabel.toLowerCase().replace(/s$/, "")} than average (${fmt.ads} ads).`);
+  } else notes.push(`Not enough ${r.kind} history in this account yet, so the format counts as average.`);
+  let bp = 0;
+  if (r.ratio != null && r.ratio <= 0.85) { bp += 12; notes.push("Vertical (4:5 or 9:16): fills the phone screen."); } else if (r.ratio != null) notes.push("Not vertical: square or wide creatives get less screen space on phones.");
+  if (r.kind === "image") bp += 8;
+  else if (r.seconds != null && r.seconds <= 30) { bp += 8; notes.push(`${Math.round(r.seconds)} seconds long: short enough to hold attention.`); } else if (r.seconds != null) notes.push(`${Math.round(r.seconds)} seconds long: consider a cut under 30 seconds.`);
+  const len = r.primaryText.trim().length;
+  if (len >= 20 && len <= 125) bp += 8; else notes.push(len ? `Primary text is ${len} characters: 20 to 125 shows in full without "See more".` : "Add primary text.");
+  if (r.headline.trim() && r.headline.length <= 40) bp += 6; else notes.push("Headline: keep it under 40 characters.");
+  if (/^https:\/\/.+\..+/.test(r.link)) bp += 6; else notes.push("Add a working https:// link.");
+  return { score: Math.min(100, hist + bp), notes };
+}
 
 function Launch({ account }: { account: string }) {
   const { data: camps } = useLoad<ManagedCampaign[]>(`/api/ads/structure?adAccountId=${account}`);
   const { data: pages } = useLoad<{ id: string; name: string; instagramId: string | null; instagram: string | null }[]>(`/api/ads/pages`);
-  const [adset, setAdset] = useState("");
+  const { data: hist } = useLoad<Formats>(`/api/ads/formats?adAccountId=${account}`);
+  const [adsets, setAdsets] = useState<string[]>([]);
   const [page, setPage] = useState("");
   const [rows, setRows] = useState<Row[]>([]);
   const [defaults, setDefaults] = useState({ primaryText: "", headline: "", link: "https://", cta: "LEARN_MORE" });
+  const [naming, setNaming] = useState("{client} | {format} | {file} | {date}");
+  const [utm, setUtm] = useState(true);
   const [goLive, setGoLive] = useState(false);
   const [running, setRunning] = useState(false);
+  const [showCsv, setShowCsv] = useState(false);
 
-  const add = (files: FileList | null) => {
+  const client = pages?.find((p) => p.id === page)?.name.trim() ?? "Client";
+  const nameFor = (f: File, kind: string, i: number) =>
+    naming.replace("{client}", client).replace("{format}", kind === "video" ? "Video" : "Image").replace("{file}", f.name.replace(/\.[^.]+$/, "")).replace("{date}", new Date().toISOString().slice(0, 10)).replace("{n}", String(i + 1));
+
+  const add = async (files: FileList | null) => {
     if (!files) return;
-    const next: Row[] = [...files]
-      .filter((f) => /^image\/|^video\//.test(f.type))
-      .map((f, i) => ({ id: `${Date.now()}-${i}`, file: f, preview: URL.createObjectURL(f), kind: f.type.startsWith("video") ? "video" : "image", name: f.name.replace(/\.[^.]+$/, ""), ...defaults, state: "ready" }));
+    const list = [...files].filter((f) => /^image\/|^video\//.test(f.type));
+    const next: Row[] = await Promise.all(list.map(async (f, i) => {
+      const preview = URL.createObjectURL(f);
+      const kind = f.type.startsWith("video") ? "video" : "image";
+      const m = await measure(f, preview);
+      return { id: `${Date.now()}-${i}`, file: f, preview, kind, ...m, name: nameFor(f, kind, rows.length + i), ...defaults, state: "ready" as const };
+    }));
     setRows((r) => [...r, ...next].slice(0, 200));
   };
   const edit = (id: string, patch: Partial<Row>) => setRows((r) => r.map((x) => (x.id === id ? { ...x, ...patch } : x)));
-  const applyAll = () => setRows((r) => r.map((x) => (x.state === "ready" || x.state === "failed" ? { ...x, primaryText: defaults.primaryText, headline: defaults.headline, link: defaults.link, cta: defaults.cta } : x)));
+  const open = (x: Row) => x.state === "ready" || x.state === "failed";
+  const applyAll = () => setRows((r) => r.map((x) => (open(x) ? { ...x, ...defaults } : x)));
+  const renameAll = () => setRows((r) => r.map((x, i) => (open(x) ? { ...x, name: nameFor(x.file, x.kind, i) } : x)));
+
+  function importCsv(text: string) {
+    const lines = text.trim().split(/\r?\n/);
+    const head = lines.shift()?.split(",").map((h) => h.trim().toLowerCase()) ?? [];
+    const col = (cells: string[], k: string) => cells[head.indexOf(k)]?.trim() ?? "";
+    let matched = 0;
+    setRows((r) => r.map((x) => {
+      const line = lines.find((l) => l.split(",")[head.indexOf("file_name")]?.trim() === x.file.name);
+      if (!line) return x;
+      matched++;
+      const c = line.match(/("([^"]|"")*"|[^,]*)(,|$)/g)?.map((v) => v.replace(/,$/, "").replace(/^"|"$/g, "").replace(/""/g, '"')) ?? [];
+      return { ...x, name: col(c, "ad_name") || x.name, primaryText: col(c, "primary_text") || x.primaryText, headline: col(c, "headline") || x.headline, link: col(c, "link") || x.link, cta: col(c, "cta") || x.cta };
+    }));
+    window.alert(`CSV read. Rows are matched to creatives by file_name.${matched ? "" : " No file names matched yet: add the creatives first."}`);
+  }
+
+  const withUtm = (link: string, adsetName: string, adName: string) => {
+    if (!utm) return link;
+    try {
+      const u = new URL(link);
+      const set = (k: string, v: string) => !u.searchParams.has(k) && u.searchParams.set(k, v);
+      set("utm_source", "meta"); set("utm_medium", "paid_social"); set("utm_campaign", adsetName); set("utm_content", adName);
+      return u.toString();
+    } catch { return link; }
+  };
 
   async function launch() {
-    const todo = rows.filter((r) => r.state === "ready" || r.state === "failed");
-    if (!adset || !page) return window.alert("Choose the ad set and the Page first.");
+    const todo = rows.filter(open);
+    if (!adsets.length || !page) return window.alert("Choose at least one ad set and the Page first.");
     if (!todo.length) return;
-    const where = camps?.flatMap((c) => c.adsets).find((s) => s.id === adset)?.name;
-    if (!window.confirm(`Create ${todo.length} ad${todo.length === 1 ? "" : "s"} in "${where}"${goLive ? " and switch them ON straight away" : " as PAUSED, so nothing spends until you turn them on"}?`)) return;
+    const names = camps?.flatMap((c) => c.adsets).filter((s) => adsets.includes(s.id)).map((s) => s.name) ?? [];
+    if (!window.confirm(`Create ${todo.length * adsets.length} ad${todo.length * adsets.length === 1 ? "" : "s"} (${todo.length} creative${todo.length === 1 ? "" : "s"} in ${adsets.length} ad set${adsets.length === 1 ? "" : "s"}: ${names.join(", ")})${goLive ? " and switch them ON straight away" : " as PAUSED, so nothing spends until you turn them on"}?`)) return;
     setRunning(true);
     const pg = pages?.find((p) => p.id === page);
     for (const r of todo) {
@@ -303,8 +455,13 @@ function Launch({ account }: { account: string }) {
         edit(r.id, { state: "uploading", note: undefined });
         const up = await blobUpload(`ads/${r.file.name.replace(/[^A-Za-z0-9._-]/g, "_")}`, r.file, { access: "public", handleUploadUrl: "/api/blob-upload", contentType: r.file.type });
         edit(r.id, { state: "launching" });
-        const res = await api<{ adId: string }>("/api/ads/launch", { accountId: account, adsetId: adset, pageId: page, instagramId: pg?.instagramId, goLive, row: { name: r.name, mediaUrl: up.url, kind: r.kind, primaryText: r.primaryText, headline: r.headline, link: r.link, cta: r.cta } });
-        edit(r.id, { state: "done", note: `Ad ${res.adId}` });
+        const ids: string[] = [];
+        for (const as of adsets) {
+          const asName = camps?.flatMap((c) => c.adsets).find((s) => s.id === as)?.name ?? "";
+          const res = await api<{ adId: string }>("/api/ads/launch", { accountId: account, adsetId: as, pageId: page, instagramId: pg?.instagramId, goLive, row: { name: r.name, mediaUrl: up.url, kind: r.kind, primaryText: r.primaryText, headline: r.headline, link: withUtm(r.link, asName, r.name), cta: r.cta } });
+          ids.push(res.adId);
+        }
+        edit(r.id, { state: "done", note: `${ids.length} ad${ids.length === 1 ? "" : "s"} created` });
       } catch (e) {
         edit(r.id, { state: "failed", note: e instanceof Error ? e.message : "Failed" });
       }
@@ -313,20 +470,27 @@ function Launch({ account }: { account: string }) {
   }
 
   const done = rows.filter((r) => r.state === "done").length;
+  const scoreColor = (s: number) => (s >= 75 ? "#16A34A" : s >= 55 ? "#65A30D" : s >= 40 ? "#CA8A04" : "#DC2626");
   return (
     <div className="space-y-3">
       <Box className="space-y-3">
-        <p className="text-sm font-semibold">1. Where should the ads go?</p>
-        <div className="flex flex-wrap gap-2">
-          <select value={adset} onChange={(e) => setAdset(e.target.value)} className="h-9 min-w-[260px] rounded-lg border border-border bg-white px-3 text-sm">
-            <option value="">Choose a testing ad set…</option>
+        <p className="text-sm font-semibold">1. Where should the ads go? (tick one or more ad sets)</p>
+        <div className="grid gap-2 md:grid-cols-[1fr_280px]">
+          <div className="max-h-48 overflow-y-auto rounded-lg border border-border p-2 text-sm">
             {camps?.map((c) => (
-              <optgroup key={c.id} label={c.name}>
-                {c.adsets.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </optgroup>
+              <div key={c.id} className="mb-1">
+                <p className="text-xs font-semibold text-muted">{c.name}</p>
+                {c.adsets.map((s) => (
+                  <label key={s.id} className="flex items-center gap-2 py-0.5 pl-2">
+                    <input type="checkbox" checked={adsets.includes(s.id)} onChange={(e) => setAdsets((a) => (e.target.checked ? [...a, s.id] : a.filter((x) => x !== s.id)))} />
+                    <span className="truncate">{s.name}</span><span className="text-[11px] text-muted">{s.effective.toLowerCase().replace(/_/g, " ")}</span>
+                  </label>
+                ))}
+              </div>
             ))}
-          </select>
-          <select value={page} onChange={(e) => setPage(e.target.value)} className="h-9 min-w-[220px] rounded-lg border border-border bg-white px-3 text-sm">
+            {!camps && <p className="text-muted">Loading campaigns…</p>}
+          </div>
+          <select value={page} onChange={(e) => setPage(e.target.value)} className="h-9 rounded-lg border border-border bg-white px-3 text-sm">
             <option value="">Post as which Page…</option>
             {pages?.map((p) => <option key={p.id} value={p.id}>{p.name}{p.instagram ? ` · @${p.instagram}` : ""}</option>)}
           </select>
@@ -342,37 +506,54 @@ function Launch({ account }: { account: string }) {
             </div>
           </div>
         </div>
-        <button type="button" onClick={applyAll} className="h-8 rounded-lg border border-border px-3 text-xs font-semibold">Apply to all rows</button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={applyAll} className="h-8 rounded-lg border border-border px-3 text-xs font-semibold">Apply text to all rows</button>
+          <span className="text-xs text-muted">Naming rule</span>
+          <input value={naming} onChange={(e) => setNaming(e.target.value)} className="h-8 w-72 rounded-lg border border-border px-2 text-xs" title="Use {client}, {format}, {file}, {date} and {n}" />
+          <button type="button" onClick={renameAll} className="h-8 rounded-lg border border-border px-3 text-xs font-semibold">Rename all</button>
+          <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={utm} onChange={(e) => setUtm(e.target.checked)} /> Add UTM tags to links (source, medium, ad set, ad name)</label>
+          <button type="button" onClick={() => setShowCsv((v) => !v)} className="h-8 rounded-lg border border-border px-3 text-xs font-semibold">Import text from a spreadsheet (CSV)</button>
+        </div>
+        {showCsv && (
+          <div className="rounded-lg bg-[#F4F2EC] p-3 text-xs">
+            <p>Columns: <code>file_name, ad_name, primary_text, headline, link, cta</code>. Each line is matched to the creative with the same file name.</p>
+            <input type="file" accept=".csv,text/csv" className="mt-2" onChange={async (e) => { const f = e.target.files?.[0]; if (f) importCsv(await f.text()); }} />
+          </div>
+        )}
         <p className="text-sm font-semibold">3. Drop your creatives (images or videos, up to 200)</p>
-        <label className="flex h-28 cursor-pointer items-center justify-center rounded-xl border-2 border-dashed border-border text-sm text-muted" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); add(e.dataTransfer.files); }}>
-          <input type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime" className="hidden" onChange={(e) => add(e.target.files)} />
+        <label className="flex h-28 cursor-pointer items-center justify-center rounded-xl border-2 border-dashed border-border text-sm text-muted" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void add(e.dataTransfer.files); }}>
+          <input type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime" className="hidden" onChange={(e) => void add(e.target.files)} />
           Drag files here or click to choose
         </label>
-        <p className="rounded-lg bg-[#F4F7FF] p-2 text-xs text-[#2B4C9B]">Meta&apos;s automatic &quot;creative enhancements&quot; (touch-ups, music, text changes, templates) are switched off on every ad we create, so your creative runs exactly as designed.</p>
+        <p className="rounded-lg bg-[#F4F7FF] p-2 text-xs text-[#2B4C9B]">Every creative gets a score before it spends: up to 60 points from how that format has performed in this ad account, and up to 40 for proven basics (vertical, short video, text length, headline, working link). Meta&apos;s automatic &quot;creative enhancements&quot; are switched off on every ad we create, so your creative runs exactly as designed.</p>
       </Box>
 
       {rows.length > 0 && (
         <div className="overflow-x-auto rounded-2xl border border-border bg-white">
-          <table className="w-full min-w-[980px] text-sm">
+          <table className="w-full min-w-[1080px] text-sm">
             <thead className="bg-[#0E0E0E] text-left text-[11px] uppercase tracking-wide text-white">
-              <tr><th className="px-2 py-2">Creative</th><th className="px-2 py-2">Ad name</th><th className="px-2 py-2">Primary text</th><th className="px-2 py-2">Headline</th><th className="px-2 py-2">Link</th><th className="px-2 py-2">Button</th><th className="px-2 py-2">Status</th><th /></tr>
+              <tr><th className="px-2 py-2">Creative</th><th className="px-2 py-2">Score</th><th className="px-2 py-2">Ad name</th><th className="px-2 py-2">Primary text</th><th className="px-2 py-2">Headline</th><th className="px-2 py-2">Link</th><th className="px-2 py-2">Button</th><th className="px-2 py-2">Status</th><th /></tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
-                <tr key={r.id} className="border-t border-border align-top">
-                  <td className="px-2 py-2">{r.kind === "image" ? <img src={r.preview} alt="" className="h-14 w-14 rounded object-cover" /> : <video src={r.preview} className="h-14 w-14 rounded object-cover" muted />}</td>
-                  <td className="px-2 py-2"><input value={r.name} onChange={(e) => edit(r.id, { name: e.target.value })} className="h-8 w-40 rounded border border-border px-1" /></td>
-                  <td className="px-2 py-2"><textarea value={r.primaryText} onChange={(e) => edit(r.id, { primaryText: e.target.value })} rows={2} className="w-48 rounded border border-border p-1" /></td>
-                  <td className="px-2 py-2"><input value={r.headline} onChange={(e) => edit(r.id, { headline: e.target.value })} className="h-8 w-36 rounded border border-border px-1" /></td>
-                  <td className="px-2 py-2"><input value={r.link} onChange={(e) => edit(r.id, { link: e.target.value })} className="h-8 w-44 rounded border border-border px-1" /></td>
-                  <td className="px-2 py-2"><select value={r.cta} onChange={(e) => edit(r.id, { cta: e.target.value })} className="h-8 rounded border border-border">{CTAS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></td>
-                  <td className="px-2 py-2 text-xs">
-                    <span className="font-semibold" style={{ color: r.state === "done" ? "#15803D" : r.state === "failed" ? "#B91C1C" : undefined }}>{({ ready: "Ready", uploading: "Uploading…", launching: "Creating ad…", done: "Created", failed: "Failed" } as const)[r.state]}</span>
-                    {r.note && <p className="max-w-[180px] text-muted">{r.note}</p>}
-                  </td>
-                  <td className="px-2 py-2">{(r.state === "ready" || r.state === "failed") && <button type="button" onClick={() => setRows((x) => x.filter((y) => y.id !== r.id))} className="text-xs text-muted">Remove</button>}</td>
-                </tr>
-              ))}
+              {rows.map((r) => {
+                const sc = preScore(r, hist);
+                return (
+                  <tr key={r.id} className="border-t border-border align-top">
+                    <td className="px-2 py-2">{r.kind === "image" ? <img src={r.preview} alt="" className="h-14 w-14 rounded object-cover" /> : <video src={r.preview} className="h-14 w-14 rounded object-cover" muted />}</td>
+                    <td className="px-2 py-2"><span className="rounded-md px-2 py-1 text-xs font-bold text-white" style={{ background: scoreColor(sc.score) }} title={sc.notes.join("\n")}>{sc.score}</span><ul className="mt-1 w-44 list-disc pl-4 text-[10px] text-muted">{sc.notes.slice(0, 3).map((n) => <li key={n}>{n}</li>)}</ul></td>
+                    <td className="px-2 py-2"><input value={r.name} onChange={(e) => edit(r.id, { name: e.target.value })} className="h-8 w-44 rounded border border-border px-1" /></td>
+                    <td className="px-2 py-2"><textarea value={r.primaryText} onChange={(e) => edit(r.id, { primaryText: e.target.value })} rows={2} className="w-48 rounded border border-border p-1" /></td>
+                    <td className="px-2 py-2"><input value={r.headline} onChange={(e) => edit(r.id, { headline: e.target.value })} className="h-8 w-36 rounded border border-border px-1" /></td>
+                    <td className="px-2 py-2"><input value={r.link} onChange={(e) => edit(r.id, { link: e.target.value })} className="h-8 w-44 rounded border border-border px-1" /></td>
+                    <td className="px-2 py-2"><select value={r.cta} onChange={(e) => edit(r.id, { cta: e.target.value })} className="h-8 rounded border border-border">{CTAS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></td>
+                    <td className="px-2 py-2 text-xs">
+                      <span className="font-semibold" style={{ color: r.state === "done" ? "#15803D" : r.state === "failed" ? "#B91C1C" : undefined }}>{({ ready: "Ready", uploading: "Uploading…", launching: "Creating ads…", done: "Created", failed: "Failed" } as const)[r.state]}</span>
+                      {r.note && <p className="max-w-[180px] text-muted">{r.note}</p>}
+                    </td>
+                    <td className="px-2 py-2">{open(r) && <button type="button" onClick={() => setRows((x) => x.filter((y) => y.id !== r.id))} className="text-xs text-muted">Remove</button>}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -382,8 +563,8 @@ function Launch({ account }: { account: string }) {
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={goLive} onChange={(e) => setGoLive(e.target.checked)} /> Switch ads on immediately (otherwise they are created paused)</label>
           <div className="flex-1" />
-          <span className="text-sm text-muted">{done} of {rows.length} created</span>
-          <button type="button" disabled={running} onClick={launch} className="h-10 rounded-lg px-5 text-sm font-bold disabled:opacity-50" style={{ background: "#FFD701", color: "#0E0E0E" }}>{running ? "Launching…" : `Launch ${rows.filter((r) => r.state === "ready" || r.state === "failed").length} ads`}</button>
+          <span className="text-sm text-muted">{done} of {rows.length} creatives done</span>
+          <button type="button" disabled={running} onClick={launch} className="h-10 rounded-lg px-5 text-sm font-bold disabled:opacity-50" style={{ background: "#FFD701", color: "#0E0E0E" }}>{running ? "Launching…" : `Launch ${rows.filter(open).length * Math.max(1, adsets.length)} ads`}</button>
         </div>
       )}
     </div>
@@ -393,11 +574,26 @@ function Launch({ account }: { account: string }) {
 /* ---------- Creative scores ---------- */
 function Scores({ account, currency }: { account: string; currency?: string }) {
   const { data, error } = useLoad<ScoredCreative[]>(`/api/ads/scores?adAccountId=${account}`);
+  const { data: fmts } = useLoad<Formats>(`/api/ads/formats?adAccountId=${account}`);
   if (!data) return <Msg error={error} text="Scoring every creative from the last 90 days…" />;
   if (!data.length) return <Msg text="No ads spent money in the last 90 days, so there is nothing to score yet." />;
   const color = (s: number) => (s >= 75 ? "#16A34A" : s >= 55 ? "#65A30D" : s >= 40 ? "#CA8A04" : "#DC2626");
   return (
     <div className="space-y-3">
+      {fmts && fmts.formats.length > 0 && (
+        <Box>
+          <p className="text-sm font-semibold">Which formats win in this account (last 90 days)</p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-3">
+            {[...fmts.formats].sort((a, b) => (a.costPerResult ?? Infinity) - (b.costPerResult ?? Infinity)).map((f, i) => (
+              <div key={f.format} className="rounded-xl p-3" style={{ background: i === 0 ? "#F0FDF4" : "#F4F2EC" }}>
+                <p className="text-sm font-semibold">{i === 0 ? "🏆 " : ""}{f.format}</p>
+                <p className="text-xs text-muted">{f.ads} ads · {money(f.spend, currency)} spent · {f.results} {fmts.mainLabel.toLowerCase()}</p>
+                <p className="text-sm font-semibold">{f.costPerResult != null ? `${money(f.costPerResult, currency)} each` : "no results yet"}</p>
+              </div>
+            ))}
+          </div>
+        </Box>
+      )}
       <p className="text-sm text-muted">Each creative is scored out of 100 against this account&apos;s own history: cost per result counts most, then click-through rate. 50 is the account average. Small spends are pulled towards 50 until there is enough data.</p>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {data.map((c) => (
@@ -448,7 +644,7 @@ function Alerts() {
 }
 
 /* ---------- Hygiene ---------- */
-type HygieneData = { accountRestricted: boolean; totalAds: number; rejectedCount: number; rejectionRate: number; risk: string; rejected: { id: string; name: string; spend: number; share: number }[]; topSpenders: { id: string; name: string; status: string; spend: number; share: number }[] };
+type HygieneData = { accountRestricted: boolean; totalAds: number; rejectedCount: number; rejectionRate: number; risk: string; rejected: { id: string; name: string; spend: number; share: number; reasons?: string[] }[]; topSpenders: { id: string; name: string; status: string; spend: number; share: number }[] };
 function Hygiene({ account, currency }: { account: string; currency?: string }) {
   const { data, error } = useLoad<HygieneData>(`/api/ads/hygiene?adAccountId=${account}`);
   if (!data) return <Msg error={error} text="Checking every ad in this account…" />;
@@ -492,7 +688,12 @@ function Hygiene({ account, currency }: { account: string; currency?: string }) 
           <>
             <p className="mt-1 text-xs text-muted">Deleting a rejected ad does not clear it. Edit it to follow the policy, or request a review in Account Quality.</p>
             <ul className="mt-2 space-y-1 text-sm">
-              {data.rejected.map((r) => <li key={r.id} className="flex justify-between border-t border-border pt-1"><span className="truncate">{r.name}</span><span className="text-muted">{money(r.spend, currency)} · {Math.round(r.share)}% of spend</span></li>)}
+              {data.rejected.map((r) => (
+                <li key={r.id} className="border-t border-border pt-1">
+                  <div className="flex justify-between gap-2"><span className="truncate font-medium">{r.name}</span><span className="shrink-0 text-muted">{money(r.spend, currency)} · {Math.round(r.share)}% of spend</span></div>
+                  {r.reasons?.length ? <p className="text-xs text-red-700">Why Meta rejected it: {r.reasons.join(" · ")}</p> : null}
+                </li>
+              ))}
             </ul>
           </>
         )}
@@ -505,6 +706,21 @@ function Hygiene({ account, currency }: { account: string; currency?: string }) 
 function Changes({ account }: { account: string }) {
   const [days, setDays] = useState(7);
   const { data, error } = useLoad<{ people: { name: string; count: number }[]; items: { who: string; what: string; on: string; type: string; at: string }[] }>(`/api/ads/changes?adAccountId=${account}&days=${days}`);
+  const [now] = useState(() => Date.now());
+  const perfUrl = `/api/ads/performance?adAccountId=${account}&since=${iso(now - (days + 3) * DAY)}&until=${iso(now)}&prevSince=${iso(now - (days + 4) * DAY)}&prevUntil=${iso(now - (days + 4) * DAY)}`;
+  const { data: perf } = useLoad<Performance>(perfUrl);
+  const impact = (at: string) => {
+    if (!perf) return null;
+    const day = Date.parse(iso(Date.parse(at)) + "T12:00:00Z");
+    const win = (from: number, to: number) => {
+      const rows = perf.daily.filter((d) => { const t = Date.parse(d.date + "T12:00:00Z"); return t >= from && t <= to; });
+      const sp = rows.reduce((x, d) => x + d.spend, 0), rs = rows.reduce((x, d) => x + d.results, 0);
+      return rows.length ? (rs ? sp / rs : null) : undefined;
+    };
+    const before = win(day - 3 * DAY, day - DAY), after = win(day + DAY, day + 3 * DAY);
+    if (before == null || after === undefined || after === null) return null;
+    return { before, after, pct: Math.round(((after - before) / before) * 100) };
+  };
   const max = Math.max(1, ...(data?.people ?? []).map((p) => p.count));
   return (
     <div className="space-y-3">
@@ -527,10 +743,10 @@ function Changes({ account }: { account: string }) {
           </div>
           <div className="overflow-x-auto rounded-2xl border border-border bg-white">
             <table className="w-full min-w-[560px] text-sm">
-              <thead className="bg-[#F4F2EC] text-left text-[11px] uppercase tracking-wide"><tr><th className="px-3 py-2">Who</th><th className="px-3 py-2">What changed</th><th className="px-3 py-2">On</th><th className="px-3 py-2">When</th></tr></thead>
+              <thead className="bg-[#F4F2EC] text-left text-[11px] uppercase tracking-wide"><tr><th className="px-3 py-2">Who</th><th className="px-3 py-2">What changed</th><th className="px-3 py-2">On</th><th className="px-3 py-2">When</th><th className="px-3 py-2" title="Account cost per result for the 3 days before and the 3 days after the change">Cost per result after</th></tr></thead>
               <tbody>
                 {data.items.map((it, i) => (
-                  <tr key={i} className="border-t border-border"><td className="px-3 py-2 font-medium">{it.who}</td><td className="px-3 py-2">{it.what}</td><td className="max-w-[220px] truncate px-3 py-2 text-muted">{it.on}</td><td className="whitespace-nowrap px-3 py-2 text-xs text-muted">{new Date(it.at).toLocaleString("en-NG", { timeZone: "Africa/Lagos", dateStyle: "medium", timeStyle: "short" })}</td></tr>
+                  <tr key={i} className="border-t border-border"><td className="px-3 py-2 font-medium">{it.who}</td><td className="px-3 py-2">{it.what}</td><td className="max-w-[220px] truncate px-3 py-2 text-muted">{it.on}</td><td className="whitespace-nowrap px-3 py-2 text-xs text-muted">{new Date(it.at).toLocaleString("en-NG", { timeZone: "Africa/Lagos", dateStyle: "medium", timeStyle: "short" })}</td><td className="whitespace-nowrap px-3 py-2 text-xs">{(() => { const im = impact(it.at); return im ? <span style={{ color: im.pct <= 0 ? "#15803D" : "#B91C1C" }} className="font-semibold">{im.pct <= 0 ? "▼" : "▲"} {Math.abs(im.pct)}% <span className="font-normal text-muted">({money(im.before, perf?.account.currency)} to {money(im.after, perf?.account.currency)})</span></span> : <span className="text-muted">too soon</span>; })()}</td></tr>
                 ))}
               </tbody>
             </table>
