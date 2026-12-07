@@ -86,11 +86,11 @@ function Funnel({ t, money }: { t: Metrics; money: (v: number | null) => string 
         const prev = i > 0 ? shown[i - 1][1] : null;
         return (
           <div key={l} className="flex items-center gap-2 text-xs">
-            <span className="w-36 shrink-0">{l}</span>
+            <span className="w-28 shrink-0 sm:w-36">{l}</span>
             <div className="h-5 flex-1 rounded bg-[#F4F2EC]"><div className="h-5 rounded" style={{ width: `${Math.max(1, Math.sqrt(v / max) * 100)}%`, background: i < 2 ? "#0E0E0E" : "#FFD701" }} /></div>
-            <span className="w-20 text-right font-semibold">{num(v)}</span>
-            <span className="w-24 text-right text-muted">{prev && i > 1 ? `${((v / prev) * 100).toFixed(1)}% of above` : ""}</span>
-            <span className="w-24 text-right text-muted">{v && i > 1 ? `${money(t.spend / v)} each` : ""}</span>
+            <span className="w-16 text-right font-semibold sm:w-20">{num(v)}</span>
+            <span className="hidden w-24 text-right text-muted sm:inline">{prev && i > 1 ? `${((v / prev) * 100).toFixed(1)}% of above` : ""}</span>
+            <span className="hidden w-24 text-right text-muted md:inline">{v && i > 1 ? `${money(t.spend / v)} each` : ""}</span>
           </div>
         );
       })}
