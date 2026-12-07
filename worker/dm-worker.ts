@@ -4,6 +4,7 @@ import { reconcileComments } from "@/lib/polling/comment-reconciler";
 import { attachPendingNextReels } from "@/lib/automation/attach-next-reel";
 import os from "node:os";
 import { publishDuePosts } from "@/lib/publishing/publish-due";
+import { runAdsMonitor } from "@/lib/meta/ads-tools";
 
 const worker = createDMWorker();
 const startedAt = new Date().toISOString();
@@ -64,12 +65,30 @@ setTimeout(() => void publishTick(), 15_000);
 
 // Kick off one sweep shortly after boot, then on a fixed interval.
 setTimeout(() => void poll(), 10_000);
+// Blizsocials Ads monitor: cost and spend spikes every hour, rejected ads at
+// 8 AM, 12 PM, 4 PM and 8 PM Lagos.
+let monitoring = false;
+async function adsTick() {
+  if (monitoring) return;
+  monitoring = true;
+  try {
+    const r = await runAdsMonitor();
+    if (r.raised) console.log("[Ads monitor]", r);
+  } catch (error) {
+    console.error("[Ads monitor] failed:", error instanceof Error ? error.message : error);
+  } finally {
+    monitoring = false;
+  }
+}
+setTimeout(() => void adsTick(), 120_000);
+const adsTimer = setInterval(() => void adsTick(), 60 * 60_000);
 const pollTimer = setInterval(() => void poll(), POLL_INTERVAL_MS);
 
 async function shutdown(signal: string) {
   console.log(`[DM Worker] ${signal} received, closing worker`);
   clearInterval(heartbeatTimer);
   clearInterval(pollTimer);
+  clearInterval(adsTimer);
   clearInterval(publishTimer);
   await worker.close();
   process.exit(0);

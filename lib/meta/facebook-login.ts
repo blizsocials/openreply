@@ -132,6 +132,8 @@ export const FACEBOOK_LOGIN_SCOPES = [
   "pages_manage_metadata",
   "business_management",
   "ads_read",
+  "ads_management",
+  "pages_manage_ads",
 ];
 
 function graphBase() {

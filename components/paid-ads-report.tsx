@@ -47,9 +47,10 @@ const STATUS: Record<string, [string, string]> = {
   IN_PROCESS: ["Processing", "#CA8A04"],
 };
 
-export function PaidAdsReport({ from, to, prevFrom, prevTo, rangeLabel }: { from: string; to: string; prevFrom: string; prevTo: string; rangeLabel: string }) {
+export function PaidAdsReport({ from, to, prevFrom, prevTo, rangeLabel, accountId }: { from: string; to: string; prevFrom: string; prevTo: string; rangeLabel: string; accountId?: string }) {
   const [accounts, setAccounts] = useState<AdAccount[] | null>(null);
-  const [account, setAccount] = useState("");
+  const [picked, setAccount] = useState("");
+  const account = accountId || picked;
   const [needsConnect, setNeedsConnect] = useState<string | null>(null);
   const [report, setReport] = useState<AdsReport | null>(null);
   const [loading, setLoading] = useState(false);
@@ -139,7 +140,7 @@ export function PaidAdsReport({ from, to, prevFrom, prevTo, rangeLabel }: { from
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2 print:hidden">
+      <div className="flex flex-wrap items-center gap-2 print:hidden" hidden={!!accountId}>
         <select
           value={account}
           onChange={(e) => {

@@ -16,7 +16,7 @@ export async function POST(request: NextRequest) {
         const workspaceId = await getCurrentWorkspaceId();
         if (!workspaceId) throw new Error("Unauthorized");
         return {
-          allowedContentTypes: ["video/mp4", "video/quicktime"],
+          allowedContentTypes: ["video/mp4", "video/quicktime", "image/jpeg", "image/png", "image/webp"],
           maximumSizeInBytes: 300 * 1024 * 1024,
           addRandomSuffix: true,
         };

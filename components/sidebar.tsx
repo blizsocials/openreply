@@ -23,6 +23,7 @@ const navGroups = [
       { label: "Schedule", href: "/schedule", icon: "schedule" },
       { label: "Inbox", href: "/inbox", icon: "inbox" },
       { label: "Automations", href: "/campaigns", icon: "automations" },
+      { label: "Ads", href: "/ads", icon: "ads" },
       { label: "DM logs", href: "/logs", icon: "logs" },
     ],
   },
