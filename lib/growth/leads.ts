@@ -31,12 +31,12 @@ async function pagesFor(workspaceId: string): Promise<Page[]> {
 type Lead = { id: string; created_time: string; ad_name?: string; form_id?: string; campaign_name?: string; field_data: { name: string; values: string[] }[] };
 
 async function saveLead(workspaceId: string, page: Page, lead: Lead, formName?: string) {
-  const f = (k: string[]) => lead.field_data.find((x) => k.includes(x.name.toLowerCase()))?.values?.[0] ?? "";
+  const f = (k: string[]) => (lead.field_data ?? []).find((x) => k.includes(x.name.toLowerCase()))?.values?.[0] ?? "";
   const name = f(["full_name", "name"]) || [f(["first_name"]), f(["last_name"])].filter(Boolean).join(" ");
   const client = page.instagram_business_account ? await prisma.instagramAccount.findFirst({ where: { workspaceId, instagramId: page.instagram_business_account.id }, select: { id: true } }) : null;
   const already = await prisma.contactActivity.findFirst({ where: { workspaceId, kind: "lead_ad", meta: { path: ["leadId"], equals: lead.id } } });
   if (already) return false;
-  const answers = lead.field_data.filter((x) => !["full_name", "name", "first_name", "last_name", "email", "phone_number", "phone"].includes(x.name.toLowerCase())).map((x) => `${x.name.replace(/_/g, " ")}: ${x.values.join(", ")}`);
+  const answers = (lead.field_data ?? []).filter((x) => !["full_name", "name", "first_name", "last_name", "email", "phone_number", "phone"].includes(x.name.toLowerCase())).map((x) => `${x.name.replace(/_/g, " ")}: ${(x.values ?? []).join(", ")}`);
   await upsertContact({
     workspaceId, instagramAccountId: client?.id ?? null, name, email: f(["email"]), phone: f(["phone_number", "phone"]),
     source: "lead_ad", tags: ["lead ad", ...(formName ? [`form: ${formName}`] : [])],
