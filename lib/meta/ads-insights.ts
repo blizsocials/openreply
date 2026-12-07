@@ -327,3 +327,15 @@ export async function formatHistory(workspaceId: string, acct: string) {
     formats: [...groups.entries()].map(([format, g]) => ({ format, ads: g.ads, spend: g.spend, results: g.results, costPerResult: g.results ? g.spend / g.results : null, avgCtr: g.ads ? g.ctrSum / g.ads : null })),
   };
 }
+
+/** Temporary: raw action types and creative types, to map results correctly. */
+export async function debugAds(workspaceId: string, acct: string, since: string, until: string) {
+  const token = await tokenFor(workspaceId);
+  const meta = await structure(token, acct);
+  const rows = await all<Raw>(token, `${acct}/insights`, { level: "ad", time_range: range(since, until), fields: `ad_id,adset_id,${FIELDS}` });
+  const info = await get<Record<string, unknown>>(token, acct, { fields: "amount_spent,spend_cap,balance,account_status" });
+  return {
+    info,
+    rows: rows.slice(0, 8).map((r) => ({ goal: meta.adsets.get(r.adset_id ?? "")?.optimization_goal, type: meta.ads.get(r.ad_id ?? "")?.creative?.object_type, actions: (r.actions ?? []).map((a) => `${a.action_type}=${a.value}`) })),
+  };
+}
