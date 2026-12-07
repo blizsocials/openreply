@@ -134,3 +134,36 @@ h1, h2, h3 {
 
 /* Blizsocials: the app shell scrolls inside <main>; never let the browser page itself scroll past it. */
 html:has(.bliz-shell), html:has(.bliz-shell) body { height: 100%; overflow: hidden; }
+
+/* Printing and Save as PDF: let the whole report flow across pages. The app shell
+   normally locks the page and scrolls inside main, which cut every PDF to one page. */
+@media print {
+  html:has(.bliz-shell),
+  html:has(.bliz-shell) body {
+    height: auto !important;
+    overflow: visible !important;
+  }
+  .bliz-shell,
+  .bliz-shell > div,
+  .bliz-shell main {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    position: static !important;
+  }
+  nav.fixed,
+  .print\:hidden {
+    display: none !important;
+  }
+  .panel,
+  .rounded-2xl,
+  table,
+  svg {
+    break-inside: avoid;
+  }
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
