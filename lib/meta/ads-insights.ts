@@ -53,7 +53,7 @@ export const GOALS: Record<string, { label: string; actions: string[]; field?: "
   TWO_SECOND_CONTINUOUS_VIDEO_VIEWS: { label: "Video views", actions: ["video_view"] },
   POST_ENGAGEMENT: { label: "Post engagements", actions: ["post_engagement"] },
   PAGE_LIKES: { label: "Page likes", actions: ["like"] },
-  PROFILE_VISIT: { label: "Profile visits", actions: ["onsite_conversion.ig_profile_visit", "ig_profile_visit"] },
+  PROFILE_VISIT: { label: "Profile visits (n/a, see Ads Manager)", actions: [] },
   APP_INSTALLS: { label: "App installs", actions: ["mobile_app_install", "app_install"] },
   REACH: { label: "Reach", actions: [], field: "reach" },
   IMPRESSIONS: { label: "Impressions", actions: [], field: "impressions" },
@@ -166,7 +166,8 @@ export async function getPerformance(workspaceId: string, acct: string, since: s
   // Main result = the result type that took the most spend.
   const spendByLabel = new Map<string, number>();
   for (const r of adRows) spendByLabel.set(labelOf(goalOf(r.adset_id)), (spendByLabel.get(labelOf(goalOf(r.adset_id))) ?? 0) + Number(r.spend ?? 0));
-  const mainLabel = [...spendByLabel.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "Link clicks";
+  // Goals Meta does not report through the API (profile visits) never become the headline result.
+  const mainLabel = [...spendByLabel.entries()].filter(([l]) => !l.includes("n/a")).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "Link clicks";
   const mainGoal = Object.keys(GOALS).find((g) => GOALS[g].label === mainLabel) ?? FALLBACK_GOAL;
   const resultsByLabel = (rows: Raw[]) => {
     const m = new Map<string, { results: number; spend: number }>();
@@ -251,7 +252,7 @@ function formatOf(am?: AdMeta) {
   if (am?.creative?.video_id || t === "VIDEO") return "Video";
   if (t === "PHOTO" || t === "SHARE") return "Image";
   if (t.includes("CAROUSEL") || t === "MULTI_SHARE") return "Carousel";
-  return t ? t.charAt(0) + t.slice(1).toLowerCase().replace(/_/g, " ") : "Other";
+  return "Boosted post";
 }
 
 /* ---------- Today: what to do now ---------- */
@@ -280,7 +281,8 @@ export async function getToday(workspaceId: string, acct: string) {
   const live = (s: string) => s === "ACTIVE";
 
   if (p.account.status !== 1) recs.push({ severity: "urgent", title: "The ad account is not active", why: p.account.status === 3 ? "Meta shows an unpaid balance. Ads stop until the payment method is fixed in Billing." : "The account is disabled or under review. Open Account Quality in Business Suite." });
-  if (p.account.capRemaining != null && p.account.capRemaining < Math.max(1, p.totals.spend / 7) * 3) recs.push({ severity: "urgent", title: "Account spending limit almost reached", why: `Only ${money(p.account.capRemaining)} left before the limit of ${money(p.account.spendCap ?? 0)}. That is about ${Math.max(0, Math.round(p.account.capRemaining / Math.max(1, p.totals.spend / 7)))} days at the current pace. Raise or reset it in Billing.` });
+  if (p.account.capRemaining != null && p.account.capRemaining <= 0) recs.push({ severity: "urgent", title: "Spending limit reached: ads have stopped", why: `This account has spent its full limit of ${money(p.account.spendCap ?? 0)}, so Meta has stopped all its ads. Raise or remove the limit in Billing, Payment settings, to restart them.` });
+  else if (p.account.capRemaining != null && p.account.capRemaining < Math.max(1, p.totals.spend / 7) * 3) recs.push({ severity: "urgent", title: "Account spending limit almost reached", why: `Only ${money(p.account.capRemaining)} left before the limit of ${money(p.account.spendCap ?? 0)}. That is about ${Math.max(0, Math.round(p.account.capRemaining / Math.max(1, p.totals.spend / 7)))} days at the current pace. Raise or reset it in Billing.` });
 
   for (const ad of p.ads.filter((a) => live(a.status) && a.resultLabel === p.mainLabel)) {
     if (!acctCpr) break;
@@ -328,14 +330,3 @@ export async function formatHistory(workspaceId: string, acct: string) {
   };
 }
 
-/** Temporary: raw action types and creative types, to map results correctly. */
-export async function debugAds(workspaceId: string, acct: string, since: string, until: string) {
-  const token = await tokenFor(workspaceId);
-  const meta = await structure(token, acct);
-  const rows = await all<Raw>(token, `${acct}/insights`, { level: "ad", time_range: range(since, until), fields: `ad_id,adset_id,${FIELDS}` });
-  const info = await get<Record<string, unknown>>(token, acct, { fields: "amount_spent,spend_cap,balance,account_status" });
-  return {
-    info,
-    rows: rows.slice(0, 8).map((r) => ({ goal: meta.adsets.get(r.adset_id ?? "")?.optimization_goal, type: meta.ads.get(r.ad_id ?? "")?.creative?.object_type, actions: (r.actions ?? []).map((a) => `${a.action_type}=${a.value}`) })),
-  };
-}
