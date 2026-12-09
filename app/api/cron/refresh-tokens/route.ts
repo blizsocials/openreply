@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db/client";
 import { decryptToken, encryptToken } from "@/lib/meta/oauth";
 import { refreshLongLivedToken } from "@/lib/meta/client";
@@ -15,6 +15,19 @@ export async function GET(request: NextRequest) {
       { status: 401 }
     );
   }
+  after(async () => {
+    const workspaceId = process.env.ACADEMY_LEADS_WORKSPACE_ID;
+    if (!workspaceId) return;
+    const { academyLeadEnabled, flushAcademyLeads } = await import("@/lib/growth/academy-leads");
+    if (!academyLeadEnabled(workspaceId)) return;
+    try {
+      await flushAcademyLeads(workspaceId);
+      const { syncLeads } = await import("@/lib/growth/leads");
+      await syncLeads(workspaceId,true,3);
+    } catch {
+      console.warn("Academy ad lead reconciliation needs attention");
+    }
+  });
 
   const cutoffDate = new Date();
   cutoffDate.setDate(cutoffDate.getDate() + DAYS_BEFORE_EXPIRY);

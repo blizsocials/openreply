@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db/client";
 import { getMetaGraphApiVersion } from "@/lib/env";
 import { upsertContact } from "@/lib/growth/contacts";
 import { decryptToken } from "@/lib/meta/oauth";
+import { academyLeadEnabled, flushAcademyLeads, queueAcademyLead } from "@/lib/growth/academy-leads";
 
 /**
  * Blizsocials lead ads: Facebook and Instagram lead form leads land in
@@ -10,39 +11,71 @@ import { decryptToken } from "@/lib/meta/oauth";
  */
 
 const V = () => getMetaGraphApiVersion();
-async function get<T>(token: string, path: string, params: Record<string, string> = {}): Promise<T> {
+async function get<T>(token: string, path: string, params: Record<string, string> = {}, method = "GET"): Promise<T> {
   const url = new URL(`https://graph.facebook.com/${V()}/${path}`);
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
-  url.searchParams.set("access_token", token);
-  const r = await fetch(url.toString(), { cache: "no-store" });
+  const r = await fetch(url, { method, headers: { Authorization: `Bearer ${token}` }, cache: "no-store", signal: AbortSignal.timeout(12000) });
   const d = await r.json().catch(() => ({}));
   if (!r.ok || d.error) throw new Error(d.error?.message ?? `Meta ${r.status}`);
   return d as T;
+}
+
+async function* list<T>(token: string, path: string, params: Record<string, string>) {
+  let after: string | undefined;
+  do {
+    const result: { data: T[]; paging?: { next?: string; cursors?: { after?: string } } } =
+      await get(token,path,{ ...params, ...(after ? { after } : {}) });
+    for (const item of result.data) yield item;
+    const cursor = result.paging?.next ? result.paging?.cursors?.after : undefined;
+    if (!cursor || cursor === after) return;
+    after = cursor;
+  } while (after);
 }
 
 type Page = { id: string; name: string; access_token: string; instagram_business_account?: { id: string } };
 async function pagesFor(workspaceId: string): Promise<Page[]> {
   const c = await prisma.socialConnection.findFirst({ where: { workspaceId, platform: "meta_ads" }, orderBy: { updatedAt: "desc" } });
   if (!c) return [];
-  const r = await get<{ data: Page[] }>(decryptToken(c.accessToken), "me/accounts", { fields: "id,name,access_token,instagram_business_account", limit: "200" });
-  return r.data;
+  const pages = [];
+  for await (const page of list<Page>(decryptToken(c.accessToken), "me/accounts", { fields: "id,name,access_token,instagram_business_account", limit: "100" })) pages.push(page);
+  return pages;
 }
 
-type Lead = { id: string; created_time: string; ad_name?: string; form_id?: string; campaign_name?: string; field_data: { name: string; values: string[] }[] };
+type Lead = { id: string; created_time: string; ad_id?: string; ad_name?: string; form_id?: string; campaign_id?: string; campaign_name?: string; field_data: { name: string; values: string[] }[] };
+const contactFields = ["id","created_time","ad_name","field_data"];
+const attributionFields = ["ad_id","form_id","campaign_id","campaign_name"];
 
-async function saveLead(workspaceId: string, page: Page, lead: Lead, formName?: string) {
+async function getLead(page: Page, id: string) {
+  try { return await get<Lead>(page.access_token,id,{ fields: [...contactFields,...attributionFields].join(",") }); }
+  catch { return get<Lead>(page.access_token,id,{ fields: [...contactFields,"form_id"].join(",") }); }
+}
+
+async function saveLead(workspaceId: string, page: Page, lead: Lead, formName?: string, instant = false) {
   const f = (k: string[]) => (lead.field_data ?? []).find((x) => k.includes(x.name.toLowerCase()))?.values?.[0] ?? "";
   const name = f(["full_name", "name"]) || [f(["first_name"]), f(["last_name"])].filter(Boolean).join(" ");
-  const client = page.instagram_business_account ? await prisma.instagramAccount.findFirst({ where: { workspaceId, instagramId: page.instagram_business_account.id }, select: { id: true } }) : null;
+  const answers = (lead.field_data ?? []).filter((x) => !["full_name", "name", "first_name", "last_name", "email", "phone_number", "phone"].includes(x.name.toLowerCase()));
   const already = await prisma.contactActivity.findFirst({ where: { workspaceId, kind: "lead_ad", meta: { path: ["leadId"], equals: lead.id } } });
-  if (already) return false;
-  const answers = (lead.field_data ?? []).filter((x) => !["full_name", "name", "first_name", "last_name", "email", "phone_number", "phone"].includes(x.name.toLowerCase())).map((x) => `${x.name.replace(/_/g, " ")}: ${(x.values ?? []).join(", ")}`);
-  await upsertContact({
-    workspaceId, instagramAccountId: client?.id ?? null, name, email: f(["email"]), phone: f(["phone_number", "phone"]),
-    source: "lead_ad", tags: ["lead ad", ...(formName ? [`form: ${formName}`] : [])],
-    activity: { kind: "lead_ad", summary: `Filled the lead form${formName ? ` "${formName}"` : ""} on ${page.name}${lead.ad_name ? ` (ad: ${lead.ad_name})` : ""}${answers.length ? `. ${answers.join("; ")}` : ""}`, meta: { leadId: lead.id }, at: new Date(lead.created_time) },
-  });
-  return true;
+  if (!already) {
+    const client = page.instagram_business_account ? await prisma.instagramAccount.findFirst({ where: { workspaceId, instagramId: page.instagram_business_account.id }, select: { id: true } }) : null;
+    const answerLines = answers.map((x) => `${x.name.replace(/_/g, " ")}: ${(x.values ?? []).join(", ")}`);
+    await upsertContact({
+      workspaceId, instagramAccountId: client?.id ?? null, name, email: f(["email"]), phone: f(["phone_number", "phone"]),
+      source: "lead_ad", tags: ["lead ad", ...(formName ? [`form: ${formName}`] : [])],
+      activity: { kind: "lead_ad", summary: `Filled the lead form${formName ? ` "${formName}"` : ""} on ${page.name}${lead.ad_name ? ` (ad: ${lead.ad_name})` : ""}${answerLines.length ? `. ${answerLines.join("; ")}` : ""}`, meta: { leadId: lead.id, pageId: page.id, formId: lead.form_id }, at: new Date(lead.created_time) },
+    });
+  }
+  if (academyLeadEnabled(workspaceId,page.id)) {
+    await queueAcademyLead({
+      workspaceId, leadId: lead.id, pageId: page.id, pageName: page.name, name,
+      email: f(["email","work_email"]), phone: f(["phone_number","phone","work_phone_number"]),
+      company: f(["company_name","company","business_name"]), service: f(["service","service_interested_in"]),
+      formId: lead.form_id ?? "", formName: formName ?? "", adId: lead.ad_id ?? "", adName: lead.ad_name ?? "",
+      campaignId: lead.campaign_id ?? "", campaignName: lead.campaign_name ?? "", submittedAt: lead.created_time,
+      answers: answers.slice(0,30).map(x=>({ label:x.name.replace(/_/g," ").slice(0,120), value:(x.values ?? []).join(", ").slice(0,500) })),
+    });
+    if (instant) await flushAcademyLeads(workspaceId,lead.id);
+  }
+  return !already;
 }
 
 /** Webhook: page "leadgen" change. */
@@ -56,26 +89,46 @@ export async function handleLeadgen(payload: { object?: string; entry?: { id: st
       for (const w of workspaces) {
         const page = (await pagesFor(w.workspaceId).catch(() => [])).find((p) => p.id === pageId);
         if (!page) continue;
-        const lead = await get<Lead>(page.access_token, ch.value.leadgen_id, { fields: "id,created_time,ad_name,form_id,field_data" }).catch(() => null);
-        if (lead) await saveLead(w.workspaceId, page, lead);
+        const lead = await getLead(page,ch.value.leadgen_id).catch(() => null);
+        if (lead) await saveLead(w.workspaceId, page, lead, undefined, true).catch(() => console.warn("Lead form capture needs reconciliation"));
       }
     }
   }
 }
 
-/** Pull every lead from the last 90 days on every Page, and subscribe Pages to new leads. */
-export async function syncLeads(workspaceId: string) {
-  const pages = await pagesFor(workspaceId);
+async function subscribe(page: Page) {
+  const appId = process.env.FACEBOOK_APP_ID;
+  if (!appId) return false;
+  const path = `${page.id}/subscribed_apps`;
+  const { data } = await get<{ data: { id: string; subscribed_fields?: string[] }[] }>(page.access_token,path,{ fields:"id,subscribed_fields" });
+  const existing = data.find(app => app.id === appId);
+  if (existing?.subscribed_fields?.includes("leadgen")) return true;
+  if (existing && !Array.isArray(existing.subscribed_fields)) return false;
+  const subscribed_fields = [...(existing?.subscribed_fields ?? []), "leadgen"].join(",");
+  const result = await get<{ success: boolean }>(page.access_token,path,{ subscribed_fields },"POST");
+  return result.success === true;
+}
+
+/** Pull lead forms on connected Pages. The Ads view limits this to approved Academy Pages. */
+export async function syncLeads(workspaceId: string, academyOnly = false, days = 90) {
+  const pages = (await pagesFor(workspaceId)).filter(p=>!academyOnly || academyLeadEnabled(workspaceId,p.id));
   let added = 0, forms = 0;
-  const since = Math.floor((Date.now() - 90 * 86400000) / 1000);
+  let warnings = 0, subscribed = 0;
+  const since = Math.floor((Date.now() - days * 86400000) / 1000);
   for (const p of pages) {
-    await fetch(`https://graph.facebook.com/${V()}/${p.id}/subscribed_apps?subscribed_fields=leadgen&access_token=${p.access_token}`, { method: "POST" }).catch(() => {});
-    const fl = await get<{ data: { id: string; name: string }[] }>(p.access_token, `${p.id}/leadgen_forms`, { fields: "id,name", limit: "100" }).catch(() => ({ data: [] }));
-    for (const form of fl.data) {
-      forms++;
-      const leads = await get<{ data: Lead[] }>(p.access_token, `${form.id}/leads`, { fields: "id,created_time,ad_name,field_data", limit: "500", filtering: JSON.stringify([{ field: "time_created", operator: "GREATER_THAN", value: since }]) }).catch(() => ({ data: [] }));
-      for (const l of leads.data) if (await saveLead(workspaceId, p, l, form.name)) added++;
-    }
+    if (await subscribe(p).catch(() => false)) subscribed++; else warnings++;
+    try {
+      for await (const form of list<{ id: string; name: string }>(p.access_token,`${p.id}/leadgen_forms`,{ fields:"id,name",limit:"100" })) {
+        forms++;
+        try {
+          const params = { fields: [...contactFields,"ad_id"].join(","), limit:"100", filtering:JSON.stringify([{ field:"time_created",operator:"GREATER_THAN",value:since }]) };
+          for await (const l of list<Lead>(p.access_token,`${form.id}/leads`,params)) {
+            if (await saveLead(workspaceId,p,{ ...l, form_id:form.id },form.name)) added++;
+          }
+        } catch { warnings++; }
+      }
+    } catch { warnings++; }
   }
-  return { pages: pages.length, forms, added };
+  if (academyLeadEnabled(workspaceId)) await flushAcademyLeads(workspaceId);
+  return { pages: pages.length, forms, added, subscribed, warnings };
 }

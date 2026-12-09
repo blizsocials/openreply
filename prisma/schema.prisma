@@ -580,6 +580,20 @@ model Contact {
   @@index([workspaceId, instagramId])
 }
 
+model AcademyLeadDelivery {
+  workspaceId String
+  leadId String
+  pageId String
+  payload Json?
+  attempts Int @default(0)
+  dueAt DateTime @default(now())
+  deliveredAt DateTime?
+  academyReference String?
+
+  @@id([workspaceId, leadId])
+  @@index([workspaceId, deliveredAt, dueAt])
+}
+
 model ContactActivity {
   id          String   @id @default(cuid())
   workspaceId String
