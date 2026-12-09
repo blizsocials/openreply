@@ -25,7 +25,7 @@ export type AcademyLead = {
 
 function configuration() {
   const workspaceId = process.env.ACADEMY_LEADS_WORKSPACE_ID;
-  const key = process.env.ACADEMY_LEADS_KEY;
+  const key = process.env.ACADEMY_LEADS_KEY || process.env.AUTOMATIONS_ADS_LEADS_KEY;
   const pageIds = (process.env.ACADEMY_LEADS_PAGE_IDS ?? "").split(",").map(id => id.trim()).filter(Boolean);
   return workspaceId && key && key.length >= 32 && pageIds.length
     ? { workspaceId, key, pageIds }
