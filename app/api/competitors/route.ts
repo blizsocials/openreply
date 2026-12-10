@@ -14,8 +14,8 @@ export async function GET(req: NextRequest) {
     if (id) {
       const c = await prisma.competitor.findFirst({ where: { id, workspaceId: ws } });
       if (!c) return bad("Not found", 404);
-      const snaps = await prisma.competitorSnapshot.findMany({ where: { competitorId: id }, orderBy: { date: "asc" }, take: 120 });
-      return ok({ competitor: c, snaps });
+      const snaps = await prisma.competitorSnapshot.findMany({ where: { competitorId: id }, orderBy: { date: "desc" }, take: 120 });
+      return ok({ competitor: c, snaps: snaps.reverse() });
     }
     const client = sp.get("client");
     const list = await prisma.competitor.findMany({ where: { workspaceId: ws, ...(client ? { instagramAccountId: client } : {}) }, orderBy: { followers: "desc" } });

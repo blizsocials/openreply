@@ -95,6 +95,8 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
   const [saved, setSaved] = useState(true);
   const [note, setNote] = useState<string | null>(null);
   const [testTo, setTestTo] = useState("");
+  const [testing, setTesting] = useState(false);
+  const [testResults, setTestResults] = useState<{ to: string; sent: boolean }[] | null>(null);
   const [schedule, setSchedule] = useState("");
 
   useEffect(() => {
@@ -120,6 +122,21 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
       setC(null); reload();
     } catch (e) {
       setNote(e instanceof Error ? e.message : "Could not send");
+    }
+  }
+
+  async function sendTest() {
+    const recipients = testTo.split(/[\s,;]+/).filter(Boolean);
+    setTesting(true);
+    setTestResults(null);
+    setNote(null);
+    try {
+      await save();
+      setTestResults(await api<{ to: string; sent: boolean }[]>(`/api/email/campaigns/${id}/test`, { recipients }));
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : "Could not send the test copies.");
+    } finally {
+      setTesting(false);
     }
   }
 
@@ -169,14 +186,22 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
           </Box>
 
           {draft && (
-            <Box className="flex flex-wrap items-center gap-2">
-              <input value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder="your@email.com" className="h-9 rounded-lg border border-border px-2 text-sm" />
-              <Ghost onClick={() => save().then(() => api(`/api/email/campaigns/${id}/test`, { to: testTo })).then(() => setNote(`Test sent to ${testTo}.`)).catch((e) => setNote(e.message))}>Send me a test</Ghost>
-              <span className="flex-1" />
-              <input type="datetime-local" value={schedule} onChange={(e) => setSchedule(e.target.value)} className="h-9 rounded-lg border border-border px-2 text-sm" />
-              <Ghost disabled={!schedule} onClick={() => send(schedule)}>Schedule</Ghost>
-              <Yellow onClick={() => send()}>Send now</Yellow>
-            </Box>
+            <>
+              <Box className="space-y-2">
+                <p className="text-sm font-semibold">Send test copies</p>
+                <label className="grid gap-1 text-xs font-semibold">Tester email addresses
+                  <textarea value={testTo} onChange={(e) => setTestTo(e.target.value)} rows={2} placeholder="name@example.com, another@example.com" className="w-full rounded-lg border border-border px-2 py-2 text-sm font-normal" />
+                </label>
+                <p className="text-xs text-muted">Add up to five addresses, separated by commas or new lines. Test copies only go to these addresses.</p>
+                <Ghost onClick={sendTest} disabled={!testTo.trim() || testing}>{testing ? "Sending tests…" : "Send test copies"}</Ghost>
+                {testResults && <ul aria-live="polite" className="space-y-1 break-all text-xs">{testResults.map(({ to, sent }) => <li key={to}>{to} · {sent ? "Accepted by sender" : "Could not send"}</li>)}</ul>}
+              </Box>
+              <Box className="flex flex-wrap items-end gap-2">
+                <label className="grid gap-1 text-xs font-semibold">Schedule time<input type="datetime-local" value={schedule} onChange={(e) => setSchedule(e.target.value)} className="min-h-9 min-w-0 rounded-lg border border-border px-2 text-sm font-normal" /></label>
+                <Ghost disabled={!schedule} onClick={() => send(schedule)}>Schedule</Ghost>
+                <Yellow onClick={() => send()}>Send now</Yellow>
+              </Box>
+            </>
           )}
 
           {!draft && data.recent.length > 0 && (
@@ -188,7 +213,7 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
         </div>
         <div className="lg:sticky lg:top-4 lg:self-start">
           <p className="mb-1 text-xs font-semibold text-muted">Live preview</p>
-          <iframe title="Email preview" srcDoc={preview} className="h-[640px] w-full rounded-2xl border border-border bg-white" />
+          <iframe title="Email preview" sandbox="" srcDoc={preview} className="h-[640px] w-full rounded-2xl border border-border bg-white" />
           <p className="mt-1 text-[11px] text-muted">Opens are a guide only: Apple Mail opens some emails automatically. Clicks are the honest number.</p>
         </div>
       </div>

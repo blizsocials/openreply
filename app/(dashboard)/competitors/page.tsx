@@ -7,10 +7,10 @@
 
 import { useState } from "react";
 import { api, Box, ClientSelect, Ghost, Msg, useClients, useLoad, when, Yellow } from "@/components/growth/ui";
+import { CompetitorPostRankings, postFormat, type CompetitorPostSnapshot } from "@/components/growth/competitor-post-rankings";
 
 type Snap = { date: string; followers: number; postsLast7: number; avgLikes: number; avgComments: number };
 type Comp = { id: string; username: string; name: string; avatarUrl: string | null; followers: number | null; mediaCount: number | null; lastPostAt: string | null; lastCheckedAt: string | null; error: string | null; instagramAccountId: string | null; history: Snap[] };
-type Post = { id: string; caption?: string; like_count?: number; comments_count?: number; timestamp: string; media_type: string; media_product_type?: string; permalink: string; media_url?: string; thumbnail_url?: string };
 
 const n = (v: number | null | undefined, d = 0) => (v == null ? "n/a" : v.toLocaleString("en-NG", { maximumFractionDigits: d }));
 
@@ -103,14 +103,18 @@ export default function CompetitorsPage() {
 }
 
 function Detail({ id, onClose }: { id: string; onClose: () => void }) {
-  const { data, reload } = useLoad<{ competitor: Comp; snaps: (Snap & { topPosts: { recent?: Post[]; top?: Post[] } | null })[] }>(`/api/competitors?id=${id}`);
-  const [view, setView] = useState<"top" | "recent">("top");
+  const { data, error, reload } = useLoad<{ competitor: Comp; snaps: (Snap & CompetitorPostSnapshot)[] }>(`/api/competitors?id=${id}`);
   const c = data?.competitor;
   const last = data?.snaps[data.snaps.length - 1];
-  const posts = (view === "top" ? last?.topPosts?.top : last?.topPosts?.recent) ?? [];
-  const formats = (last?.topPosts?.recent ?? []).reduce<Record<string, { n: number; likes: number }>>((m, p) => {
-    const k = p.media_product_type === "REELS" ? "Reels" : p.media_type === "CAROUSEL_ALBUM" ? "Carousels" : p.media_type === "VIDEO" ? "Videos" : "Images";
-    m[k] = { n: (m[k]?.n ?? 0) + 1, likes: (m[k]?.likes ?? 0) + (p.like_count ?? 0) };
+  const formats = (last?.topPosts?.recent ?? []).reduce<Record<string, { n: number; likes: number; measured: number }>>((m, p) => {
+    const k = postFormat(p);
+    const stats = m[k] ?? { n: 0, likes: 0, measured: 0 };
+    stats.n++;
+    if (p.like_count != null) {
+      stats.measured++;
+      stats.likes += p.like_count;
+    }
+    m[k] = stats;
     return m;
   }, {});
   const hours = (last?.topPosts?.recent ?? []).reduce<Record<number, number>>((m, p) => { const h = (new Date(p.timestamp).getUTCHours() + 1) % 24; m[h] = (m[h] ?? 0) + 1; return m; }, {});
@@ -118,13 +122,13 @@ function Detail({ id, onClose }: { id: string; onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/30" onClick={onClose}>
       <div className="h-full w-full max-w-3xl overflow-y-auto bg-[#F4F2EC] p-5" onClick={(e) => e.stopPropagation()}>
-        {!c ? <Msg /> : (
+        {!data || !c ? <Msg error={error} /> : (
           <div className="space-y-3">
             <div className="flex items-center gap-3">
               {c.avatarUrl && <img src={c.avatarUrl} alt="" className="h-12 w-12 rounded-full" />}
               <div className="flex-1"><p className="text-lg font-semibold">@{c.username}</p><p className="text-xs text-muted">{c.name} · checked {when(c.lastCheckedAt)}</p></div>
               <Ghost onClick={() => api("/api/competitors", { id, refresh: true }).then(reload)}>Check now</Ghost>
-              <button type="button" onClick={onClose} className="text-xl">×</button>
+              <button type="button" onClick={onClose} aria-label="Close competitor details" className="min-h-11 min-w-11 text-xl">×</button>
             </div>
             <div className="flex flex-wrap gap-2 text-xs">
               <a className="rounded-lg bg-white px-3 py-2 font-semibold" href={`https://instagram.com/${c.username}`} target="_blank" rel="noreferrer">Open their Instagram</a>
@@ -136,18 +140,10 @@ function Detail({ id, onClose }: { id: string; onClose: () => void }) {
             {Object.keys(formats).length > 0 && (
               <Box>
                 <p className="text-sm font-semibold">What formats they use (last 30 posts)</p>
-                <div className="mt-2 flex flex-wrap gap-2">{Object.entries(formats).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => <span key={k} className="rounded-lg bg-[#F4F2EC] px-3 py-1.5 text-sm"><b>{k}</b>: {v.n} posts · {n(v.likes / v.n)} likes each</span>)}</div>
+                <div className="mt-2 flex flex-wrap gap-2">{Object.entries(formats).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => <span key={k} className="rounded-lg bg-[#F4F2EC] px-3 py-1.5 text-sm"><b>{k}</b> · {v.n} posts · {v.measured ? `${n(v.likes / v.measured)} avg. likes (${v.measured} measured)` : "Likes unavailable"}</span>)}</div>
               </Box>
             )}
-            <div className="flex gap-1">{(["top", "recent"] as const).map((v) => <button key={v} type="button" onClick={() => setView(v)} className="h-8 rounded-lg px-3 text-xs font-semibold" style={view === v ? { background: "#0E0E0E", color: "#fff" } : { background: "#fff" }}>{v === "top" ? "Best posts" : "Latest posts"}</button>)}</div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {posts.map((p) => (
-                <a key={p.id} href={p.permalink} target="_blank" rel="noreferrer" className="overflow-hidden rounded-xl bg-white">
-                  {(p.thumbnail_url || p.media_url) ? <img src={p.thumbnail_url || p.media_url} alt="" className="aspect-square w-full object-cover" /> : <div className="aspect-square bg-[#FFF8CC]" />}
-                  <div className="p-2 text-xs"><p>❤ {n(p.like_count)} · 💬 {n(p.comments_count)}</p><p className="line-clamp-2 text-muted">{p.caption}</p><p className="text-[10px] text-muted">{when(p.timestamp)}</p></div>
-                </a>
-              ))}
-            </div>
+            <CompetitorPostRankings snapshots={data.snaps} />
           </div>
         )}
       </div>

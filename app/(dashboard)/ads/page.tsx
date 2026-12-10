@@ -7,6 +7,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { FormEvent } from "react";
 import { upload as blobUpload } from "@vercel/blob/client";
 import { PaidAdsReport } from "@/components/paid-ads-report";
 import type { AdAccount } from "@/lib/meta/ads";
@@ -17,6 +18,7 @@ const KEY = "bliz.adAccount";
 const TABS = [
   ["today", "Today"],
   ["overview", "Performance"],
+  ["workflows", "Workflows"],
   ["manage", "Manage"],
   ["launch", "Bulk launch"],
   ["scores", "Creative scores"],
@@ -121,7 +123,7 @@ export default function AdsPage() {
         </div>
       </div>
 
-      {connectMsg ? (
+      {tab === "workflows" ? <AcademyWorkflows /> : connectMsg ? (
         <Box>
           <p className="font-semibold">Ads is ready. It just needs permission to read and manage your ad accounts.</p>
           <p className="mt-1 text-sm text-muted">Press the button, sign in with the Facebook profile that manages your clients&apos; ad accounts and tick every ad account and Page on the permission screen.</p>
@@ -154,26 +156,110 @@ export default function AdsPage() {
   );
 }
 
+function AcademyWorkflows() {
+  const track = "https://blizsocials.com/creatoracademy/#/relations/funnel";
+  return (
+    <div className="space-y-3">
+      <Box className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-semibold">Ads follow-up workflows</h2>
+          <p className="mt-1 text-sm text-muted">Track the next action for your website-design enquiries in Academy Client Relations.</p>
+        </div>
+        <a href={track} className="inline-flex min-h-10 items-center rounded-lg bg-[#FFD701] px-3 text-sm font-semibold">Open Academy lead tracker</a>
+      </Box>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {[
+          ["First reply", "Loveth owns new leads from the configured Blizstudio ad. Faith can claim an unanswered lead after 10 staffed minutes."],
+          ["Missed discovery call", "Record the missed call in Academy. The next action is due after one staffed hour."],
+          ["Proposal follow-up", "Record when the proposal was sent. The next action is due after one staffed workday."],
+        ].map(([title, body]) => <Box key={title}><h3 className="text-sm font-semibold">{title}</h3><p className="mt-1 text-sm text-muted">{body}</p></Box>)}
+      </div>
+    </div>
+  );
+}
+
 const money = (v: number | null | undefined, cur = "NGN") => (v == null ? "n/a" : new Intl.NumberFormat("en-NG", { style: "currency", currency: cur, maximumFractionDigits: v < 100 ? 2 : 0 }).format(v));
 
 /* ---------- Performance ---------- */
+type AdsRange = { from: string; to: string };
+const dateStart = (value: string) => Date.parse(value + "T00:00:00Z");
+const reportDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
+const reportPeriod = ({ from, to }: AdsRange) => `${reportDate.format(dateStart(from))} to ${reportDate.format(dateStart(to))}`;
+function calendarMonth(value: string, offset: number): AdsRange {
+  const month = new Date(dateStart(value));
+  const year = month.getUTCFullYear();
+  const index = month.getUTCMonth() + offset;
+  return { from: iso(Date.UTC(year, index, 1)), to: iso(Date.UTC(year, index + 1, 0)) };
+}
+
 function Overview({ account }: { account: string }) {
-  const [days, setDays] = useState(30);
   const [today] = useState(() => Date.now());
-  const r = useMemo(() => ({ from: iso(today - (days - 1) * DAY), to: iso(today), pf: iso(today - (2 * days - 1) * DAY), pt: iso(today - days * DAY) }), [days, today]);
-  const { data: changes } = useLoad<{ items: { at: string }[] }>(`/api/ads/changes?adAccountId=${account}&days=${Math.min(90, days)}`);
+  const todayDate = iso(today);
+  const [selection, setSelection] = useState({
+    range: { from: iso(today - 29 * DAY), to: todayDate },
+    comparison: "period",
+    preset: "30",
+  });
+  const [draft, setDraft] = useState<AdsRange>(selection.range);
+  const [comparison, setComparison] = useState(selection.comparison);
+  const [invalid, setInvalid] = useState(false);
+  const { range } = selection;
+  const days = (dateStart(range.to) - dateStart(range.from)) / DAY + 1;
+  const previous = selection.comparison === "month"
+    ? calendarMonth(range.from, -1)
+    : { from: iso(dateStart(range.from) - days * DAY), to: iso(dateStart(range.from) - DAY) };
+  const auditDays = Math.min(90, (dateStart(todayDate) - dateStart(range.from)) / DAY + 1);
+  const { data: changes } = useLoad<{ items: { at: string }[] }>(`/api/ads/changes?adAccountId=${encodeURIComponent(account)}&days=${auditDays}`);
   const marks = useMemo(() => new Set((changes?.items ?? []).map((i) => iso(Date.parse(i.at)))), [changes]);
+
+  function preset(value: string) {
+    const next = value === "last-month"
+      ? calendarMonth(todayDate, -1)
+      : { from: iso(today - (Number(value) - 1) * DAY), to: todayDate };
+    const mode = value === "last-month" ? "month" : "period";
+    setDraft(next);
+    setComparison(mode);
+    setSelection({ range: next, comparison: mode, preset: value });
+    setInvalid(false);
+  }
+
+  function apply(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!draft.from || !draft.to || draft.from > draft.to || draft.to > todayDate) {
+      setInvalid(true);
+      return;
+    }
+    setSelection({ range: draft, comparison, preset: "custom" });
+    setInvalid(false);
+  }
+
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-1">
-        {[7, 14, 30, 90].map((d) => (
-          <button key={d} type="button" onClick={() => setDays(d)} className="h-8 rounded-lg border px-3 text-xs font-semibold" style={days === d ? { background: "#0E0E0E", color: "#fff", borderColor: "#0E0E0E" } : { borderColor: "#E8E6DF" }}>
-            Last {d} days
+        {[["7", "Last 7 days"], ["14", "Last 14 days"], ["30", "Last 30 days"], ["90", "Last 90 days"], ["last-month", "Last full month"]].map(([id, label]) => (
+          <button key={id} type="button" aria-pressed={selection.preset === id} onClick={() => preset(id)} className="min-h-11 rounded-lg border px-3 text-xs font-semibold" style={selection.preset === id ? { background: "#0E0E0E", color: "#fff", borderColor: "#0E0E0E" } : { borderColor: "#E8E6DF" }}>
+            {label}
           </button>
         ))}
-        <span className="self-center text-xs text-muted">compared with the {days} days before</span>
       </div>
-      <PaidAdsReport full accountId={account} marks={marks} from={r.from} to={r.to} prevFrom={r.pf} prevTo={r.pt} rangeLabel={`the last ${days} days`} />
+      <form onSubmit={apply} className="flex flex-wrap items-end gap-3">
+        <label className="grid min-w-0 gap-1 text-xs font-semibold">Start date
+          <input type="date" required max={todayDate} value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} className="min-h-11 min-w-0 rounded-lg border border-border bg-white px-2 text-sm" />
+        </label>
+        <label className="grid min-w-0 gap-1 text-xs font-semibold">End date
+          <input type="date" required max={todayDate} value={draft.to} onChange={(e) => setDraft({ ...draft, to: e.target.value })} className="min-h-11 min-w-0 rounded-lg border border-border bg-white px-2 text-sm" />
+        </label>
+        <label className="grid min-w-0 gap-1 text-xs font-semibold">Compare with
+          <select value={comparison} onChange={(e) => setComparison(e.target.value)} className="min-h-11 min-w-0 rounded-lg border border-border bg-white px-2 text-sm">
+            <option value="period">Previous equal period</option>
+            <option value="month">Previous calendar month</option>
+          </select>
+        </label>
+        <button className="min-h-11 rounded-lg bg-[#FFD701] px-4 text-sm font-bold">Apply dates</button>
+      </form>
+      {invalid && <p role="alert" className="text-sm text-red-700">Choose a start date on or before the end date.</p>}
+      <p aria-live="polite" className="text-xs text-muted">{reportPeriod(range)} compared with {reportPeriod(previous)}</p>
+      <PaidAdsReport full accountId={account} marks={marks} from={range.from} to={range.to} prevFrom={previous.from} prevTo={previous.to} rangeLabel={reportPeriod(range)} />
     </div>
   );
 }
