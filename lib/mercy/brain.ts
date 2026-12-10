@@ -43,7 +43,7 @@ ${transcript}
 -----
 ${opts.followUp ? `TASK: They have gone quiet after your last message. Write ONE short, warm, low-pressure follow-up that adds a reason to reply (a relevant result or a simple question). If a follow-up would be pushy or the chat ended naturally, return reply "".` : `TASK: Write your next DM reply to their latest message.`}
 Return the JSON only.`;
-  const raw = await generate(prompt, { temperature: 0.6, json: true });
+  const raw = await generate(prompt, { temperature: 0.6, json: true, fast: true, timeoutMs: 20000 });
   let d: Partial<MercyDecision> = {};
   try {
     d = JSON.parse(raw.replace(/^```(json)?|```$/g, "").trim());
