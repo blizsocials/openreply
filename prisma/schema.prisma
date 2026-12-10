@@ -152,6 +152,8 @@ model InstagramAccount {
   accessToken       String
   tokenExpiresAt    DateTime?
   webhookSubscribed Boolean  @default(false)
+  /// Meta ad account (act_...) whose spend belongs to this client, for the monthly report.
+  adAccountId       String?
   connectedAt       DateTime @default(now())
   updatedAt         DateTime @updatedAt
 

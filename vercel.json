@@ -11,6 +11,14 @@
     {
       "path": "/api/cron/snapshot-followers",
       "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/cron/mercy-weekly",
+      "schedule": "0 7 * * 1"
+    },
+    {
+      "path": "/api/cron/client-monthly",
+      "schedule": "0 7 2 * *"
     }
   ]
 }

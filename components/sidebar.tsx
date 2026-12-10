@@ -19,6 +19,7 @@ const navGroups = [
     items: [
       { label: "Results", href: "/dashboard", icon: "results" },
       { label: "Client reports", href: "/reports", icon: "reports" },
+      { label: "Monthly client results", href: "/reports/monthly", icon: "reports" },
       { label: "Metrics", href: "/overview", icon: "results" },
       { label: "Schedule", href: "/schedule", icon: "schedule" },
       { label: "Inbox", href: "/inbox", icon: "inbox" },

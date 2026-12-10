@@ -929,3 +929,38 @@ export async function debugToken(inputToken: string, accessToken: string) {
   const response = await metaFetch(url.toString());
   return handleResponse(response);
 }
+
+/**
+ * Content views for a date range split by surface (POST, REEL, STORY, CAROUSEL_CONTAINER, AD ...).
+ * Views add up across surfaces, unlike reach, so the AD bucket can be kept apart from organic.
+ * Instagram allows at most 30 days per call. Returns null when Instagram gives nothing.
+ */
+export async function getViewsBySurface(
+  accessToken: string,
+  instagramAccountId: string,
+  sinceSec: number,
+  untilSec: number
+): Promise<Record<string, number> | null> {
+  const url = new URL(`${instagramGraphBase()}/${instagramAccountId}/insights`);
+  url.searchParams.set("metric", "views");
+  url.searchParams.set("period", "day");
+  url.searchParams.set("metric_type", "total_value");
+  url.searchParams.set("breakdown", "media_product_type");
+  url.searchParams.set("since", String(sinceSec));
+  url.searchParams.set("until", String(untilSec));
+  url.searchParams.set("access_token", accessToken);
+  try {
+    const data = await handleResponse<{
+      data: Array<{ name: string; total_value?: { breakdowns?: Array<{ results?: Array<{ dimension_values: string[]; value: number }> }> } }>;
+    }>(await metaFetch(url.toString()));
+    const results = data.data.find((d) => d.name === "views")?.total_value?.breakdowns?.[0]?.results;
+    if (!results?.length) return null;
+    const out: Record<string, number> = {};
+    for (const r of results) out[r.dimension_values[0] ?? "OTHER"] = (out[r.dimension_values[0] ?? "OTHER"] ?? 0) + (Number(r.value) || 0);
+    return out;
+  } catch (err) {
+    if (err instanceof PermissionError) throw err;
+    console.warn("[Instagram] views by surface unavailable:", err instanceof Error ? err.message : err);
+    return null;
+  }
+}

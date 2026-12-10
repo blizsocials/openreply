@@ -1,0 +1,187 @@
+import { prisma } from "@/lib/db/client";
+import { getViewsBySurface } from "@/lib/meta/client";
+import { decryptToken } from "@/lib/meta/oauth";
+import { getAdsReport, listAdAccounts } from "@/lib/meta/ads";
+import { sendEmail, workspaceEmails } from "@/lib/notify/email";
+
+/**
+ * Monthly results for one client account. Organic and paid are gathered from
+ * different sources and are never added together: organic comes from the
+ * account's own Instagram data with the AD surface removed, paid comes from the
+ * linked Meta ad account. A missing source is reported as missing, never as 0.
+ */
+export type ClientMonth = {
+  username: string;
+  month: string; // YYYY-MM
+  organic: {
+    followersStart: number | null;
+    followersEnd: number | null;
+    followersNet: number | null;
+    views: number | null; // posts, reels, stories, carousels; AD surface excluded
+    viewsBySurface: Record<string, number> | null;
+    automatedDms: number;
+    uniqueLinkClicks: number;
+    newContacts: number;
+    mercyReplies: number;
+    mercyHandoffs: number;
+    note: string[];
+  };
+  paid: null | {
+    adAccount: string;
+    currency: string;
+    spend: number;
+    reach: number;
+    impressions: number;
+    linkClicks: number;
+    leads: number;
+    messages: number;
+    purchases: number;
+    instagramAdViews: number | null; // views Instagram counted on the AD surface
+  };
+  paidNote: string | null;
+};
+
+const ORGANIC_SURFACES = new Set(["POST", "REEL", "STORY", "CAROUSEL_CONTAINER", "IGTV", "LIVE"]);
+
+/** Month bounds in Lagos time, as UTC instants and ISO days. */
+export function monthBounds(month: string) {
+  const [y, m] = month.split("-").map(Number);
+  const start = new Date(Date.UTC(y, m - 1, 1) - 60 * 60_000);
+  const end = new Date(Date.UTC(y, m, 1) - 60 * 60_000);
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  const lastDay = new Date(Date.UTC(y, m, 0));
+  const prevEnd = new Date(Date.UTC(y, m - 1, 0));
+  const prevStart = new Date(Date.UTC(prevEnd.getUTCFullYear(), prevEnd.getUTCMonth(), 1));
+  return { start, end, since: `${month}-01`, until: iso(lastDay), prevSince: iso(prevStart), prevUntil: iso(prevEnd) };
+}
+
+export function previousMonth(now = new Date()) {
+  const lagos = new Date(now.getTime() + 60 * 60_000);
+  const d = new Date(Date.UTC(lagos.getUTCFullYear(), lagos.getUTCMonth() - 1, 1));
+  return d.toISOString().slice(0, 7);
+}
+
+export async function clientMonth(instagramAccountId: string, month: string): Promise<ClientMonth> {
+  const acct = await prisma.instagramAccount.findUniqueOrThrow({ where: { id: instagramAccountId } });
+  const b = monthBounds(month);
+  const note: string[] = [];
+
+  const [snaps, dms, clicks, contacts, mercy] = await Promise.all([
+    prisma.followerSnapshot.findMany({ where: { instagramAccountId, date: { gte: new Date(`${b.since}T00:00:00Z`), lte: new Date(`${b.until}T00:00:00Z`) } }, orderBy: { date: "asc" }, select: { followersCount: true } }),
+    prisma.dmLog.count({ where: { instagramAccountId, status: "SENT", dmSentAt: { gte: b.start, lt: b.end } } }),
+    prisma.linkClick.findMany({ where: { instagramAccountId, createdAt: { gte: b.start, lt: b.end } }, select: { recipientHash: true, ipHash: true, trackedLinkId: true } }),
+    prisma.contact.count({ where: { instagramAccountId, createdAt: { gte: b.start, lt: b.end } } }),
+    prisma.dmAgentTurn.groupBy({ by: ["status"], where: { instagramAccountId, createdAt: { gte: b.start, lt: b.end } }, _count: true }),
+  ]);
+  const uniqueClicks = new Set(clicks.map((c) => `${c.trackedLinkId}:${c.recipientHash ?? c.ipHash ?? Math.random()}`)).size;
+  const count = (s: string) => mercy.find((r) => r.status === s)?._count ?? 0;
+
+  let surfaces: Record<string, number> | null = null;
+  if (acct.provider === "META" && acct.accessToken) {
+    // Instagram allows up to 30 days per call, so a 31 day month is read in two halves; views add up.
+    const token = decryptToken(acct.accessToken);
+    const s0 = Math.floor(b.start.getTime() / 1000), s2 = Math.floor(b.end.getTime() / 1000), s1 = s0 + 15 * 86_400;
+    const halves = await Promise.all([getViewsBySurface(token, acct.instagramId, s0, s1).catch(() => null), getViewsBySurface(token, acct.instagramId, s1, s2).catch(() => null)]);
+    if (halves[0] && halves[1]) {
+      surfaces = { ...halves[0] };
+      for (const [k, v] of Object.entries(halves[1])) surfaces[k] = (surfaces[k] ?? 0) + v;
+    }
+    if (!surfaces) note.push("Instagram returned no content views for this month, so views are left out rather than shown as zero. Instagram only keeps about 30 days of this data, so the report must run early in the following month.");
+  } else note.push("Content views need a direct Instagram connection; this account is connected through Zernio.");
+  if (snaps.length < 2) note.push("Not enough daily follower snapshots this month to show follower growth.");
+
+  const organicViews = surfaces ? Object.entries(surfaces).filter(([k]) => ORGANIC_SURFACES.has(k)).reduce((s, [, v]) => s + v, 0) : null;
+  const organic = {
+    followersStart: snaps[0]?.followersCount ?? null,
+    followersEnd: snaps.at(-1)?.followersCount ?? null,
+    followersNet: snaps.length >= 2 ? snaps.at(-1)!.followersCount - snaps[0].followersCount : null,
+    views: organicViews,
+    viewsBySurface: surfaces ? Object.fromEntries(Object.entries(surfaces).filter(([k]) => k !== "AD")) : null,
+    automatedDms: dms,
+    uniqueLinkClicks: uniqueClicks,
+    newContacts: contacts,
+    mercyReplies: count("SENT") + count("HANDOFF"),
+    mercyHandoffs: count("HANDOFF"),
+    note,
+  };
+
+  let paid: ClientMonth["paid"] = null;
+  let paidNote: string | null = null;
+  if (!acct.adAccountId) paidNote = "No Meta ad account is linked to this client, so there is no paid section.";
+  else {
+    try {
+      const [r, list] = await Promise.all([
+        getAdsReport(acct.workspaceId, acct.adAccountId, b.since, b.until, b.prevSince, b.prevUntil),
+        listAdAccounts(acct.workspaceId).catch(() => []),
+      ]);
+      const meta = list.find((a) => a.id === acct.adAccountId);
+      paid = {
+        adAccount: meta?.name ?? acct.adAccountId,
+        currency: meta?.currency ?? "",
+        spend: r.totals.spend,
+        reach: r.totals.reach,
+        impressions: r.totals.impressions,
+        linkClicks: r.totals.linkClicks,
+        leads: r.totals.leads,
+        messages: r.totals.messages,
+        purchases: r.totals.purchases,
+        instagramAdViews: surfaces?.AD ?? null,
+      };
+    } catch (e) {
+      paidNote = `Meta Ads data could not be read (${e instanceof Error ? e.message : "unknown error"}), so the paid section is missing rather than zero.`;
+    }
+  }
+  return { username: acct.username, month, organic, paid, paidNote };
+}
+
+const n = (v: number | null | undefined) => (v == null ? "not available" : Math.round(v).toLocaleString("en-NG"));
+const money = (v: number, c: string) => `${c === "NGN" ? "₦" : c ? `${c} ` : ""}${Math.round(v).toLocaleString("en-NG")}`;
+
+export function clientMonthText(r: ClientMonth) {
+  const label = new Date(`${r.month}-01T12:00:00Z`).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  const o = r.organic;
+  const lines = [
+    `@${r.username}: results for ${label}`,
+    ``,
+    `ORGANIC (Instagram, ads excluded)`,
+    `Followers: ${n(o.followersStart)} to ${n(o.followersEnd)}${o.followersNet == null ? "" : ` (${o.followersNet >= 0 ? "+" : ""}${o.followersNet})`}`,
+    `Content views: ${n(o.views)}${o.viewsBySurface ? ` (${Object.entries(o.viewsBySurface).map(([k, v]) => `${k.toLowerCase().replace("_container", "")} ${n(v)}`).join(", ")})` : ""}`,
+    `Automated DMs sent: ${n(o.automatedDms)}`,
+    `People who clicked a link: ${n(o.uniqueLinkClicks)}`,
+    `New contacts captured: ${n(o.newContacts)}`,
+    ...(o.mercyReplies ? [`Mercy replies: ${n(o.mercyReplies)}, leads handed to the team: ${n(o.mercyHandoffs)}`] : []),
+    ...o.note.map((x) => `Note: ${x}`),
+    ``,
+    `PAID (Meta Ads, reported separately and never added to organic)`,
+  ];
+  if (r.paid) {
+    const p = r.paid;
+    lines.push(
+      `Ad account: ${p.adAccount}`,
+      `Spend: ${money(p.spend, p.currency)}`,
+      `Paid reach: ${n(p.reach)}  Impressions: ${n(p.impressions)}`,
+      `Link clicks: ${n(p.linkClicks)}  Leads: ${n(p.leads)}  Messages started: ${n(p.messages)}${p.purchases ? `  Purchases: ${n(p.purchases)}` : ""}`,
+      ...(p.leads ? [`Cost per lead: ${money(p.spend / p.leads, p.currency)}`] : []),
+      ...(p.instagramAdViews != null ? [`Ad views counted on Instagram: ${n(p.instagramAdViews)}`] : []),
+    );
+  } else lines.push(r.paidNote ?? "No paid data.");
+  return lines.join("\n");
+}
+
+/** Email last month's report for every connected client account to the workspace team for review. */
+export async function sendClientMonthlyReports(month = previousMonth()) {
+  const accounts = await prisma.instagramAccount.findMany({ select: { id: true, workspaceId: true, username: true } });
+  const byWs = new Map<string, string[]>();
+  for (const a of accounts) {
+    try {
+      const text = clientMonthText(await clientMonth(a.id, month));
+      byWs.set(a.workspaceId, [...(byWs.get(a.workspaceId) ?? []), text]);
+    } catch (e) {
+      byWs.set(a.workspaceId, [...(byWs.get(a.workspaceId) ?? []), `@${a.username}: report failed (${e instanceof Error ? e.message : "error"})`]);
+    }
+  }
+  for (const [ws, parts] of byWs) {
+    await sendEmail(await workspaceEmails(ws), `Client monthly reports: ${month}`, `Review each client's numbers before sending them on.\nOpen any client at https://automations.blizsocials.com/reports/monthly\n\n${parts.join("\n\n--------------------\n\n")}`);
+  }
+  return accounts.length;
+}
