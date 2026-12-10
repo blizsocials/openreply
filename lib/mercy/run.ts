@@ -140,6 +140,7 @@ async function alertTeam(agent: Agent, account: string, who: string, reason: str
     create: { workspaceId: agent.workspaceId, key: `ig:${conversationId}`, priority: true, followUp: true, note: `${agent.name}: ${reason}. ${summary}`.slice(0, 500) },
     update: { priority: true, followUp: true, note: `${agent.name}: ${reason}. ${summary}`.slice(0, 500) },
   });
-  const to = [...new Set([...agent.handoffEmails.split(",").map((s) => s.trim()).filter(Boolean), ...(await workspaceEmails(agent.workspaceId))])];
+  const listed = agent.handoffEmails.split(",").map((s) => s.trim()).filter(Boolean);
+  const to = listed.length ? listed : await workspaceEmails(agent.workspaceId);
   await sendEmail(to, `${agent.handoffName}: hot Instagram lead @${who} on @${account}`, `${agent.name} handed this conversation to ${agent.handoffName}.\n\nWhy: ${reason}\nSummary: ${summary}\n\nOpen the Inbox at https://automations.blizsocials.com/inbox to continue.`);
 }
