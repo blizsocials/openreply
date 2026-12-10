@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 /**
  * Client reports: Zoho-depth detail for one client and any period, compared
  * HubSpot-style with another period. Instagram is live; other platforms show
@@ -161,7 +163,7 @@ export default function ReportsPage() {
         <select value={client} onChange={(e) => { setClient(e.target.value); writeClient(e.target.value); }} className="h-9 rounded-lg border border-border bg-white px-3 text-sm font-semibold">
           {accounts.map((x) => <option key={x.id} value={x.id}>@{x.username}</option>)}
         </select>
-        <a href="/reports/monthly" className="order-last ml-auto inline-flex h-9 items-center rounded-lg bg-[#0E0E0E] px-4 text-sm font-semibold text-white hover:bg-black">Monthly client results →</a>
+        <Link href="/reports/monthly" className="order-last ml-auto inline-flex h-9 items-center rounded-lg bg-[#0E0E0E] px-4 text-sm font-semibold text-white hover:bg-black">Monthly client results →</Link>
         <Seg options={PRESETS} value={preset} onChange={setPreset} />
         {preset === "Custom" && (
           <span className="flex items-center gap-1 text-sm">

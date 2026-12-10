@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 /** Monthly results per client. Organic and paid are shown side by side and never added together. */
 
 import { useEffect, useState } from "react";
@@ -33,7 +35,7 @@ export default function MonthlyReportsPage() {
 
   return (
     <div className="space-y-4">
-      <a href="/reports" className="inline-block text-sm font-semibold text-muted hover:text-black">← Back to client reports</a>
+      <Link href="/reports" className="inline-block text-sm font-semibold text-muted hover:text-black">← Back to client reports</Link>
       <Box className="flex flex-wrap items-end gap-3">
         <label className="text-sm">Client<br />
           <select className="mt-1 rounded-xl border border-border px-3 py-2" value={acct} onChange={(e) => setAcct(e.target.value)}>
