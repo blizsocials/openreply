@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db/client";
 import { bad, ok, withWorkspace } from "@/lib/growth/http";
+import { importEmailHtml } from "@/lib/growth/sanitize-email";
 
 export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
@@ -28,7 +29,13 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
     if ("senderId" in b) data.senderId = b.senderId || null;
     if ("instagramAccountId" in b) data.instagramAccountId = b.instagramAccountId || null;
     if (Array.isArray(b.audienceTags)) data.audienceTags = b.audienceTags;
-    if (Array.isArray(b.blocks)) data.blocks = b.blocks;
+    if (Array.isArray(b.blocks)) {
+      try {
+        data.blocks = b.blocks.map((block: { type?: string; html?: string }) => block?.type === "html" ? importEmailHtml(block.html ?? "") : block);
+      } catch (error) {
+        return bad(error instanceof Error ? error.message : "Could not save the email design.");
+      }
+    }
     return ok(await prisma.emailCampaign.update({ where: { id }, data }));
   });
 }

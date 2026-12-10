@@ -84,7 +84,7 @@ function Campaigns({ onOpen }: { onOpen: (id: string) => void }) {
   );
 }
 
-const BLANK: Record<Block["type"], Block> = { heading: { type: "heading", text: "New heading" }, text: { type: "text", text: "Write here." }, image: { type: "image", url: "https://", alt: "" }, button: { type: "button", label: "Click here", url: "https://" }, divider: { type: "divider" }, spacer: { type: "spacer" } };
+const BLANK: Record<Exclude<Block["type"], "html">, Block> = { heading: { type: "heading", text: "New heading" }, text: { type: "text", text: "Write here." }, image: { type: "image", url: "https://", alt: "" }, button: { type: "button", label: "Click here", url: "https://" }, divider: { type: "divider" }, spacer: { type: "spacer" } };
 
 function Editor({ id, onBack }: { id: string; onBack: () => void }) {
   const { data, reload } = useLoad<{ campaign: Campaign; audience: number; recent: { email: string; status: string; sentAt: string | null; openedAt: string | null; clickedAt: string | null; error: string | null }[] }>(`/api/email/campaigns/${id}`);
@@ -96,6 +96,7 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
   const [note, setNote] = useState<string | null>(null);
   const [testTo, setTestTo] = useState("");
   const [testing, setTesting] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [testResults, setTestResults] = useState<{ to: string; sent: boolean }[] | null>(null);
   const [schedule, setSchedule] = useState("");
 
@@ -140,6 +141,26 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
     }
   }
 
+  async function importDesign(file: File) {
+    if (!/\.html?$/i.test(file.name) || file.size > 250_000) {
+      setNote("Choose an .html or .htm file under 250 KB.");
+      return;
+    }
+    if (!window.confirm("Replace the content of this draft with the uploaded HTML design?")) return;
+    setImporting(true);
+    try {
+      const response = await fetch("/api/email/template", { method: "POST", body: await file.text() });
+      const result = await response.json();
+      if (!result.success) throw new Error(result.error || "Could not import the email HTML.");
+      set({ blocks: [result.data] });
+      setNote("HTML design loaded. Review the preview, then send a test copy.");
+    } catch (error) {
+      setNote(error instanceof Error ? error.message : "Could not import the email HTML.");
+    } finally {
+      setImporting(false);
+    }
+  }
+
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -173,6 +194,10 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
 
           <Box className="space-y-2">
             <p className="text-sm font-semibold">Content</p>
+            {draft && <label className="grid gap-1 rounded-xl border border-border bg-[#F4F2EC] p-3 text-xs font-semibold">Upload an HTML design
+              <input className="w-full font-normal" type="file" accept=".html,.htm,text/html" disabled={importing} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void importDesign(file); }} />
+              <span className="font-normal text-muted">Use an email template with inline styles and HTTPS image links. The upload replaces this draft’s content.</span>
+            </label>}
             <p className="text-xs text-muted">Use {"{{first_name}}"} to greet people by name, **double stars** for bold and [text](https://link) for links.</p>
             {c.blocks.map((b, i) => (
               <div key={i} className="rounded-xl border border-border p-2">
@@ -180,9 +205,10 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
                 {(b.type === "heading" || b.type === "text") && <textarea disabled={!draft} value={b.text} rows={b.type === "text" ? 4 : 1} onChange={(e) => setBlock(i, { text: e.target.value })} className="w-full rounded border border-border p-2 text-sm" />}
                 {b.type === "button" && <div className="flex gap-2"><input disabled={!draft} value={b.label} onChange={(e) => setBlock(i, { label: e.target.value })} className="h-8 flex-1 rounded border border-border px-2 text-sm" /><input disabled={!draft} value={b.url} onChange={(e) => setBlock(i, { url: e.target.value })} className="h-8 flex-1 rounded border border-border px-2 text-sm" /></div>}
                 {b.type === "image" && <div className="grid gap-1"><input disabled={!draft} value={b.url} onChange={(e) => setBlock(i, { url: e.target.value })} placeholder="Image link (https://…)" className="h-8 rounded border border-border px-2 text-sm" /><input disabled={!draft} value={b.link ?? ""} onChange={(e) => setBlock(i, { link: e.target.value })} placeholder="Opens this link when tapped (optional)" className="h-8 rounded border border-border px-2 text-sm" /></div>}
+                {b.type === "html" && <p className="text-xs text-muted">Imported design. Review it in the email preview or upload a replacement.</p>}
               </div>
             ))}
-            {draft && <div className="flex flex-wrap gap-1">{(Object.keys(BLANK) as Block["type"][]).map((t) => <Ghost key={t} className="h-8 text-xs" onClick={() => set({ blocks: [...c.blocks, { ...BLANK[t] }] })}>+ {t}</Ghost>)}</div>}
+            {draft && <div className="flex flex-wrap gap-1">{(Object.keys(BLANK) as (keyof typeof BLANK)[]).map((t) => <Ghost key={t} className="h-8 text-xs" onClick={() => set({ blocks: [...c.blocks, { ...BLANK[t] }] })}>+ {t}</Ghost>)}</div>}
           </Box>
 
           {draft && (

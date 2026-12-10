@@ -5,6 +5,7 @@ export type Block =
   | { type: "text"; text: string }
   | { type: "image"; url: string; link?: string; alt?: string }
   | { type: "button"; label: string; url: string }
+  | { type: "html"; html: string; text: string }
   | { type: "divider" }
   | { type: "spacer" };
 
@@ -33,6 +34,7 @@ export function renderEmail(opts: { blocks: Block[]; preheader?: string; fromNam
       case "button": return `<tr><td style="padding:14px 32px"><a href="${esc(link(b.url))}" style="display:inline-block;background:${accent};color:#0E0E0E;font:700 16px Arial,sans-serif;text-decoration:none;padding:14px 26px;border-radius:10px">${esc(merge(b.label, vars))}</a></td></tr>`;
       case "divider": return `<tr><td style="padding:14px 32px"><hr style="border:0;border-top:1px solid #E8E6DF;margin:0"></td></tr>`;
       case "spacer": return `<tr><td style="height:20px"></td></tr>`;
+      case "html": return `<tr><td>${b.html.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, key) => esc(vars[key] ?? ""))}</td></tr>`;
     }
   }).join("");
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
@@ -43,7 +45,7 @@ export function renderEmail(opts: { blocks: Block[]; preheader?: string; fromNam
 <tr><td style="height:24px"></td></tr>${body}<tr><td style="height:24px"></td></tr></table>
 <p style="font:12px/1.6 Arial,sans-serif;color:#71717A;margin:16px 0 0">You are getting this because you signed up to hear from ${esc(opts.fromName)}.${opts.unsubscribeUrl ? ` <a href="${esc(opts.unsubscribeUrl)}" style="color:#71717A">Unsubscribe</a>` : ""}</p>
 </td></tr></table>${opts.pixelUrl ? `<img src="${esc(opts.pixelUrl)}" width="1" height="1" alt="" style="display:block;border:0">` : ""}</body></html>`;
-  const text = opts.blocks.map((b) => (b.type === "heading" || b.type === "text" ? merge(b.text, vars).replace(/\*\*/g, "") : b.type === "button" ? `${merge(b.label, vars)}: ${b.url}` : "")).filter(Boolean).join("\n\n") + (opts.unsubscribeUrl ? `\n\nUnsubscribe: ${opts.unsubscribeUrl}` : "");
+  const text = opts.blocks.map((b) => (b.type === "heading" || b.type === "text" || b.type === "html" ? merge(b.text, vars).replace(/\*\*/g, "") : b.type === "button" ? `${merge(b.label, vars)}: ${b.url}` : "")).filter(Boolean).join("\n\n") + (opts.unsubscribeUrl ? `\n\nUnsubscribe: ${opts.unsubscribeUrl}` : "");
   return { html, text };
 }
 
