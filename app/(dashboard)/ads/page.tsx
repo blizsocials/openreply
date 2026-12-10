@@ -169,7 +169,7 @@ function AcademyWorkflows() {
       </Box>
       <div className="grid gap-3 sm:grid-cols-3">
         {[
-          ["First reply", "Loveth owns new leads from the configured Blizstudio ad. Faith can claim an unanswered lead after 10 staffed minutes."],
+          ["First reply", "The Client Relations lead owns new enquiries from the configured Blizstudio ad. The Operations Manager can claim an unanswered enquiry after 10 staffed minutes."],
           ["Missed discovery call", "Record the missed call in Academy. The next action is due after one staffed hour."],
           ["Proposal follow-up", "Record when the proposal was sent. The next action is due after one staffed workday."],
         ].map(([title, body]) => <Box key={title}><h3 className="text-sm font-semibold">{title}</h3><p className="mt-1 text-sm text-muted">{body}</p></Box>)}
