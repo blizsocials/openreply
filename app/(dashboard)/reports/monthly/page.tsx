@@ -10,7 +10,7 @@ type Report = {
   organic: { followersStart: number | null; followersEnd: number | null; followersNet: number | null; views: number | null; automatedDms: number; uniqueLinkClicks: number; newContacts: number; mercyReplies: number; mercyHandoffs: number; note: string[] };
   paid: null | { adAccount: string; currency: string; spend: number; reach: number; impressions: number; linkClicks: number; leads: number; messages: number };
 };
-type Data = { month: string; accounts: { id: string; username: string; adAccountId: string | null }[]; adAccounts: { id: string; name: string; currency: string }[]; report: Report | null };
+type Data = { month: string; reportEmails: string; accounts: { id: string; username: string; adAccountId: string | null }[]; adAccounts: { id: string; name: string; currency: string }[]; report: Report | null };
 
 const n = (v: number | null | undefined) => (v == null ? "—" : Math.round(v).toLocaleString("en-NG"));
 const lastMonth = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.toISOString().slice(0, 7); };
@@ -50,6 +50,9 @@ export default function MonthlyReportsPage() {
             </select>
           </label>
         )}
+        <label className="text-sm">Friday 12 noon reports go to<br />
+          <input key={data.reportEmails} defaultValue={data.reportEmails} placeholder="faith@..., lovettdike@gmail.com" className="mt-1 w-72 rounded-xl border border-border px-3 py-2" onBlur={async (e) => { if (e.target.value !== data.reportEmails) { await api("/api/reports/monthly", { reportEmails: e.target.value }); reload(); } }} />
+        </label>
         {r && <Ghost onClick={() => { navigator.clipboard.writeText(r.text); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>{copied ? "Copied" : "Copy report text"}</Ghost>}
       </Box>
 

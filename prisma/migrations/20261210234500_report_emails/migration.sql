@@ -1,0 +1,1 @@
+ALTER TABLE "Workspace" ADD COLUMN "reportEmails" TEXT NOT NULL DEFAULT '';

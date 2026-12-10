@@ -69,6 +69,8 @@ model Workspace {
   name      String
   ownerId   String
   owner     User     @relation("WorkspaceOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  /// Who gets the Friday reports (Mercy and every client), comma separated.
+  reportEmails String @default("")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

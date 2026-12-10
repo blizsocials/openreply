@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { sendMercyWeeklyReports } from "@/lib/reports/mercy-weekly";
+import { sendFridayReports } from "@/lib/reports/friday";
 
 export const maxDuration = 300;
 
@@ -8,6 +8,6 @@ export async function GET(request: NextRequest) {
   if (request.headers.get("authorization") !== `Bearer ${cronSecret}`) {
     return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
   }
-  const sent = await sendMercyWeeklyReports();
+  const sent = await sendFridayReports();
   return NextResponse.json({ success: true, data: { sent } });
 }

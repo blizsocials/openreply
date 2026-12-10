@@ -21,14 +21,20 @@ export async function GET(req: NextRequest) {
     const r = await clientMonth(accountId, month);
     report = { ...r, text: clientMonthText(r) };
   }
-  return NextResponse.json({ success: true, data: { month, accounts, adAccounts: adAccounts.map((a) => ({ id: a.id, name: a.name, currency: a.currency })), report } });
+  const ws = await prisma.workspace.findUnique({ where: { id: workspaceId }, select: { reportEmails: true } });
+  return NextResponse.json({ success: true, data: { month, reportEmails: ws?.reportEmails ?? "", accounts, adAccounts: adAccounts.map((a) => ({ id: a.id, name: a.name, currency: a.currency })), report } });
 }
 
 /** POST {accountId, adAccountId|null}: link a client to the ad account whose spend is theirs. */
 export async function POST(req: NextRequest) {
   const workspaceId = await getCurrentWorkspaceId();
   if (!workspaceId) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
-  const b = (await req.json().catch(() => ({}))) as { accountId?: string; adAccountId?: string | null };
+  const b = (await req.json().catch(() => ({}))) as { accountId?: string; adAccountId?: string | null; reportEmails?: string };
+  if (typeof b.reportEmails === "string") {
+    const list = b.reportEmails.split(",").map((s) => s.trim().toLowerCase()).filter((s) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s)).slice(0, 10).join(", ");
+    await prisma.workspace.update({ where: { id: workspaceId }, data: { reportEmails: list } });
+    return NextResponse.json({ success: true, data: { reportEmails: list } });
+  }
   const acct = await prisma.instagramAccount.findFirst({ where: { id: String(b.accountId ?? ""), workspaceId } });
   if (!acct) return NextResponse.json({ success: false, error: "Choose a client" }, { status: 400 });
   const ad = b.adAccountId && /^act_\d+$/.test(b.adAccountId) ? b.adAccountId : null;
