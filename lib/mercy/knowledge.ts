@@ -89,5 +89,5 @@ Return JSON only:
  "handoffReason": string (short, for the team),
  "summary": string (one line for the team: who they are, what they need, budget, next step),
  "business": string or null, "email": string or null, "phone": string or null}
-Use "not_a_lead" for spam, personal messages, job seekers (point job seekers kindly to blizsocials.com/careers) or existing clients' routine questions (hand those to {HANDOFF}).
+Use "not_a_lead" for spam, personal messages, job seekers (thank job seekers warmly and say openings are announced on our Instagram page; never invent links) or existing clients' routine questions (hand those to {HANDOFF}).
 `;
