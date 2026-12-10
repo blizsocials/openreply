@@ -764,3 +764,64 @@ model WhatsAppBroadcast {
 
   @@index([workspaceId])
 }
+
+// ---------------------------------------------------------------------------
+// Mercy: AI sales agent that answers Instagram DMs for an account.
+// ---------------------------------------------------------------------------
+model DmAgent {
+  id                 String   @id @default(cuid())
+  workspaceId        String
+  instagramAccountId String   @unique
+  enabled            Boolean  @default(false)
+  mode               String   @default("draft") // "draft" (team approves) or "live"
+  name               String   @default("Mercy")
+  handoffName        String   @default("Loveth")
+  handoffEmails      String   @default("")
+  bookingUrl         String   @default("https://calendly.com/blizsocials/30min")
+  extraKnowledge     String   @default("")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([workspaceId])
+}
+
+model DmAgentThread {
+  id                 String    @id @default(cuid())
+  workspaceId        String
+  instagramAccountId String
+  conversationId     String    @unique
+  userId             String
+  username           String?
+  personName         String?
+  stage              String    @default("new") // new, qualifying, warm, hot, booked, handoff, lost
+  summary            String    @default("")
+  pausedUntil        DateTime?
+  followUps          Int       @default(0)
+  lastInboundAt      DateTime?
+  lastReplyAt        DateTime?
+  aiMessageIds       String[]  @default([])
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([workspaceId, updatedAt])
+}
+
+model DmAgentTurn {
+  id                 String    @id @default(cuid())
+  workspaceId        String
+  instagramAccountId String
+  conversationId     String
+  inboundMessageId   String    @unique
+  inbound            String    @default("")
+  reply              String    @default("")
+  status             String    // DRAFT, SENT, HANDOFF, FAILED, SKIPPED
+  kind               String    @default("reply") // reply, follow_up
+  stage              String    @default("new")
+  error              String?
+  latencyMs          Int?
+  createdAt          DateTime  @default(now())
+  sentAt             DateTime?
+
+  @@index([workspaceId, createdAt])
+  @@index([conversationId])
+}

@@ -35,6 +35,7 @@ const navGroups = [
       { label: "WhatsApp", href: "/whatsapp", icon: "whatsapp" },
       { label: "Competitor watch", href: "/competitors", icon: "competitors" },
       { label: "Client portal", href: "/portal", icon: "portal" },
+      { label: "Mercy (DM sales agent)", href: "/mercy", icon: "assistant" },
       { label: "AI assistant", href: "/assistant", icon: "assistant" },
     ],
   },

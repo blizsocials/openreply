@@ -1,0 +1,54 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getCurrentWorkspaceId } from "@/lib/auth";
+import { prisma } from "@/lib/db/client";
+
+/** Mercy settings, recent replies and measured response times for this workspace. */
+export async function GET() {
+  const workspaceId = await getCurrentWorkspaceId();
+  if (!workspaceId) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+  const week = new Date(Date.now() - 7 * 24 * 3600_000);
+  const [accounts, agents, turns, threads] = await Promise.all([
+    prisma.instagramAccount.findMany({ where: { workspaceId }, select: { id: true, username: true }, orderBy: { username: "asc" } }),
+    prisma.dmAgent.findMany({ where: { workspaceId } }),
+    prisma.dmAgentTurn.findMany({ where: { workspaceId }, orderBy: { createdAt: "desc" }, take: 60 }),
+    prisma.dmAgentThread.findMany({ where: { workspaceId }, orderBy: { updatedAt: "desc" }, take: 60 }),
+  ]);
+  const recent = turns.filter((t) => t.createdAt >= week);
+  const sent = recent.filter((t) => t.sentAt && t.latencyMs != null).map((t) => t.latencyMs as number).sort((a, b) => a - b);
+  const pct = (p: number) => (sent.length ? sent[Math.min(sent.length - 1, Math.floor(sent.length * p))] : null);
+  return NextResponse.json({
+    success: true,
+    data: {
+      accounts, agents, turns, threads,
+      week: {
+        replies: recent.filter((t) => t.status === "SENT" || t.status === "HANDOFF").length,
+        drafts: recent.filter((t) => t.status === "DRAFT").length,
+        handoffs: threads.filter((t) => t.stage === "handoff" && t.updatedAt >= week).length,
+        conversations: new Set(recent.map((t) => t.conversationId)).size,
+        medianSeconds: pct(0.5) != null ? Math.round((pct(0.5) as number) / 1000) : null,
+        p95Seconds: pct(0.95) != null ? Math.round((pct(0.95) as number) / 1000) : null,
+        under5min: sent.length ? Math.round((sent.filter((ms) => ms <= 300_000).length / sent.length) * 100) : null,
+      },
+    },
+  });
+}
+
+export async function POST(req: NextRequest) {
+  const workspaceId = await getCurrentWorkspaceId();
+  if (!workspaceId) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+  const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const accountId = String(b.instagramAccountId ?? "");
+  const account = await prisma.instagramAccount.findFirst({ where: { id: accountId, workspaceId } });
+  if (!account) return NextResponse.json({ success: false, error: "Choose an Instagram account" }, { status: 400 });
+  const data = {
+    enabled: Boolean(b.enabled),
+    mode: b.mode === "live" ? "live" : "draft",
+    name: String(b.name ?? "Mercy").slice(0, 40) || "Mercy",
+    handoffName: String(b.handoffName ?? "Loveth").slice(0, 40) || "Loveth",
+    handoffEmails: String(b.handoffEmails ?? "").slice(0, 300),
+    bookingUrl: /^https:\/\//.test(String(b.bookingUrl ?? "")) ? String(b.bookingUrl) : "https://calendly.com/blizsocials/30min",
+    extraKnowledge: String(b.extraKnowledge ?? "").slice(0, 4000),
+  };
+  const agent = await prisma.dmAgent.upsert({ where: { instagramAccountId: account.id }, create: { ...data, workspaceId, instagramAccountId: account.id }, update: data });
+  return NextResponse.json({ success: true, data: agent });
+}

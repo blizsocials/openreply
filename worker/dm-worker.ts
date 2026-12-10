@@ -101,6 +101,23 @@ async function growthTick() {
 const growthTimer = setInterval(() => void growthTick(), 60_000);
 const pollTimer = setInterval(() => void poll(), POLL_INTERVAL_MS);
 
+// Mercy, the AI sales agent for Instagram DMs: checks enabled accounts every minute.
+let mercyBusy = false;
+async function mercyTick() {
+  if (mercyBusy) return;
+  mercyBusy = true;
+  try {
+    const { runMercy } = await import("@/lib/mercy/run");
+    for (const s of await runMercy()) if (s.answered || s.drafted || s.followUps || s.handoffs || s.errors.length) console.log("[Mercy]", JSON.stringify(s));
+  } catch (error) {
+    console.error("[Mercy] tick failed:", error instanceof Error ? error.message : error);
+  } finally {
+    mercyBusy = false;
+  }
+}
+const mercyTimer = setInterval(() => void mercyTick(), 60_000);
+setTimeout(() => void mercyTick(), 30_000);
+
 async function shutdown(signal: string) {
   console.log(`[DM Worker] ${signal} received, closing worker`);
   clearInterval(heartbeatTimer);
@@ -108,6 +125,7 @@ async function shutdown(signal: string) {
   clearInterval(adsTimer);
   clearInterval(growthTimer);
   clearInterval(publishTimer);
+  clearInterval(mercyTimer);
   await worker.close();
   process.exit(0);
 }
