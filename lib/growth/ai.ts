@@ -16,7 +16,7 @@ export async function generate(prompt: string, opts: { temperature?: number; jso
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("The AI assistant needs a free Gemini key. Create one at aistudio.google.com/apikey and add it in Vercel as GEMINI_API_KEY.");
   // Busy or rate-limited: try again, then fall back to the lighter free model.
-  const models = [MODEL(), MODEL(), "gemini-flash-lite-latest"];
+  const models = opts.fast ? ["gemini-flash-lite-latest", "gemini-flash-lite-latest", MODEL()] : [MODEL(), MODEL(), "gemini-flash-lite-latest"];
   let r: Response | null = null;
   for (const [i, m] of models.entries()) {
     if (i) await new Promise((res) => setTimeout(res, 1500));
@@ -36,7 +36,7 @@ export async function generate(prompt: string, opts: { temperature?: number; jso
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: HOUSE_STYLE }] },
       contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: { temperature: opts.temperature ?? 0.8, ...(opts.json ? { responseMimeType: "application/json" } : {}), ...(opts.fast ? { thinkingConfig: { thinkingBudget: 0 } } : {}) },
+      generationConfig: { temperature: opts.temperature ?? 0.8, ...(opts.json ? { responseMimeType: "application/json" } : {}) },
     }),
   });
   }
