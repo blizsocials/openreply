@@ -20,7 +20,7 @@ export async function tokenFor(workspaceId: string): Promise<string> {
   return decryptToken(c.accessToken);
 }
 
-async function call<T>(token: string, path: string, params: Record<string, string> = {}, method: "GET" | "POST" = "GET"): Promise<T> {
+export async function call<T>(token: string, path: string, params: Record<string, string> = {}, method: "GET" | "POST" = "GET"): Promise<T> {
   const url = new URL(`https://graph.facebook.com/${V()}/${path.replace(/^\//, "")}`);
   const body = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) (method === "GET" ? url.searchParams : body).set(k, v);
@@ -32,7 +32,7 @@ async function call<T>(token: string, path: string, params: Record<string, strin
   return data as T;
 }
 
-async function all<T>(token: string, path: string, params: Record<string, string>, cap = 1000): Promise<T[]> {
+export async function all<T>(token: string, path: string, params: Record<string, string>, cap = 1000): Promise<T[]> {
   const out: T[] = [];
   let page = await call<{ data: T[]; paging?: { next?: string } }>(token, path, { limit: "200", ...params });
   out.push(...page.data);
@@ -45,7 +45,7 @@ async function all<T>(token: string, path: string, params: Record<string, string
   return out;
 }
 
-const act = (id: string) => {
+export const act = (id: string) => {
   if (!/^act_\d+$/.test(id)) throw new Error("Choose an ad account");
   return id;
 };

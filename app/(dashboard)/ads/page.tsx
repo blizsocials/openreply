@@ -20,6 +20,7 @@ const TABS = [
   ["overview", "Performance"],
   ["workflows", "Workflows"],
   ["manage", "Manage"],
+  ["promote", "Promote posts"],
   ["launch", "Bulk launch"],
   ["scores", "Creative scores"],
   ["alerts", "Alerts"],
@@ -141,6 +142,8 @@ export default function AdsPage() {
         <Overview account={account} />
       ) : tab === "manage" ? (
         <Manage account={account} currency={acct?.currency} />
+      ) : tab === "promote" ? (
+        <Promote account={account} currency={acct?.currency} />
       ) : tab === "launch" ? (
         <Launch account={account} />
       ) : tab === "scores" ? (
@@ -839,6 +842,124 @@ function Changes({ account }: { account: string }) {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/* ---------------- Promote posts: several existing Instagram posts, one budget ---------------- */
+
+type PromotablePost = { id: string; caption: string; type: string; thumb: string | null; permalink: string; timestamp: string; eligible: boolean | null; reason: string | null };
+type PromoteResult = { campaignId: string; adsets: number; ads: { postId: string; adId?: string; error?: string }[] };
+
+function Promote({ account, currency }: { account: string; currency?: string }) {
+  const { data: pages, error: pagesErr } = useLoad<{ id: string; name: string; instagramId: string | null; instagram: string | null }[]>(`/api/ads/pages`);
+  const igPages = (pages ?? []).filter((p) => p.instagramId);
+  const [page, setPage] = useState("");
+  const pg = igPages.find((p) => p.id === page);
+  const { data: posts, error: postsErr } = useLoad<PromotablePost[]>(pg ? `/api/ads/promote?instagramId=${pg.instagramId}` : null);
+  const [picked, setPicked] = useState<Record<string, number | null>>({});
+  const [today] = useState(() => iso(Date.now()));
+  const [f, setF] = useState(() => ({ name: "", goal: "messages", budgetType: "daily", budget: 5000, startDate: iso(Date.now()), endDate: iso(Date.now() + 7 * DAY), countries: "NG", ageMin: 18, ageMax: 45 }));
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [done, setDone] = useState<PromoteResult | null>(null);
+  const cur = currency === "NGN" ? "₦" : currency ? `${currency} ` : "";
+  const ids = Object.keys(picked);
+  const minTotal = ids.reduce((t, k) => t + (picked[k] ?? 0), 0);
+
+  const toggle = (id: string) => setPicked((p) => { const n = { ...p }; if (id in n) delete n[id]; else n[id] = null; return n; });
+
+  async function create(e: FormEvent) {
+    e.preventDefault();
+    if (!pg) return;
+    setBusy(true); setErr(null); setDone(null);
+    try {
+      const name = f.name.trim() || `${pg.instagram ?? pg.name} | Promote ${ids.length} posts | ${today}`;
+      const r = await api<PromoteResult>("/api/ads/promote", {
+        accountId: account, pageId: pg.id, instagramId: pg.instagramId, name, goal: f.goal, budgetType: f.budgetType, budget: Number(f.budget),
+        startDate: f.startDate, endDate: f.endDate || null, countries: f.countries.split(",").map((c) => c.trim().toUpperCase()).filter((c) => /^[A-Z]{2}$/.test(c)),
+        ageMin: Number(f.ageMin), ageMax: Number(f.ageMax), posts: ids.map((id) => ({ id, minSpend: picked[id] || null })),
+      });
+      setDone(r); setPicked({});
+    } catch (x) { setErr(x instanceof Error ? x.message : "Failed"); } finally { setBusy(false); }
+  }
+
+  const input = "mt-1 w-full rounded-xl border border-border px-3 py-2 text-sm";
+  return (
+    <div className="space-y-4">
+      <Box className="space-y-2">
+        <p className="text-sm">Tick the client&apos;s Instagram posts, set one budget, and Meta spends it on whichever posts work best. Each post keeps its likes and comments. Give a post a minimum spend if it must get money. Everything is created <b>paused</b>: check it, then switch it on in Manage.</p>
+        {pagesErr ? <Msg error={pagesErr} /> : !pages ? <Msg /> : (
+          <label className="block text-sm">Client (Facebook Page with Instagram)
+            <select className={input} value={page} onChange={(e) => { setPage(e.target.value); setPicked({}); setDone(null); }}>
+              <option value="">Choose a client</option>
+              {igPages.map((p) => <option key={p.id} value={p.id}>{p.name} (@{p.instagram})</option>)}
+            </select>
+          </label>
+        )}
+      </Box>
+
+      {done && (
+        <Box className="space-y-1 text-sm">
+          <p className="font-semibold">Campaign created, paused: {done.ads.filter((a) => a.adId).length} of {done.ads.length} posts became ads in {done.adsets} ad set{done.adsets > 1 ? "s" : ""}.</p>
+          {done.ads.filter((a) => a.error).map((a) => <p key={a.postId} className="text-red-700">Post {a.postId}: {a.error}</p>)}
+          <p className="text-muted">Switch it on from the Manage tab, or in Ads Manager (campaign {done.campaignId}).</p>
+        </Box>
+      )}
+
+      {pg && (postsErr ? <Msg error={postsErr} /> : !posts ? <Msg text="Loading posts…" /> : (
+        <form onSubmit={create} className="grid gap-4 lg:grid-cols-[1fr_320px]">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+            {posts.map((p) => {
+              const on = p.id in picked;
+              const blocked = p.eligible === false;
+              return (
+                <div key={p.id} className={`overflow-hidden rounded-2xl border bg-white ${on ? "border-black ring-2 ring-[#F5C518]" : "border-border"} ${blocked ? "opacity-50" : ""}`}>
+                  <button type="button" disabled={blocked} onClick={() => toggle(p.id)} className="block w-full text-left">
+                    {p.thumb ? <img src={p.thumb} alt="" className="aspect-square w-full object-cover" /> : <div className="flex aspect-square items-center justify-center bg-gray-100 text-xs text-muted">{p.type}</div>}
+                    <div className="space-y-1 p-2 text-xs">
+                      <p className="font-semibold">{on ? "✓ Selected" : p.type} · {new Date(p.timestamp).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</p>
+                      <p className="line-clamp-2 text-muted">{p.caption || "No caption"}</p>
+                      {blocked && <p className="text-red-700">Can&apos;t be promoted{p.reason ? `: ${p.reason}` : ""}</p>}
+                    </div>
+                  </button>
+                  {on && (
+                    <label className="block border-t border-border p-2 text-xs">Minimum spend ({cur.trim() || "amount"}, optional)
+                      <input type="number" min={0} className="mt-1 w-full rounded-lg border border-border px-2 py-1" value={picked[p.id] ?? ""} onChange={(e) => setPicked((x) => ({ ...x, [p.id]: e.target.value ? Number(e.target.value) : null }))} />
+                    </label>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          <Box className="h-fit space-y-3 text-sm lg:sticky lg:top-4">
+            <p className="font-semibold">{ids.length} post{ids.length === 1 ? "" : "s"} selected</p>
+            <label className="block">Goal
+              <select className={input} value={f.goal} onChange={(e) => setF({ ...f, goal: e.target.value })}>
+                <option value="messages">More DMs</option><option value="profile">Profile visits</option><option value="engagement">Likes and comments</option><option value="reach">Reach</option>
+              </select>
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block">Budget type
+                <select className={input} value={f.budgetType} onChange={(e) => setF({ ...f, budgetType: e.target.value })}><option value="daily">Per day</option><option value="lifetime">Total</option></select>
+              </label>
+              <label className="block">Budget ({cur.trim() || currency})
+                <input type="number" min={1} className={input} value={f.budget} onChange={(e) => setF({ ...f, budget: Number(e.target.value) })} />
+              </label>
+              <label className="block">Start<input type="date" className={input} value={f.startDate} onChange={(e) => setF({ ...f, startDate: e.target.value })} /></label>
+              <label className="block">End<input type="date" className={input} value={f.endDate} onChange={(e) => setF({ ...f, endDate: e.target.value })} /></label>
+              <label className="block">Age from<input type="number" min={18} max={65} className={input} value={f.ageMin} onChange={(e) => setF({ ...f, ageMin: Number(e.target.value) })} /></label>
+              <label className="block">Age to<input type="number" min={18} max={65} className={input} value={f.ageMax} onChange={(e) => setF({ ...f, ageMax: Number(e.target.value) })} /></label>
+            </div>
+            <label className="block">Countries (codes, comma separated)<input className={input} value={f.countries} onChange={(e) => setF({ ...f, countries: e.target.value })} /></label>
+            <label className="block">Campaign name (optional)<input className={input} value={f.name} placeholder="Filled in for you" onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
+            {minTotal > 0 && <p className={minTotal >= f.budget ? "text-red-700" : "text-muted"}>Minimum spends: {cur}{minTotal.toLocaleString("en-NG")} of {cur}{Number(f.budget).toLocaleString("en-NG")}</p>}
+            {err && <p className="rounded-lg bg-red-50 p-2 text-red-700">{err}</p>}
+            <button disabled={busy || !ids.length} className="h-10 w-full rounded-xl bg-[#F5C518] font-semibold disabled:opacity-50">{busy ? "Creating…" : `Create paused campaign`}</button>
+            <p className="text-xs text-muted">Shown on Instagram only. Nothing spends until it is switched on.</p>
+          </Box>
+        </form>
+      ))}
     </div>
   );
 }
