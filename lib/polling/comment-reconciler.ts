@@ -67,7 +67,7 @@ function errMessage(error: unknown): string {
 }
 
 /** One reconciliation pass across every active campaign. */
-export async function reconcileComments(): Promise<void> {
+export async function reconcileComments(options: { backoff?: boolean } = {}): Promise<void> {
   const automations = await prisma.automation.findMany({
     where: { isActive: true },
     select: {
@@ -96,12 +96,26 @@ export async function reconcileComments(): Promise<void> {
 
   const sinceMs = Date.now() - LOOKBACK_HOURS * 60 * 60 * 1000;
   const tokenCache = new Map<string, InstagramContext | null>();
+  // One pass reads each account's feed and each post's comments once, however
+  // many campaigns watch them (5 campaigns on one account used to mean 5x calls).
+  const mediaCache = new Map<string, Promise<string[]>>();
+  const commentCache = new Map<string, Promise<InstagramComment[]>>();
+  const now = Date.now();
+  const accountsSeen = new Set<string>();
 
   for (const automation of automations) {
+    const accountId = automation.instagramAccount.id;
+    if (!accountsSeen.has(accountId)) {
+      accountsSeen.add(accountId);
+      if (options.backoff && !sweepDue(accountId, now)) continue;
+      if (!options.backoff) sweepDueCache.set(accountId, true);
+    } else if (!sweepDueCache.get(accountId)) continue;
     const stat = await sweepCampaign({
       automation: automation,
       sinceMs: sinceMs,
       tokenCache: tokenCache,
+      mediaCache,
+      commentCache,
     }).catch(
       (error): SweepStat => ({
         campaign: automation.name,
@@ -114,12 +128,44 @@ export async function reconcileComments(): Promise<void> {
     );
     await recordSweep(automation.workspaceId, stat);
   }
+  if (options.backoff) for (const id of accountsSeen) if (sweepDueCache.get(id)) settleAccount(id, newestSeen.get(id) ?? 0, now);
+  newestSeen.clear();
+  sweepDueCache.clear();
 }
+
+/*
+ * Quiet-account back-off. An account with no new comments is swept less often:
+ * every 90 s while active, then 3, 6 and at most 6 minutes apart when quiet. Any
+ * new comment snaps it back to every sweep. Webhooks, once the Meta app is
+ * published, deliver comments instantly; this sweep is the safety net.
+ */
+const QUIET_STEPS = [1, 2, 4, 4]; // sweeps to skip after 0, 1, 2, 3+ quiet passes
+const accountState = new Map<string, { quiet: number; lastNewest: number; nextAt: number }>();
+const sweepDueCache = new Map<string, boolean>();
+const newestSeen = new Map<string, number>();
+const SWEEP_MS = Number(process.env.COMMENT_POLL_INTERVAL_MS ?? 90_000);
+export function sweepDue(accountId: string, now: number): boolean {
+  const s = accountState.get(accountId);
+  const due = !s || now >= s.nextAt;
+  sweepDueCache.set(accountId, due);
+  return due;
+}
+function settleAccount(accountId: string, newest: number, now: number) {
+  const s = accountState.get(accountId) ?? { quiet: 0, lastNewest: 0, nextAt: 0 };
+  if (newest > s.lastNewest) { s.quiet = 0; s.lastNewest = newest; } else s.quiet += 1;
+  const skip = QUIET_STEPS[Math.min(s.quiet, QUIET_STEPS.length - 1)];
+  s.nextAt = now + (skip - 1) * SWEEP_MS + SWEEP_MS * 0.5;
+  accountState.set(accountId, s);
+  newestSeen.delete(accountId);
+}
+export function __resetSweepState() { accountState.clear(); sweepDueCache.clear(); newestSeen.clear(); }
 
 async function sweepCampaign({
   automation,
   sinceMs,
   tokenCache,
+  mediaCache = new Map(),
+  commentCache = new Map(),
 }: {
   automation: {
     id: string;
@@ -142,6 +188,8 @@ async function sweepCampaign({
   };
   sinceMs: number;
   tokenCache: Map<string, InstagramContext | null>;
+  mediaCache?: Map<string, Promise<string[]>>;
+  commentCache?: Map<string, Promise<InstagramComment[]>>;
 }): Promise<SweepStat> {
   const account = automation.instagramAccount;
   const stat: SweepStat = {
@@ -178,11 +226,14 @@ async function sweepCampaign({
     mediaIds.push(...(await adMediaFor(automation.postId)));
   } else if (automation.matchAnyPost) {
     try {
-      const media = await getUserMedia({
-        context: accessToken,
-        limit: RECENT_MEDIA_LIMIT,
-      });
-      mediaIds.push(...media.map((m) => m.id));
+      const ctx = accessToken;
+      let feed = mediaCache.get(account.id);
+      if (!feed) {
+        feed = getUserMedia({ context: ctx, limit: RECENT_MEDIA_LIMIT }).then((media) => media.map((m) => m.id));
+        mediaCache.set(account.id, feed);
+        feed.catch(() => mediaCache.delete(account.id));
+      }
+      mediaIds.push(...(await feed));
     } catch (error) {
       stat.errors.push(`Media list: ${errMessage(error)}`);
     }
@@ -194,11 +245,15 @@ async function sweepCampaign({
   for (const mediaId of mediaIds) {
     let comments: InstagramComment[];
     try {
-      comments = await getRecentMediaComments({
-        context: accessToken,
-        mediaId: mediaId,
-        sinceMs: sinceMs,
-      });
+      let pending = commentCache.get(mediaId);
+      if (!pending) {
+        pending = getRecentMediaComments({ context: accessToken, mediaId: mediaId, sinceMs: sinceMs });
+        commentCache.set(mediaId, pending);
+        pending.catch(() => commentCache.delete(mediaId));
+      }
+      comments = await pending;
+      const newest = comments.reduce((m, x) => Math.max(m, Date.parse(x.timestamp) || 0), 0);
+      if (newest > (newestSeen.get(account.id) ?? 0)) newestSeen.set(account.id, newest);
     } catch (error) {
       stat.errors.push(`Comments ${mediaId}: ${errMessage(error)}`);
       continue;
