@@ -54,6 +54,8 @@ export type PromoteInput = {
   ageMin: number;
   ageMax: number;
   posts: { id: string; minSpend?: number | null }[];
+  /** Detailed targeting: interests and behaviours from Meta's search. Empty lets Meta find the audience. */
+  interests?: { id: string; name: string }[];
 };
 
 export type PromoteResult = { campaignId: string; adsets: number; ads: { postId: string; adId?: string; error?: string }[] };
@@ -91,7 +93,9 @@ export async function promotePosts(workspaceId: string, p: PromoteInput): Promis
     age_min: Math.max(18, Math.min(65, p.ageMin || 18)),
     age_max: Math.max(18, Math.min(65, p.ageMax || 65)),
     publisher_platforms: ["instagram"],
-    instagram_positions: ["stream", "story", "reels", "explore", "profile_feed"],
+    instagram_positions: ["stream", "story", "reels", "profile_feed"],
+    ...(p.interests?.length ? { flexible_spec: [{ interests: p.interests.slice(0, 25).map((i) => ({ id: i.id, name: i.name })) }] } : {}),
+    ...(p.interests?.length ? {} : { targeting_automation: { advantage_audience: 1 } }),
   });
   const adsetBase: Record<string, string> = {
     campaign_id: campaign.id,
@@ -135,3 +139,12 @@ export async function promotePosts(workspaceId: string, p: PromoteInput): Promis
 }
 
 export const GOAL_LABELS = Object.fromEntries(Object.entries(GOALS).map(([k, v]) => [k, v.label])) as Record<PromoteGoal, string>;
+
+/** Detailed targeting search: interests, behaviours and demographics Meta lets you target. */
+export async function searchInterests(workspaceId: string, q: string) {
+  if (q.trim().length < 2) return [];
+  const token = await tokenFor(workspaceId);
+  const r = await call<{ data: { id: string; name: string; audience_size_lower_bound?: number; audience_size_upper_bound?: number; path?: string[]; type?: string }[] }>(token, "search", { type: "adinterest", q: q.trim().slice(0, 60), limit: "15" });
+  return r.data.map((x) => ({ id: x.id, name: x.name, size: x.audience_size_upper_bound ?? null, path: (x.path ?? []).slice(0, -1).join(" > ") }));
+}
+

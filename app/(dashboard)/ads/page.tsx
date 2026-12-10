@@ -863,6 +863,14 @@ function Promote({ account, currency }: { account: string; currency?: string }) 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState<PromoteResult | null>(null);
+  const [interests, setInterests] = useState<{ id: string; name: string }[]>([]);
+  const [q, setQ] = useState("");
+  const [hits, setHits] = useState<{ id: string; name: string; size: number | null; path: string }[]>([]);
+  useEffect(() => {
+    if (q.trim().length < 2) { void Promise.resolve().then(() => setHits([])); return; }
+    const t = setTimeout(() => { api<typeof hits>(`/api/ads/promote/interests?q=${encodeURIComponent(q)}`).then(setHits).catch(() => setHits([])); }, 350);
+    return () => clearTimeout(t);
+  }, [q]);
   const cur = currency === "NGN" ? "₦" : currency ? `${currency} ` : "";
   const ids = Object.keys(picked);
   const minTotal = ids.reduce((t, k) => t + (picked[k] ?? 0), 0);
@@ -872,12 +880,15 @@ function Promote({ account, currency }: { account: string; currency?: string }) 
   async function create(e: FormEvent) {
     e.preventDefault();
     if (!pg) return;
+    const codes = f.countries.split(/[,\s]+/).map((c) => c.trim().toUpperCase()).filter(Boolean).map((c) => ({ USA: "US", UK: "GB", UAE: "AE" } as Record<string, string>)[c] ?? c);
+    const badCodes = codes.filter((c) => !/^[A-Z]{2}$/.test(c));
+    if (badCodes.length) { setErr(`Use two-letter country codes: ${badCodes.join(", ")} is not one (Nigeria NG, United States US, United Kingdom GB, Ghana GH)`); return; }
     setBusy(true); setErr(null); setDone(null);
     try {
       const name = f.name.trim() || `${pg.instagram ?? pg.name} | Promote ${ids.length} posts | ${today}`;
       const r = await api<PromoteResult>("/api/ads/promote", {
         accountId: account, pageId: pg.id, instagramId: pg.instagramId, name, goal: f.goal, budgetType: f.budgetType, budget: Number(f.budget),
-        startDate: f.startDate, endDate: f.endDate || null, countries: f.countries.split(",").map((c) => c.trim().toUpperCase()).filter((c) => /^[A-Z]{2}$/.test(c)),
+        startDate: f.startDate, endDate: f.endDate || null, countries: [...new Set(codes)], interests,
         ageMin: Number(f.ageMin), ageMax: Number(f.ageMax), posts: ids.map((id) => ({ id, minSpend: picked[id] || null })),
       });
       setDone(r); setPicked({});
@@ -951,7 +962,25 @@ function Promote({ account, currency }: { account: string; currency?: string }) 
               <label className="block">Age from<input type="number" min={18} max={65} className={input} value={f.ageMin} onChange={(e) => setF({ ...f, ageMin: Number(e.target.value) })} /></label>
               <label className="block">Age to<input type="number" min={18} max={65} className={input} value={f.ageMax} onChange={(e) => setF({ ...f, ageMax: Number(e.target.value) })} /></label>
             </div>
-            <label className="block">Countries (codes, comma separated)<input className={input} value={f.countries} onChange={(e) => setF({ ...f, countries: e.target.value })} /></label>
+            <div className="space-y-1">
+              <label className="block">Detailed targeting (interests, behaviours)
+                <input className={input} value={q} placeholder="Search, e.g. small business, baking, fashion" onChange={(e) => setQ(e.target.value)} />
+              </label>
+              {hits.length > 0 && (
+                <div className="max-h-48 overflow-auto rounded-xl border border-border">
+                  {hits.filter((h) => !interests.some((i) => i.id === h.id)).map((h) => (
+                    <button key={h.id} type="button" onClick={() => { setInterests((x) => [...x, { id: h.id, name: h.name }].slice(0, 25)); setQ(""); setHits([]); }} className="block w-full px-3 py-1.5 text-left text-xs hover:bg-gray-50">
+                      <b>{h.name}</b>{h.path ? <span className="text-muted"> · {h.path}</span> : null}{h.size ? <span className="text-muted"> · up to {h.size.toLocaleString("en-NG")}</span> : null}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="flex flex-wrap gap-1">
+                {interests.map((i) => <button key={i.id} type="button" onClick={() => setInterests((x) => x.filter((y) => y.id !== i.id))} className="rounded-full bg-[#F5C518] px-2 py-0.5 text-xs font-semibold">{i.name} ×</button>)}
+              </div>
+              <p className="text-xs text-muted">{interests.length ? "Meta shows the ads to people matching any of these." : "Leave empty to let Meta find the audience itself (Advantage+ audience)."}</p>
+            </div>
+            <label className="block">Countries (two-letter codes: NG, US, GB, GH)<input className={input} value={f.countries} onChange={(e) => setF({ ...f, countries: e.target.value })} /></label>
             <label className="block">Campaign name (optional)<input className={input} value={f.name} placeholder="Filled in for you" onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
             {minTotal > 0 && <p className={minTotal >= f.budget ? "text-red-700" : "text-muted"}>Minimum spends: {cur}{minTotal.toLocaleString("en-NG")} of {cur}{Number(f.budget).toLocaleString("en-NG")}</p>}
             {err && <p className="rounded-lg bg-red-50 p-2 text-red-700">{err}</p>}
