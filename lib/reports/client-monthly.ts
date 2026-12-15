@@ -3,6 +3,7 @@ import { getViewsBySurface } from "@/lib/meta/client";
 import { decryptToken } from "@/lib/meta/oauth";
 import { getAdsReport, listAdAccounts } from "@/lib/meta/ads";
 import { sendEmail, workspaceEmails } from "@/lib/notify/email";
+import { pinterestAccessToken, pinterestOrganic, pinterestPaid, type PinterestOrganic, type PinterestPaid } from "@/lib/connect/pinterest";
 
 /**
  * Monthly results for one client account. Organic and paid are gathered from
@@ -17,6 +18,7 @@ export type ClientMonth = {
   until: string;
   email: { campaigns: number; delivered: number; opens: number; clicks: number; unsubscribes: number; names: string[] };
   otherPlatforms: string;
+  pinterest: null | { account: string; organic: PinterestOrganic | null; paid: PinterestPaid[]; note: string | null };
   organic: {
     followersStart: number | null;
     followersEnd: number | null;
@@ -159,8 +161,26 @@ export async function clientReport(instagramAccountId: string, since: string, un
       paidNote = `Meta Ads data could not be read (${e instanceof Error ? e.message : "unknown error"}), so the paid section is missing rather than zero.`;
     }
   }
-  const otherPlatforms = "Facebook, TikTok, YouTube, LinkedIn, X and Threads join this report as each platform's access is approved and connected. Today only Instagram, Meta Ads and email are connected.";
-  return { username: acct.username, month, since, until, email, otherPlatforms, organic, paid, paidNote };
+  // Pinterest: the connection saved for this client (by Instagram account, else by client name).
+  let pinterest: ClientMonth["pinterest"] = null;
+  const pin = await prisma.socialConnection.findFirst({
+    where: { workspaceId: acct.workspaceId, platform: "pinterest", OR: [{ instagramAccountId }, { clientName: acct.username }] },
+  });
+  if (pin) {
+    let note: string | null = null;
+    let o: PinterestOrganic | null = null;
+    let pd: PinterestPaid[] = [];
+    try {
+      const token = await pinterestAccessToken(pin.id);
+      o = await pinterestOrganic(token, since, until).catch((e) => { note = e instanceof Error ? e.message : "Pinterest returned no data"; return null; });
+      pd = await pinterestPaid(token, since, until);
+    } catch (e) {
+      note = e instanceof Error ? e.message : "Pinterest could not be read";
+    }
+    pinterest = { account: pin.handle ?? pin.name, organic: o, paid: pd, note };
+  }
+  const otherPlatforms = `Facebook, TikTok, YouTube, LinkedIn, X and Threads join this report as each platform's access is approved and connected.${pinterest ? "" : " Pinterest shows here once the client's Pinterest account is connected."}`;
+  return { username: acct.username, month, since, until, email, otherPlatforms, pinterest, organic, paid, paidNote };
 }
 
 const n = (v: number | null | undefined) => (v == null ? "not available" : Math.round(v).toLocaleString("en-NG"));
@@ -197,6 +217,19 @@ export function clientMonthText(r: ClientMonth) {
   } else lines.push(r.paidNote ?? "No paid data.");
   const e = r.email;
   lines.push(``, `EMAIL`, e.campaigns ? `${e.campaigns} campaign${e.campaigns > 1 ? "s" : ""} sent (${e.names.join(", ")}): ${n(e.delivered)} delivered, ${n(e.opens)} opens, ${n(e.clicks)} clicks, ${n(e.unsubscribes)} unsubscribes` : `No email campaigns sent for this client in this period.`);
+  if (r.pinterest) {
+    const p = r.pinterest;
+    lines.push(``, `PINTEREST (@${p.account})`);
+    if (p.organic) {
+      const o = p.organic;
+      lines.push(`Organic: ${n(o.impressions)} impressions, ${n(o.engagements)} engagements, ${n(o.saves)} saves, ${n(o.pinClicks)} Pin clicks, ${n(o.outboundClicks)} clicks to the website`);
+    } else lines.push(`Organic: not available${p.note ? ` (${p.note})` : ""}`);
+    if (p.paid.length) {
+      for (const a of p.paid) {
+        lines.push(a.spend || a.impressions ? `Paid, ${a.adAccount} (reported separately): ${money(a.spend, a.currency)} spent, ${n(a.impressions)} impressions, ${n(a.clicks)} clicks, ${n(a.outboundClicks)} clicks to the website, ${n(a.saves)} saves` : `Paid, ${a.adAccount}: no ad activity in this period`);
+      }
+    } else lines.push(`Paid: no Pinterest ad account connected`);
+  }
   lines.push(``, `OTHER PLATFORMS`, r.otherPlatforms);
   return lines.join("\n");
 }

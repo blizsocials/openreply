@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Privacy Policy · Blizsocials Automations",
   description:
-    "How Blizsocials Automations collects, uses, stores and protects data from Instagram, Facebook and YouTube accounts our clients connect.",
+    "How Blizsocials Automations collects, uses, stores and protects data from Instagram, Facebook, YouTube, TikTok and Pinterest accounts our clients connect.",
 };
 
 const BLACK = "#0E0E0E";
@@ -46,7 +46,7 @@ export default function PrivacyPage() {
             Blizsocials Automations is the internal tool that the Blizsocials team uses to manage social media for the
             businesses we work with. It is run by Blizsocials, a social media marketing and creative agency at 265 Ikotun
             Idimu Road, Idimu, Lagos State, Nigeria. This policy explains, in plain language, what information the tool
-            handles when a client connects their Instagram, Facebook or YouTube account, why we need it, and how we keep it
+            handles when a client connects their Instagram, Facebook, YouTube, TikTok or Pinterest account, why we need it, and how we keep it
             safe. When we say &ldquo;we&rdquo;, &ldquo;us&rdquo; or &ldquo;Blizsocials&rdquo;, we mean the agency and its
             team.
           </p>
@@ -56,7 +56,7 @@ export default function PrivacyPage() {
           <p style={p}>
             The tool is not sold to the public. Only members of the Blizsocials team sign in to it. Our clients never sign
             in to the tool itself; they only use a secure connect link to give us access to their accounts, signing in
-            directly with Instagram, Facebook or Google so that we never see or store their passwords.
+            directly with Instagram, Facebook, Google, TikTok or Pinterest so that we never see or store their passwords.
           </p>
         </Section>
 
@@ -138,6 +138,17 @@ export default function PrivacyPage() {
               their Google account permissions page
             </a>
             .
+          </p>
+        </Section>
+
+        <Section title="TikTok and Pinterest data">
+          <p style={p}>
+            TikTok accounts are connected through TikTok Login Kit so that our team can publish videos the client has
+            approved, at the time they choose. Pinterest accounts are connected through Pinterest&rsquo;s official sign in
+            with read-only permissions, so that we can include the account&rsquo;s organic results and its Pinterest ad
+            results in the client&rsquo;s reports. We report organic and paid results separately, we do not create or
+            change Pins, boards or ads, and we do not sell or share this data. A client can remove our access at any time
+            from their TikTok or Pinterest account settings, or by asking us to delete it.
           </p>
         </Section>
 
