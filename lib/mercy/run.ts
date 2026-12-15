@@ -1,3 +1,4 @@
+import { sendLeadToAcademy } from "@/lib/academy/intake";
 import { prisma } from "@/lib/db/client";
 import { createInstagramContext } from "@/lib/instagram/provider";
 import { getConversations, getConversationMessages } from "@/lib/instagram/read-inbox";
@@ -122,6 +123,18 @@ async function runAgent(agent: Agent, now: number): Promise<MercyTickStat> {
       if (d.handoff && thread.stage !== "handoff") {
         stat.handoffs++;
         await alertTeam(agent, account.username, other.username ?? thread.username ?? "someone", d.handoffReason, d.summary, c.id).catch(() => null);
+      }
+      // Every Instagram DM lead goes to the Academy Client Relations tracker once it is a real lead.
+      if (d.handoff || d.phone || d.email || ["warm", "hot", "booked"].includes(d.stage)) {
+        const handle = other.username ?? thread.username ?? null;
+        await sendLeadToAcademy({
+          channel: "instagram",
+          name: d.personName ?? thread.personName ?? (handle ? `@${handle}` : null),
+          phone: d.phone, email: d.email, handle, company: d.business,
+          message: [d.summary, d.handoffReason ? `Handed over: ${d.handoffReason}` : "", handle ? `Instagram: @${handle}` : ""].filter(Boolean).join(". "),
+          source: `Instagram DM @${account.username} (Mercy)`,
+          ref: `ig:${c.id}`,
+        }).catch(() => false);
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
