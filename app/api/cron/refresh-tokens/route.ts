@@ -1,5 +1,6 @@
 import { after, NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db/client";
+import { recordHeartbeat } from "@/lib/db/heartbeat";
 import { decryptToken, encryptToken } from "@/lib/meta/oauth";
 import { refreshLongLivedToken } from "@/lib/meta/client";
 
@@ -15,6 +16,7 @@ export async function GET(request: NextRequest) {
       { status: 401 }
     );
   }
+  await recordHeartbeat("refresh-tokens");
   after(async () => {
     const workspaceId = process.env.ACADEMY_LEADS_WORKSPACE_ID;
     if (!workspaceId) return;

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db/client";
+import { recordHeartbeat } from "@/lib/db/heartbeat";
 import { createInstagramContext } from "@/lib/instagram/provider";
 import { getUserInfo } from "@/lib/instagram/provider";
 import { recordDailyReach } from "@/lib/reports/daily-reach";
@@ -25,6 +26,8 @@ export async function GET(request: NextRequest) {
       { status: 401 }
     );
   }
+
+  const heartbeat = await recordHeartbeat("snapshot-followers");
 
   const accounts = await prisma.instagramAccount.findMany({
     where: {
@@ -119,6 +122,7 @@ export async function GET(request: NextRequest) {
       recorded,
       backfilled,
       reachDays,
+      heartbeat,
       failures,
     },
   });

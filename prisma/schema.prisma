@@ -206,6 +206,14 @@ model AccountDailyReach {
   @@index([instagramAccountId, date])
 }
 
+/// One row that the daily jobs update, so the free database sees real writes
+/// every day and is not paused for inactivity.
+model SystemHeartbeat {
+  id     String   @id
+  beatAt DateTime @default(now())
+  beats  Int      @default(0)
+}
+
 model Automation {
   id                 String   @id @default(cuid())
   workspaceId        String
