@@ -11,7 +11,7 @@ describe("recordHeartbeat", () => {
     expect(upsert.mock.calls[0][0].where.id).toBe("x");
   });
   it("never throws when the database fails", async () => {
-    upsert.mockRejectedValue(new Error("down"));
+    upsert.mockImplementation(async () => { throw new Error("down"); });
     expect(await recordHeartbeat("x")).toBe(false);
   });
 });
