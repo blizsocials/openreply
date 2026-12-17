@@ -66,13 +66,17 @@ function Staff(){
  const [busy,setBusy]=useState(false);
  const [review,setReview]=useState<{campaignId:string;path:string}|null>(null);
  const refresh=()=>request<Portfolio>("/staff").then(setPortfolio);
+ useEffect(()=>{
+  const id=new URLSearchParams(window.location.search).get("campaign");
+  if(id){setCampaignId(id);setShowQa(true);setView("Customer page")}
+ },[]);
  useEffect(()=>{void request<Portfolio>("/staff").then(setPortfolio).catch(e=>setError(message(e)))},[]);
  async function run(work:()=>Promise<void>){
   setBusy(true);setError("");
   try{await work();await refresh()}catch(e){setError(message(e))}finally{setBusy(false)}
  }
  return <div className="mx-auto grid max-w-6xl gap-5">
-  <header className="reward-hero"><p className="reward-kicker">Blizsocials Automations / Rewards</p><h1>Rewards Studio</h1><p>Create a campaign, preview the customer page and test the reward.</p><div className="reward-hero-meta"><span>10 ready-to-use templates</span><span>Staff test workspace</span></div></header>
+  <header className="reward-hero"><p className="reward-kicker">Blizsocials Automations / Rewards</p><h1>Rewards Studio</h1><p>Create a campaign, preview the customer page and test the reward.</p><div className="reward-hero-meta"><span>10 ready-to-use templates</span><span>Staff test workspace</span><a href="/rewards">Back to Rewards Studio</a></div></header>
   <nav aria-label="Rewards views" className="flex flex-wrap gap-2">{["Campaigns","Setup","Customer page","Activity","Report"].map(tab=><button key={tab} type="button" aria-pressed={view===tab} className={view===tab?"rounded-xl bg-[#ffd701] px-4 py-3 font-semibold text-black":"rounded-xl border border-border bg-white px-4 py-3"} onClick={()=>{if(view==="Campaigns"&&tab!=="Campaigns"){setSelected("");setQuery("")}setView(tab);setSampleDemo(null);setError("")}}>{tab}</button>)}</nav>
   {error&&<p role="alert">{error}</p>}
   {portfolio&&<>{view==="Campaigns"&&<><section aria-labelledby="rewards-library">

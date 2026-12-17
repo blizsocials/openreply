@@ -31,7 +31,6 @@ const navGroups = [
     title: "Grow",
     items: [
       { label: "Rewards", href: "/rewards", icon: "contacts" },
-      { label: "Rewards campaigns", href: "/rewards/manage", icon: "contacts" },
       { label: "Contacts", href: "/contacts", icon: "contacts" },
       { label: "Email", href: "/email", icon: "email" },
       { label: "WhatsApp", href: "/whatsapp", icon: "whatsapp" },

@@ -74,6 +74,7 @@ export async function GET(_request: Request, context: RouteContext) {
   if (!enabled()) return unavailable();
   const [area, key, extra] = await context.params.then(p => p.path);
   if (extra) return unavailable();
+  if (trial() && (area === "review" || area === "customer") && !(await workspace())) return unavailable();
   if (area === "staff" && !key) {
     const access = await workspace();
     if (!access) return reply(403, { error: "Rewards staff access required." });
@@ -118,6 +119,7 @@ export async function POST(request: Request, context: RouteContext) {
   if (!origin || request.headers.get("origin") !== origin) return reply(403, { error: "Unrecognized origin." });
   const [area, key, action, extra] = await context.params.then(p => p.path);
   if (extra) return unavailable();
+  if (trial() && (area === "review" || area === "customer") && !(await workspace())) return unavailable();
   const acceptsArt=area==="staff"&&(key==="draft"||action==="revise");
   const writeAccess=area==="staff"?await workspace():null;
   if(area==="staff"&&!writeAccess)return reply(403,{error:"Rewards staff access required."});

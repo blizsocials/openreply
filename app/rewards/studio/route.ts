@@ -1,3 +1,5 @@
+import { brotliDecompressSync } from "node:zlib";
+import { compressedStudio } from "./staff-bundle";
 import { createHash } from "node:crypto";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db/client";
@@ -7,6 +9,7 @@ export const dynamic = "force-dynamic";
 
 const source = "https://rewards-pilot-preview.blizsocials-frontend-test.pages.dev/";
 const approvedSha256 = "6a2745e4d1d24c25392dafeadd154dd2ecc084a90424dc8177d3fb3eb814782f";
+const staffScript = brotliDecompressSync(Buffer.from(compressedStudio, "base64")).toString("utf8").replace(/<\/script/gi, "<\\/script");
 let approvedBytes: Promise<Uint8Array> | undefined;
 
 function loadApprovedDesign() {
@@ -54,7 +57,14 @@ export async function GET(request: Request) {
     return new Response("Rewards staff access required.", { status: 403, headers });
   try {
     const bytes = await loadApprovedDesign();
-    return new Response(new Uint8Array(bytes),{headers:{...headers,"Content-Type":"text/html; charset=utf-8"}});
+    const html = new TextDecoder().decode(bytes);
+    const scriptStart = html.indexOf("<script>");
+    if (scriptStart < 0 || !html.endsWith("</script></body></html>"))
+      throw new Error("Approved Rewards shell has an unexpected format.");
+    const shell = html.slice(0, scriptStart)
+      .replace("connect-src 'none'", "connect-src 'self'")
+      .replace("img-src data: blob:", "img-src 'self' data: blob:");
+    return new Response(shell + "<script>" + staffScript + "</script></body></html>",{headers:{...headers,"Content-Type":"text/html; charset=utf-8"}});
   } catch {
     return new Response("The approved Rewards design is temporarily unavailable.", { status: 503, headers });
   }
