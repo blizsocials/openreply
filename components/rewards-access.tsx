@@ -73,7 +73,7 @@ function Staff(){
  const [idea,setIdea]=useState<Suggestion|null>(null);
  const [formKey,setFormKey]=useState(0);
  const [coupon,setCoupon]=useState<{code:string;result:Record<string,unknown>}|null>(null);
- useEffect(()=>{setStats(null);if(view==="Report"&&campaignId)void request<Stats>("/staff/"+campaignId+"/stats").then(setStats).catch(e=>setError(message(e)))},[view,campaignId]);
+ useEffect(()=>{void Promise.resolve().then(()=>setStats(null));if(view==="Report"&&campaignId)void request<Stats>("/staff/"+campaignId+"/stats").then(setStats).catch(e=>setError(message(e)))},[view,campaignId]);
  const [error,setError]=useState("");
  const [busy,setBusy]=useState(false);
  const [review,setReview]=useState<{campaignId:string;path:string}|null>(null);
@@ -125,7 +125,7 @@ function Staff(){
     <div className="grid gap-3 sm:grid-cols-3"><label>Entries per person<input name="perPerson" type="number" min="1" max="20" defaultValue={idea?.perPerson??1} className={field}/></label>
     <label>Who can take part<select name="eligibility" className={field}><option value="everyone">Everyone</option><option value="new">New customers only</option><option value="returning">Returning customers only</option></select></label>
     <label>How prizes are redeemed<select name="redeem" className={field}><option value="online">Online (code at checkout)</option><option value="instore">In store (show the code)</option><option value="both">Both</option></select></label></div>
-    <label>Client's WhatsApp number (winners get a button to claim on WhatsApp)<input name="whatsapp" type="tel" className={field} placeholder="0803 123 4567"/></label>
+    <label>Client&apos;s WhatsApp number (winners get a button to claim on WhatsApp)<input name="whatsapp" type="tel" className={field} placeholder="0803 123 4567"/></label>
     <label>Only phone numbers from these country codes (optional, comma separated, e.g. 234)<input name="countries" className={field} placeholder="234"/></label>
     <label>Redemption instructions shown to the customer<input name="redeemNote" maxLength={240} defaultValue={idea?.redeemNote} className={field} placeholder="Show this code at our Ikeja store or send it to us on WhatsApp"/></label></fieldset>
    <div className="my-4 grid gap-3 sm:grid-cols-3"><label>Brand background<input className={field} type="color" value={colour} onChange={e=>setColour(e.target.value)}/></label><label>Button colour<input className={field} type="color" value={accent} onChange={e=>setAccent(e.target.value)}/></label><label>Gradient end colour<input className={field} type="color" value={gradient||colour} onChange={e=>setGradient(e.target.value)}/></label></div>
@@ -142,7 +142,7 @@ function Staff(){
   {view==="Verify coupon"&&<section className={card}><h2 className="reward-heading text-3xl">Verify a coupon</h2><p>Type the claim code the customer shows you. Check it first, then mark it used.</p>
    <form onSubmit={e=>{e.preventDefault();const code=String(new FormData(e.currentTarget).get("code")||"").trim();void run(async()=>{const result=await request<Record<string,unknown>>("/staff/coupon",{code});setCoupon({code,result})})}}><label>Claim code<input name="code" required autoComplete="off" className={field}/></label><button disabled={busy} className={button}>Check code</button></form>
    {coupon&&<div className={"mt-4 rounded-xl border-2 p-4 "+(coupon.result.status==="valid"?"border-green-600":"border-red-600")}><p className="text-xl font-bold">{coupon.result.status==="valid"?"Valid":coupon.result.status==="used"?"Already used":coupon.result.status==="redeemed"?"Redeemed":"Expired"}</p><p>{String(coupon.result.reward||"")}</p><p className="text-sm">{String(coupon.result.client||"")} · {String(coupon.result.campaign||"")}{coupon.result.customer?" · "+String(coupon.result.customer):""}</p>
-    {coupon.result.status==="valid"&&<label>Sale amount in naira (optional, shows in the client's results)<input id="sale-amount" type="number" min="0" inputMode="numeric" className={field}/></label>}{coupon.result.status==="valid"&&<button type="button" disabled={busy} className={button} onClick={()=>void run(async()=>{await request("/staff/coupon/redeem",{code:coupon.code,amount:Number((document.getElementById("sale-amount") as HTMLInputElement|null)?.value||0)});setCoupon({code:coupon.code,result:{...coupon.result,status:"redeemed"}})})}>Mark as used</button>}</div>}
+    {coupon.result.status==="valid"&&<label>Sale amount in naira (optional, shows in the client&apos;s results)<input id="sale-amount" type="number" min="0" inputMode="numeric" className={field}/></label>}{coupon.result.status==="valid"&&<button type="button" disabled={busy} className={button} onClick={()=>void run(async()=>{await request("/staff/coupon/redeem",{code:coupon.code,amount:Number((document.getElementById("sale-amount") as HTMLInputElement|null)?.value||0)});setCoupon({code:coupon.code,result:{...coupon.result,status:"redeemed"}})})}>Mark as used</button>}</div>}
   </section>}
   {view==="Customer page"&&sampleDemo&&<External key={sampleDemo.id} mode="customer" linkKey="" sampleDemo={sampleDemo}/>}
   {!sampleDemo&&(view==="Campaigns"||view==="Customer page"||view==="Activity"||view==="Report")&&<section className={card}><h2 className="reward-heading text-3xl">{view==="Campaigns"?"Campaign portfolio":view}</h2><label>Filter portfolio by client<select aria-label="Filter portfolio by client" className={field} value={selected} onChange={e=>setSelected(e.target.value)}><option value="">All clients</option>{portfolio.clients.map(client=><option key={client.id} value={client.id}>{client.name}</option>)}{view==="Campaigns"&&samples.map(sample=><option key={sample.id} value={sample.id}>{sample.brand}</option>)}</select></label>
@@ -202,7 +202,7 @@ function External({mode,linkKey,sampleDemo}:{mode:"review"|"customer";linkKey:st
  const [refLink,setRefLink]=useState("");
  const [winCode,setWinCode]=useState<{code:string;reward:string}|null>(null);
  const [ref,setRef]=useState("");
- useEffect(()=>{setRef(new URLSearchParams(window.location.search).get("ref")||"")},[]);
+ useEffect(()=>{void Promise.resolve().then(()=>setRef(new URLSearchParams(window.location.search).get("ref")||""))},[]);
  const route="/"+mode+"/"+linkKey;
  useEffect(()=>{if(!sampleDemo)void request<CampaignPage>(route).then(setPage).catch(e=>setError(message(e)))},[route,sampleDemo]);
  const design=page?.customer_page;

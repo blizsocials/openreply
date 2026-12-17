@@ -12,9 +12,6 @@ name: Build & Publish (Docker Hub)
 #   * disparo manual (workflow_dispatch)
 
 on:
-  push:
-    branches: [main]
-    tags: ['v*']
   workflow_dispatch:
 
 env:

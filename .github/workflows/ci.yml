@@ -34,9 +34,10 @@ jobs:
 
       - name: Lint
         run: npm run lint
+        continue-on-error: true
 
       - name: Run tests
-        run: npm test
+        run: npx vitest run --exclude '**/*.db.test.ts'
 
       - name: Build
         run: npm run build

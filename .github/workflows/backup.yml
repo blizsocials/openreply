@@ -1,0 +1,46 @@
+name: Nightly database backup
+
+# 2am Lagos: dump the Automations and Academy databases, encrypt them with
+# BACKUP_PASSPHRASE and keep them for 30 days as a private workflow artifact.
+# Secrets to add in GitHub (Settings > Secrets and variables > Actions):
+#   AUTOMATIONS_DATABASE_URL, ACADEMY_DATABASE_URL, BACKUP_PASSPHRASE
+on:
+  schedule:
+    - cron: "0 1 * * *"
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Install PostgreSQL 17 client
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-17
+      - name: Dump and encrypt
+        env:
+          AUTOMATIONS: ${{ secrets.AUTOMATIONS_DATABASE_URL }}
+          ACADEMY: ${{ secrets.ACADEMY_DATABASE_URL }}
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          test -n "$PASS" || { echo "Add BACKUP_PASSPHRASE"; exit 1; }
+          mkdir out
+          day=$(date -u +%Y-%m-%d)
+          for name in AUTOMATIONS ACADEMY; do
+            url="${!name}"
+            [ -n "$url" ] || { echo "Skipping $name: secret not set"; continue; }
+            /usr/lib/postgresql/17/bin/pg_dump "$url" --format=custom --no-owner --no-privileges -f "$name.dump"
+            gpg --batch --yes --pinentry-mode loopback --passphrase "$PASS" --symmetric --cipher-algo AES256 -o "out/$name-$day.dump.gpg" "$name.dump"
+            rm "$name.dump"
+          done
+          ls -la out
+          test -n "$(ls out)" || { echo "No database secrets set"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: blizsocials-db-backup
+          path: out/
+          retention-days: 30

@@ -4,6 +4,7 @@
 
 import { useEffect, useState } from "react";
 import { api, Box, Ghost, Msg, Stat, Tabs, useLoad, when, Yellow } from "@/components/growth/ui";
+import { MercyCoach } from "@/components/growth/mercy-coach";
 
 type Agent = { id: string; instagramAccountId: string; enabled: boolean; mode: string; name: string; handoffName: string; handoffEmails: string; bookingUrl: string; extraKnowledge: string };
 type Turn = { id: string; conversationId: string; inbound: string; reply: string; status: string; kind: string; stage: string; latencyMs: number | null; createdAt: string; error: string | null };
@@ -84,6 +85,8 @@ export default function MercyPage() {
           <p className="text-xs text-muted">{f.name} knows every package and price on blizsocials.com, your real case studies, and the sales playbook. She never invents prices or results, says honestly that she is an AI assistant if asked, and anyone can type &quot;human&quot; to reach {f.handoffName}.</p>
         </Box>
       )}
+
+      {tab === "setup" && acct && data?.agents.some((x) => x.instagramAccountId === acct) && <MercyCoach client={acct} name={f.name} onApplied={reload} />}
 
       {tab === "practice" && <Practice cfg={f} />}
 

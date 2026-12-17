@@ -1,0 +1,35 @@
+name: Uptime alarm
+
+# Every 15 minutes: check every Blizsocials system. If any is down, ring the
+# ntfy topic below on the team's phones (install ntfy, subscribe to the topic).
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check sites
+        env:
+          TOPIC: bliz-alerts-e3da9ac37f
+        run: |
+          down=""
+          check() {
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 25 -L "$2" || echo 000)
+            if [ "$code" -lt 200 ] || [ "$code" -ge 400 ]; then
+              sleep 20
+              code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 25 -L "$2" || echo 000)
+              if [ "$code" -lt 200 ] || [ "$code" -ge 400 ]; then down="$down\n$1 ($code)"; fi
+            fi
+          }
+          check "Automations" "https://automations.blizsocials.com/api/health"
+          check "Website" "https://blizsocials.com/"
+          check "Academy" "https://blizsocials.com/creatoracademy/"
+          check "Enquiry form" "https://blizsocials.com/discover"
+          if [ -n "$down" ]; then
+            printf "These are down:%b" "$down" | curl -s -H "Title: Blizsocials system down" -H "Priority: 5" -H "Tags: rotating_light" --data-binary @- "https://ntfy.sh/$TOPIC"
+            exit 1
+          fi

@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db/client";
 import { sendEmail } from "@/lib/notify/email";
 import { mercyWeek, mercyWeekText } from "@/lib/reports/mercy-weekly";
+import { coachMercy, coachingText } from "@/lib/mercy/coach";
 import { clientReport, clientMonthText, reportRecipients } from "@/lib/reports/client-monthly";
 
 /**
@@ -26,7 +27,12 @@ export async function sendFridayReports(now = new Date()) {
   let sent = 0;
   for (const ws of wsIds) {
     const parts: string[] = [];
-    for (const a of agents.filter((x) => x.workspaceId === ws)) parts.push(mercyWeekText(await mercyWeek(a, w.start, w.end)));
+    for (const a of agents.filter((x) => x.workspaceId === ws)) {
+      parts.push(mercyWeekText(await mercyWeek(a, w.start, w.end)));
+      const c = await coachMercy(ws, a.instagramAccountId).catch(() => null);
+      const acct = accounts.find((x) => x.id === a.instagramAccountId);
+      if (c && c.lessons.length) parts.push(coachingText(acct?.username ?? "client", c));
+    }
     for (const a of accounts.filter((x) => x.workspaceId === ws)) {
       try { parts.push(clientMonthText(await clientReport(a.id, w.since, w.until))); }
       catch (e) { parts.push(`@${a.username}: report failed (${e instanceof Error ? e.message : "error"})`); }

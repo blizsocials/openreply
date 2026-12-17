@@ -8,10 +8,17 @@ const when = (d: string | Date | null) => (d ? new Date(d).toLocaleString("en-NG
 const SRC: Record<string, string> = { comment_automation: "Instagram comment", lead_ad: "Lead ad", email_signup: "Signup page", whatsapp: "WhatsApp", import: "Imported", manual: "Added by team" };
 
 export function PortalView({ token, data }: { token: string; data: PortalData }) {
-  const [tab, setTab] = useState<"overview" | "approve" | "leads" | "reports">(data.posts.some((p) => p.status === "SCHEDULED" && !p.approval) ? "approve" : "overview");
+  const [tab, setTab] = useState<"overview" | "approve" | "plan" | "ask" | "leads" | "reports">(data.posts.some((p) => p.status === "SCHEDULED" && !p.approval) ? "approve" : "overview");
   const [posts, setPosts] = useState(data.posts);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  const [plan, setPlan] = useState(data.plan);
+  const [planNote, setPlanNote] = useState("");
+  const [askDone, setAskDone] = useState<string | null>(null);
+  async function post(path: string, body: unknown) {
+    const r = await fetch(`/api/portal/${token}/${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((x) => x.json()).catch(() => ({ success: false, error: "Could not send. Try again." }));
+    if (!r.success) throw new Error(r.error || "Could not send. Try again.");
+  }
   const pending = posts.filter((p) => p.status === "SCHEDULED" && (!p.approval || p.approval.status === "PENDING")).length;
 
   async function decide(id: string, status: "APPROVED" | "CHANGES") {
@@ -45,10 +52,45 @@ export function PortalView({ token, data }: { token: string; data: PortalData })
         </header>
 
         <nav style={{ display: "flex", gap: 6, flexWrap: "wrap", background: "#E8E6DF", padding: 4, borderRadius: 12, marginBottom: 16 }}>
-          {([["overview", "Overview"], ["approve", `Approve posts${pending ? ` (${pending})` : ""}`], ["leads", "New contacts"], ["reports", "Monthly reports"]] as const).map(([id, l]) => (
+          {([["overview", "Overview"], ["approve", `Approve posts${pending ? ` (${pending})` : ""}`], ...(plan ? [["plan", plan.client_status ? "Next week's plan" : "Next week's plan (new)"] as const] : []), ["ask", "Ask us"], ["leads", "New contacts"], ["reports", "Monthly reports"]] as const).map(([id, l]) => (
             <button key={id} type="button" onClick={() => setTab(id)} style={{ border: 0, borderRadius: 9, padding: "8px 14px", fontWeight: 600, fontSize: 13, cursor: "pointer", background: tab === id ? "#0E0E0E" : "transparent", color: tab === id ? "#fff" : "#0E0E0E" }}>{l}</button>
           ))}
         </nav>
+
+        {tab === "plan" && plan && (
+          <div style={{ display: "grid", gap: 12 }}>
+            <div style={{ background: "#fff", borderRadius: 16, padding: 16, border: "1px solid #E8E6DF" }}>
+              <p style={{ fontWeight: 700, margin: 0 }}>Your content plan for the week of {new Date(plan.week_of).toLocaleDateString("en-GB", { day: "numeric", month: "long" })}</p>
+              <p style={{ fontSize: 13, color: "#71717A", margin: "4px 0 0" }}>Read through the ideas. Approve the plan, or tell us what to change before we create the posts.</p>
+            </div>
+            {plan.posts.map((p, i) => (
+              <div key={i} style={{ background: "#fff", borderRadius: 16, padding: 16, border: "1px solid #E8E6DF" }}>
+                <p style={{ margin: 0, fontSize: 12, color: "#71717A" }}>{p.day} · {p.format}</p>
+                <p style={{ fontWeight: 700, margin: "6px 0" }}>{p.hook}</p>
+                <p style={{ whiteSpace: "pre-wrap", fontSize: 14, margin: 0 }}>{p.caption}</p>
+                <p style={{ fontSize: 13, color: "#71717A", margin: "8px 0 0" }}>Visual: {p.visual}</p>
+              </div>
+            ))}
+            <div style={{ background: "#fff", borderRadius: 16, padding: 16, border: "1px solid #E8E6DF" }}>
+              {plan.client_status ? <p style={{ margin: 0, fontWeight: 600 }}>{plan.client_status === "approved" ? "You approved this plan. Thank you!" : "We have your feedback and are updating the plan."}{plan.client_note ? ` Your note: ${plan.client_note}` : ""}</p> : <>
+                <textarea value={planNote} onChange={(e) => setPlanNote(e.target.value)} rows={3} maxLength={2000} placeholder="Anything to change? (optional when approving)" style={{ width: "100%", borderRadius: 10, border: "1px solid #E8E6DF", padding: 10, fontFamily: "inherit", fontSize: 14, boxSizing: "border-box" as const }} />
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
+                  {(["approved", "changes"] as const).map((st) => <button key={st} type="button" disabled={busy === "plan"} style={st === "approved" ? { background: "#FFD701", border: 0, borderRadius: 10, padding: "10px 18px", fontWeight: 700, cursor: "pointer" } : { background: "#fff", border: "1px solid #E8E6DF", borderRadius: 10, padding: "10px 18px", fontWeight: 600, cursor: "pointer" }} onClick={async () => { setBusy("plan"); try { await post("plan", { planId: plan.id, status: st, note: planNote }); setPlan({ ...plan, client_status: st, client_note: planNote }); } catch (e) { alert(e instanceof Error ? e.message : "Failed"); } finally { setBusy(null); } }}>{st === "approved" ? "Approve plan" : "Request changes"}</button>)}
+                </div></>}
+            </div>
+          </div>
+        )}
+
+        {tab === "ask" && (
+          <form style={{ background: "#fff", borderRadius: 16, padding: 16, border: "1px solid #E8E6DF" }} onSubmit={async (e) => { e.preventDefault(); const f = new FormData(e.currentTarget); setBusy("ask"); try { await post("request", { kind: f.get("kind"), message: f.get("message") }); setAskDone("Sent. Our team will get back to you within one working day."); } catch (err) { setAskDone(err instanceof Error ? err.message : "Failed"); } finally { setBusy(null); } }}>
+            <p style={{ fontWeight: 700, margin: "0 0 4px" }}>Ask the Blizsocials team</p>
+            <p style={{ fontSize: 13, color: "#71717A", margin: "0 0 12px" }}>Start a rewards campaign, request a post, plan ads, or anything else. It goes straight to your account team.</p>
+            <select name="kind" style={{ ...{ width: "100%", borderRadius: 10, border: "1px solid #E8E6DF", padding: 10, fontFamily: "inherit", fontSize: 14, boxSizing: "border-box" as const }, marginBottom: 10 }}><option value="rewards">Start a rewards campaign (spin to win, referrals, loyalty)</option><option value="content">A post or a change to my content</option><option value="ads">Run ads for me</option><option value="other">Something else</option></select>
+            <textarea name="message" required minLength={5} maxLength={2000} rows={4} placeholder="Tell us what you have in mind. For a rewards campaign: what you sell and what prizes you can give." style={{ width: "100%", borderRadius: 10, border: "1px solid #E8E6DF", padding: 10, fontFamily: "inherit", fontSize: 14, boxSizing: "border-box" as const }} />
+            <button disabled={busy === "ask"} style={{ ...{ background: "#FFD701", border: 0, borderRadius: 10, padding: "10px 18px", fontWeight: 700, cursor: "pointer" }, marginTop: 10 }}>Send to my team</button>
+            {askDone && <p style={{ fontSize: 14, marginTop: 10 }}>{askDone}</p>}
+          </form>
+        )}
 
         {tab === "overview" && (
           <div style={{ display: "grid", gap: 12 }}>

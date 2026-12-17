@@ -1,3 +1,4 @@
+import { reportRecipients } from "@/lib/reports/client-monthly";
 import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/db/client";
 import { createClientReportToken } from "@/lib/dashboard/client-link";
@@ -48,6 +49,9 @@ export async function portalData(token: string) {
     LEFT JOIN rewards.entries e ON e.campaign_id=c.id AND e.created_at>=${since30}
     WHERE cl.instagram_account_id=${acct.id} AND c.title !~ '^QA( |$)'
     GROUP BY c.id, c.title, p.campaign_id ORDER BY entries DESC LIMIT 6`.catch(() => []);
+  const [plan] = await prisma.$queryRaw<{ id: string; week_of: Date; posts: { day: string; date: string; format: string; hook: string; caption: string; visual: string }[]; client_status: string | null; client_note: string | null }[]>`
+    SELECT id, week_of, posts, client_status, client_note FROM growth.plans WHERE instagram_account_id=${acct.id} AND week_of >= (now() AT TIME ZONE 'Africa/Lagos')::date - 6
+    ORDER BY created_at DESC LIMIT 1`.catch(() => []);
   const months = [0, 1, 2].map((i) => {
     const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
     return { month: monthKey(d), label: d.toLocaleDateString("en-GB", { month: "long", year: "numeric" }), url: `/client-report/${createClientReportToken(acct.id, monthKey(d)).token}` };
@@ -69,6 +73,7 @@ export async function portalData(token: string) {
     leads: recentLeads.map((l) => ({ name: l.name || (l.instagramUsername ? `@${l.instagramUsername}` : "New contact"), source: l.source, at: l.createdAt, hasEmail: !!l.email, hasPhone: !!l.phone })),
     email: emailCamps,
     rewards,
+    plan: plan ?? null,
     months,
   };
 }
@@ -117,4 +122,25 @@ export async function sendWeeklyPortalEmails() {
     n++;
   }
   return n;
+}
+
+export async function decidePlan(token: string, planId: string, status: "approved" | "changes", note: string) {
+  const link = await prisma.portalLink.findUnique({ where: { token } });
+  if (!link?.enabled) throw new Error("This link is not active");
+  if (status === "changes" && !note.trim()) throw new Error("Tell us what to change.");
+  const done = await prisma.$executeRaw`UPDATE growth.plans SET client_status=${status}, client_note=${note.trim().slice(0, 2000) || null}, decided_at=now()
+    WHERE id=${planId}::uuid AND instagram_account_id=${link.instagramAccountId}`;
+  if (!done) throw new Error("This plan is no longer available.");
+  const to = await reportRecipients(link.workspaceId);
+  await sendEmail(to as string[], `${link.clientName}: ${status === "approved" ? "approved next week's content plan" : "asked for changes to next week's plan"}`, `${link.clientName} ${status === "approved" ? "approved" : "asked for changes to"} next week's content plan in their portal.${note ? `\n\nTheir note: ${note}` : ""}\n\nOpen Growth Studio: https://automations.blizsocials.com/growth-studio`).catch(() => undefined);
+}
+
+const REQUESTS: Record<string, string> = { rewards: "a new rewards campaign", content: "a post or content change", ads: "an ad campaign", other: "something else" };
+export async function clientRequest(token: string, kind: string, message: string) {
+  const link = await prisma.portalLink.findUnique({ where: { token } });
+  if (!link?.enabled) throw new Error("This link is not active");
+  const text = message.trim().slice(0, 2000);
+  if (!REQUESTS[kind] || text.length < 5) throw new Error("Tell us a little about what you need.");
+  const to = await reportRecipients(link.workspaceId);
+  await sendEmail(to as string[], `Client request from ${link.clientName}: ${REQUESTS[kind]}`, `${link.clientName} asked for ${REQUESTS[kind]} from their portal:\n\n${text}\n\nReply to them within one working day.`);
 }
