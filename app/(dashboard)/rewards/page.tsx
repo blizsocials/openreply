@@ -1,7 +1,5 @@
-import { notFound } from "next/navigation";
-import RewardsAccess from "@/components/rewards-access";
+import { redirect } from "next/navigation";
 
 export default function RewardsPage() {
-  if (process.env.REWARDS_ENABLE_WAITLIST !== "true") notFound();
-  return <RewardsAccess mode="staff" />;
+  redirect("/rewards/studio#/rewards");
 }

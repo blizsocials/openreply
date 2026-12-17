@@ -31,6 +31,7 @@ const navGroups = [
     title: "Grow",
     items: [
       { label: "Rewards", href: "/rewards", icon: "contacts" },
+      { label: "Rewards campaigns", href: "/rewards/manage", icon: "contacts" },
       { label: "Contacts", href: "/contacts", icon: "contacts" },
       { label: "Email", href: "/email", icon: "email" },
       { label: "WhatsApp", href: "/whatsapp", icon: "whatsapp" },
@@ -170,7 +171,7 @@ export default function Sidebar({
             <div key={group.title} className="mb-3">
               <p className="px-3 pb-1 pt-2 text-[10.5px] font-semibold uppercase tracking-wider" style={{ color: "#7C7C7C" }}>{group.title}</p>
               <div className="space-y-0.5">
-                {group.items.filter(item => item.href !== "/rewards" || showRewards).map((item) => {
+                {group.items.filter(item => !item.href.startsWith("/rewards") || showRewards).map((item) => {
                   const isActive = pathname === item.href || pathname.startsWith(item.href + "/");
                   return (
                     <Link

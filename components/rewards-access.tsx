@@ -37,7 +37,16 @@ function Staff(){
  const [selectedSample,setSelectedSample]=useState<typeof samples[number]|null>(null);
  const [look,setLook]=useState<CampaignDesign>({});
  const [sampleType,setSampleType]=useState("");
- const [editor,setEditor]=useState(false);
+ const [view,setView]=useState("Campaigns");
+ const [showQa,setShowQa]=useState(false);
+ const [sampleDemo,setSampleDemo]=useState<typeof samples[number]|null>(null);
+ const [campaignId,setCampaignId]=useState("");
+ const [query,setQuery]=useState("");
+ const searchable=(value:string)=>value.toLowerCase().includes(query.trim().toLowerCase());
+ const qaCampaign=(title:string)=>/^QA(?: |$)/.test(title);
+ const visible=(portfolio?.campaigns||[]).filter(c=>(showQa||!qaCampaign(c.title))&&(!selected||c.client_id===selected)&&searchable(c.title+" "+(portfolio?.clients.find(client=>client.id===c.client_id)?.name||"")));
+ const picked=visible.find(c=>c.id===campaignId);
+ const currentEntries=(portfolio?.entries||[]).filter(e=>e.campaign_id===picked?.id);
  const [colour,setColour]=useState("#252044");
  const [accent,setAccent]=useState("#ffd701");
  const [gradient,setGradient]=useState("");
@@ -64,19 +73,20 @@ function Staff(){
  }
  return <div className="mx-auto grid max-w-6xl gap-5">
   <header className="reward-hero"><p className="reward-kicker">Blizsocials Automations / Rewards</p><h1>Rewards Studio</h1><p>Create a campaign, preview the customer page and test the reward.</p><div className="reward-hero-meta"><span>10 ready-to-use templates</span><span>Staff test workspace</span></div></header>
+  <nav aria-label="Rewards views" className="flex flex-wrap gap-2">{["Campaigns","Setup","Customer page","Activity","Report"].map(tab=><button key={tab} type="button" aria-pressed={view===tab} className={view===tab?"rounded-xl bg-[#ffd701] px-4 py-3 font-semibold text-black":"rounded-xl border border-border bg-white px-4 py-3"} onClick={()=>{if(view==="Campaigns"&&tab!=="Campaigns"){setSelected("");setQuery("")}setView(tab);setSampleDemo(null);setError("")}}>{tab}</button>)}</nav>
   {error&&<p role="alert">{error}</p>}
-  {portfolio&&<><section aria-labelledby="rewards-library">
+  {portfolio&&<>{view==="Campaigns"&&<><section aria-labelledby="rewards-library">
     <div className="mb-3 flex flex-wrap items-end justify-between gap-3"><div><h2 className="reward-heading text-3xl" id="rewards-library">Ready to try</h2><p>Choose a design to start a staff test draft.</p></div>
     <label>Filter samples<select aria-label="Filter samples" className={field} value={sampleType} onChange={e=>setSampleType(e.target.value)}><option value="">All</option>{types.map(t=><option key={t}>{t}</option>)}</select></label></div>
     <div className="reward-samples">{samples.filter(sample=>!sampleType||sample.type===sampleType).map(sample=><article key={sample.id} className="reward-sample" style={{background:sample.color}}>
      <TemplateArtwork campaign={sample}/><div className="reward-sample-body"><p className="reward-kicker">{sample.brand} / {sample.type}</p><h3>{sample.title}</h3><p>{sample.benefit}</p>
      {"step" in sample&&<dl className="reward-sample-facts"><div><dt>Customer action</dt><dd>{sample.step}</dd></div><div><dt>What they get</dt><dd>{sample.perk}</dd></div></dl>}
-     <div className="reward-sample-actions"><button type="button" className={button} style={{background:sample.accent}} onClick={()=>{setSelectedSample(sample);setKind(sample.type);setLook(defaultsFor(sample.id));setColour(sample.color);setAccent(sample.accent);setGradient(sample.gradientEnd);setArtwork("");setEditor(true)}}>Use this template</button></div></div>
+     <div className="reward-sample-actions"><button type="button" className="rounded-xl px-4 py-3 font-semibold text-black" style={{background:sample.accent}} onClick={()=>{setSampleDemo(sample);setView("Customer page")}}>Try sample</button><button type="button" className={button} style={{background:sample.accent}} onClick={()=>{setSelectedSample(sample);setKind(sample.type);setLook(defaultsFor(sample.id));setColour(sample.color);setAccent(sample.accent);setGradient(sample.gradientEnd);setArtwork("");setView("Setup")}}>Use this template</button></div></div>
     </article>)}</div>
-  </section><button type="button" className={button} onClick={()=>{setSelectedSample(null);setKind("Waitlist");setLook({});setArtwork("");setEditor(true)}}>New campaign</button>
-  {editor&&<form key={selectedSample?.id||"blank"} className={card} onSubmit={event=>{
+  </section><button type="button" className={button} onClick={()=>{setSelectedSample(null);setKind("Waitlist");setLook({});setArtwork("");setView("Setup")}}>New campaign</button>
+  </>}{view==="Setup"&&<form key={selectedSample?.id||"blank"} className={card} onSubmit={event=>{
    event.preventDefault();const data=new FormData(event.currentTarget);
-   void run(async()=>{await request("/staff/draft",{clientId:data.get("clientId"),title:data.get("title"),copy:data.get("copy"),...look,color:colour,accent,gradientEnd:gradient,artwork,sampleId:selectedSample?.id,type:kind,reward:data.get("reward"),days:data.get("days")||30,stamps:data.get("stamps")||5,minimum:data.get("minimum")||0,question:data.get("question"),options:String(data.get("options")||"").split(/\r?\n/).filter(Boolean),answers:String(data.get("answers")||"").split(/\r?\n/).filter(Boolean)})});
+   void run(async()=>{const created=await request<{campaignId:string}>("/staff/draft",{clientId:data.get("clientId"),title:data.get("title"),copy:data.get("copy"),...look,color:colour,accent,gradientEnd:gradient,artwork,sampleId:selectedSample?.id,type:kind,reward:data.get("reward"),days:data.get("days")||30,stamps:data.get("stamps")||5,minimum:data.get("minimum")||0,question:data.get("question"),options:String(data.get("options")||"").split(/\r?\n/).filter(Boolean),answers:String(data.get("answers")||"").split(/\r?\n/ ).filter(Boolean)});setCampaignId(created.campaignId);setView("Customer page")});
   }}>
    <label>Client<select name="clientId" required className={field}><option value="">Choose a client</option>{portfolio.clients.map(client=><option key={client.id} value={client.id}>{client.name}</option>)}</select></label>
    <label>Campaign type<select className={field} value={kind} onChange={e=>setKind(e.target.value)}>{types.map(t=><option key={t}>{t}</option>)}</select></label>
@@ -94,32 +104,47 @@ function Staff(){
    <TypographyEditor draft={{...look,intro:selectedSample?.intro,benefit:selectedSample?.benefit}} update={change=>setLook(previous=>({...previous,...change}))}/>
    <button disabled={busy||artReading||!portfolio.clients.length} className={button}>Create campaign draft</button>
   </form>}
-  <section className={card}><h2 className="text-xl font-semibold">Campaigns</h2><label>Filter by client<select className={field} value={selected} onChange={e=>setSelected(e.target.value)}><option value="">All clients</option>{portfolio.clients.map(client=><option key={client.id} value={client.id}>{client.name}</option>)}</select></label>
-  {portfolio.campaigns.filter(c=>!selected||c.client_id===selected).map(c=><article key={c.id} className="mt-4 border-t pt-4">
+  {view==="Customer page"&&sampleDemo&&<External key={sampleDemo.id} mode="customer" linkKey="" sampleDemo={sampleDemo}/>}
+  {!sampleDemo&&(view==="Campaigns"||view==="Customer page"||view==="Activity"||view==="Report")&&<section className={card}><h2 className="reward-heading text-3xl">{view==="Campaigns"?"Campaign portfolio":view}</h2><label>Filter portfolio by client<select aria-label="Filter portfolio by client" className={field} value={selected} onChange={e=>setSelected(e.target.value)}><option value="">All clients</option>{portfolio.clients.map(client=><option key={client.id} value={client.id}>{client.name}</option>)}{view==="Campaigns"&&samples.map(sample=><option key={sample.id} value={sample.id}>{sample.brand}</option>)}</select></label>
+  {view==="Campaigns"&&<label>Find a client or campaign<input className={field} value={query} onChange={e=>setQuery(e.target.value)}/></label>}
+  <label className="mb-4 flex items-center gap-2"><input type="checkbox" checked={showQa} onChange={e=>setShowQa(e.target.checked)}/> Show QA test campaigns</label>
+  {view!=="Campaigns"&&<label>Campaign<select className={field} value={campaignId} onChange={e=>{setCampaignId(e.target.value);setIssued("")}}><option value="">Choose a campaign</option>{visible.map(c=><option key={c.id} value={c.id}>{c.title}</option>)}</select></label>}
+  {!visible.length&&view!=="Campaigns"&&<p className="text-sm text-muted">Choose a template above or create a campaign to begin.</p>}
+  {view==="Report"&&picked&&<div className="grid gap-3 sm:grid-cols-3">{[["Entries",currentEntries.length],["Issued or redeemed",currentEntries.filter(e=>["issued","redeemed"].includes(e.state)).length],["Redeemed",currentEntries.filter(e=>e.state==="redeemed").length]].map(([label,value])=><div key={label} className="rounded-xl border border-border p-4"><p>{label}</p><strong className="text-2xl">{value}</strong></div>)}</div>}
+  {view==="Campaigns"&&<div className="mt-5 grid gap-3 sm:grid-cols-2">
+   {samples.filter(sample=>(!selected||sample.id===selected)&&searchable(sample.title+" "+sample.brand)).map(sample=><button key={sample.id} type="button" className="rounded-2xl border border-border bg-white p-5 text-left" onClick={()=>{setSampleDemo(sample);setView("Customer page")}}><strong>{sample.title}</strong><p>{sample.brand} · {sample.type} · Sample</p></button>)}
+   {visible.map(c=><button key={c.id} type="button" className="rounded-2xl border border-border bg-white p-5 text-left" onClick={()=>{setCampaignId(c.id);setView("Customer page")}}><strong>{c.title}</strong><p>{portfolio.clients.find(client=>client.id===c.client_id)?.name} · Revision {c.revision} · {c.state.replaceAll("_"," ")}</p></button>)}
+  </div>}
+  {(view==="Customer page"||view==="Activity")&&(picked?[picked]:[]).map(c=><article key={c.id} className="mt-4 border-t pt-4">
     <h3 className="text-lg font-semibold">{c.title}</h3><p>Revision {c.revision} · {c.state.replaceAll("_"," ")}</p>
     {c.client_note&&<p>Client feedback: {c.client_note}</p>}
-    {["draft","in_review","changes_requested"].includes(c.state)&&<button disabled={busy} className={button} onClick={()=>void run(async()=>{
+    {view==="Customer page"&&["draft","in_review","changes_requested"].includes(c.state)&&<button disabled={busy} className={button} onClick={()=>void run(async()=>{
       const result=await request<{reviewPath:string}>("/staff/"+c.id+"/review",{revision:c.revision});
       setReview({campaignId:c.id,path:result.reviewPath});
     })}>Generate private review link</button>}
     {review?.campaignId===c.id&&c.state==="in_review"&&<label>Private review link<input readOnly value={new URL(review.path,window.location.origin).href} className={field} onFocus={e=>e.currentTarget.select()}/></label>}
-    {c.state==="approved"&&<button disabled={busy} className={button} onClick={()=>void run(async()=>{await request("/staff/"+c.id+"/publish",{revision:c.revision})})}>Publish approved campaign</button>}
-    {c.public_key&&<a className={button} href={"/rewards-campaign/"+c.public_key}>Open customer page</a>}
+    {view==="Customer page"&&c.state==="approved"&&<button disabled={busy} className={button} onClick={()=>void run(async()=>{await request("/staff/"+c.id+"/publish",{revision:c.revision})})}>Publish approved campaign</button>}
+    {view==="Customer page"&&c.public_key&&<a className={button} href={"/rewards-campaign/"+c.public_key}>Open customer page</a>}
     {issued&&<p role="status">{issued}</p>}
-    <details><summary>Activity and redemption</summary>
+    {view==="Activity"&&<details open><summary>Activity and redemption</summary>
     {portfolio.entries.filter(entry=>entry.campaign_id===c.id).map(row=><div className="mt-3 border-t pt-3" key={row.id}><p>{row.email} · {row.state}</p>{row.proof&&<p>Order {row.proof} · {row.purchase_total}</p>}{row.feedback&&<p>{row.feedback}</p>}
     {["pending","registered"].includes(row.state)&&<button type="button" disabled={busy} className={button} onClick={()=>void run(async()=>{const result=await request<{code?:string}>("/staff/"+c.id+"/verify",{revision:c.revision,entryId:row.id});setIssued(result.code?"Send this claim code privately: "+result.code:"Activity verified.")})}>{row.state==="registered"?"Check in":"Verify purchase"}</button>}</div>)}
     <form onSubmit={e=>{e.preventDefault();const data=new FormData(e.currentTarget);void run(async()=>{await request("/staff/"+c.id+"/redeem",{revision:c.revision,code:data.get("code")});setIssued("Reward redeemed.")})}}><label>Claim code<input required name="code" className={field}/></label><button disabled={busy} className={button}>Redeem code</button></form>
-    </details>
-    <details className="mt-2"><summary>Prepare a new revision</summary><form onSubmit={e=>{
+    </details>}
+    {view==="Customer page"&&<details className="mt-2"><summary>Prepare a new revision</summary><form onSubmit={e=>{
       e.preventDefault();const data=new FormData(e.currentTarget);
       void run(async()=>{await request("/staff/"+c.id+"/revise",{revision:c.revision,title:data.get("title"),copy:data.get("copy")});setReview(null)});
-    }}><label>Campaign title<input className={field} name="title" required maxLength={160} defaultValue={c.title}/></label><label>New customer description<textarea className={field} name="copy" required maxLength={700}/></label><button className={button} disabled={busy}>Save new revision</button></form></details>
-  </article>)}</section></>}
+    }}><label>Campaign title<input className={field} name="title" required maxLength={160} defaultValue={c.title}/></label><label>New customer description<textarea className={field} name="copy" required maxLength={700}/></label><button className={button} disabled={busy}>Save new revision</button></form></details>}
+  </article>)}</section>}</>}
  </div>;
 }
-function External({mode,linkKey}:{mode:"review"|"customer";linkKey:string}){
- const [page,setPage]=useState<CampaignPage|null>(null);
+function External({mode,linkKey,sampleDemo}:{mode:"review"|"customer";linkKey:string;sampleDemo?:typeof samples[number]}){
+ const [page,setPage]=useState<CampaignPage|null>(()=>sampleDemo?{
+  name:sampleDemo.brand,
+  customer_page:{...defaultsFor(sampleDemo.id),...sampleDemo,title:sampleDemo.intro,copy:sampleDemo.benefit,sampleId:sampleDemo.id,
+   options:"prizes" in sampleDemo?(sampleDemo.prizes||"").split("\n").map(p=>p.split("|").at(-1)?.trim()||""):"choices" in sampleDemo?(sampleDemo.choices||"").split("\n"):[],
+   answers:"prizes" in sampleDemo?(sampleDemo.prizes||"").split("\n").map(p=>p.split("|")[0].trim()):[]}
+ }:null);
  const [error,setError]=useState("");
  const [done,setDone]=useState("");
  const [busy,setBusy]=useState(false);
@@ -128,13 +153,13 @@ function External({mode,linkKey}:{mode:"review"|"customer";linkKey:string}){
  const [winner,setWinner]=useState<number|null>(null);
  const [boxOpen,setBoxOpen]=useState(false);
  const route="/"+mode+"/"+linkKey;
- useEffect(()=>{void request<CampaignPage>(route).then(setPage).catch(e=>setError(message(e)))},[route]);
+ useEffect(()=>{if(!sampleDemo)void request<CampaignPage>(route).then(setPage).catch(e=>setError(message(e)))},[route,sampleDemo]);
  const design=page?.customer_page;
  const sample=samples.find(candidate=>candidate.id===design?.sampleId);
  return <main className="mx-auto max-w-6xl p-5 sm:p-10"><section className="reward-landing" data-layout={pageLayout(design||{})} {...pageAppearance(design||{})} style={pageTypography(design||{})}><div className="reward-landing-grid">
   <div className="reward-story" style={{background:design?.gradientEnd?"linear-gradient(135deg,"+design.color+","+design.gradientEnd+")":design?.color||"#27203d",color:readableInk(design?.color)}}>{!design?.hideArtwork&&(design?.artwork?<CampaignArtwork uploaded={design.artwork}/>:sample?<TemplateArtwork campaign={sample}/>:null)}<div className="reward-story-copy"><p className="reward-kicker">{mode==="review"?"Private client review":page?.customer_page.type||"Customer campaign"}</p>
   {page&&<><h1 className="reward-brand-title">{page.customer_page.title}</h1>{!design?.hideBrandLabel&&<p>{page.name}{page.revision?" · Revision "+page.revision:""}</p>}<p className="my-4">{page.customer_page.copy}</p></>}
-  </div></div><div className="reward-play"><h2 className="reward-game-title">{mode==="review"?"Review this campaign":"Take part"}</h2>
+  </div></div><div className="reward-play">{sampleDemo&&<p className="reward-kicker">Sample · no live entry</p>}<h2 className="reward-game-title">{mode==="review"?"Review this campaign":"Take part"}</h2>
   {error&&<p role="alert">{error}</p>}
   {mode==="customer"&&design?.type==="Spin wheel"&&<PrizeWheel prizes={design.options||[]} rotation={rotation} spinning={spinning} winner={winner}/>}
   {mode==="customer"&&design?.type==="Mystery box"&&<div className="reward-box" data-open={boxOpen}><div className="reward-box-object" aria-hidden="true"><div className="reward-box-lid"/></div><p>{boxOpen?"Reward revealed":"Sealed mystery box"}</p></div>}
@@ -144,7 +169,9 @@ function External({mode,linkKey}:{mode:"review"|"customer";linkKey:string}){
    const data=new FormData(e.currentTarget);
    setBusy(true);setError("");
    try{
-    const result=await request<{code?:string;reward?:string;state?:string}>(route,mode==="review"?{decision:submitter?.value,note:data.get("note")}:{email:data.get("email"),order:data.get("order"),total:data.get("total"),feedback:data.get("feedback"),choice:data.has("choice")?Number(data.get("choice")):undefined});
+    const choice=Number(data.get("choice"));
+    const demoReward=design?.options?.length?design.options[["Quiz","Reward menu"].includes(design.type)?choice:Math.floor(Math.random()*design.options.length)]:"Sample perk";
+    const result:{code?:string;reward?:string;state?:string}=sampleDemo?(design?.type==="Waitlist"?{state:"joined"}:design?.type==="Event"?{state:"registered"}:design && ["Referral","Loyalty"].includes(design.type)?{state:"pending"}:{code:"DEMO-ONLY",reward:demoReward}):await request<{code?:string;reward?:string;state?:string}>(route,mode==="review"?{decision:submitter?.value,note:data.get("note")}:{email:data.get("email"),order:data.get("order"),total:data.get("total"),feedback:data.get("feedback"),choice:data.has("choice")?Number(data.get("choice")):undefined});
     if(mode==="customer"&&result.code){
       const delay=matchMedia("(prefers-reduced-motion: reduce)").matches?0:1200;
       if(design?.type==="Spin wheel"&&design.options?.length){
@@ -160,7 +187,7 @@ function External({mode,linkKey}:{mode:"review"|"customer";linkKey:string}){
     {["Referral","Loyalty"].includes(page.customer_page.type)&&<label>Order reference<input name="order" required className={field}/></label>}
     {page.customer_page.type==="Referral"&&<label>Paid order amount<input name="total" type="number" min="1" required className={field}/></label>}
     {page.customer_page.type==="Feedback"&&<label>Private feedback<textarea name="feedback" required maxLength={1000} className={field}/></label>}
-    <label>Email<input className={field} name="email" type="email" required maxLength={254}/></label><button disabled={busy} className={button}>{({"Waitlist":"Join waitlist","Event":"RSVP","Spin wheel":"Spin","Mystery box":"Open box","Quiz":"See my reward","Referral":"Submit order","Loyalty":"Request a stamp","Feedback":"Send feedback"} as Record<string,string>)[page.customer_page.type]||"Claim reward"}</button></>}
+    <label>Email<input className={field} name="email" type="email" required maxLength={254} defaultValue={sampleDemo?"reader@example.com":undefined}/></label><button disabled={busy} className={button}>{({"Waitlist":"Join waitlist","Event":"RSVP","Spin wheel":"Spin","Mystery box":"Open box","Quiz":"See my reward","Referral":"Submit order","Loyalty":"Request a stamp","Feedback":"Send feedback"} as Record<string,string>)[page.customer_page.type]||"Claim reward"}</button></>}
   </form>}
  </div></div></section></main>;
 }
