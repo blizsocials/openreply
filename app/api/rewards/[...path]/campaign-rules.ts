@@ -29,6 +29,7 @@ export function config(input:Record<string,unknown>) {
  const eligibility=["everyone","new","returning"].includes(String(input.eligibility))?String(input.eligibility):"everyone";
  const redeem=["online","instore","both"].includes(String(input.redeem))?String(input.redeem):"online";
  const redeemNote=trimmed(input.redeemNote,240);
+ const countries=Array.isArray(input.countries)?[...new Set(input.countries.map(x=>String(x).replace(/\D/g,"")).filter(x=>/^[1-9][0-9]{0,2}$/.test(x)))].slice(0,5):[];
  const design:Record<string,string|number|boolean>={};
  for(const [field,allowed] of Object.entries({layout:["split","banner","poster","action","quiet"],finish:["paper","night","soft","clean"],alignment:["left","center"],density:["compact","balanced","spacious"],artFocus:["top","center","bottom"]})){
    const value=trimmed(input[field],32);if(allowed.includes(value))design[field]=value;
@@ -51,7 +52,7 @@ export function config(input:Record<string,unknown>) {
    design.artwork=art;
  }
  const sampleId=trimmed(input.sampleId,24);if(/^demo-[a-z]+$/.test(sampleId))design.sampleId=sampleId;
- return {type,title,copy,days,stamps,minimum,reward,question,options,answers,weights,stock,collect,fields,phoneRequired,perPerson,eligibility,redeem,redeemNote,...design};
+ return {type,title,copy,days,stamps,minimum,reward,question,options,answers,weights,stock,collect,fields,phoneRequired,perPerson,eligibility,redeem,redeemNote,countries,...design};
 }
 export function contact(page:NonNullable<ReturnType<typeof config>>,input:Record<string,unknown>){
  const name=page.collect.includes("name")?trimmed(input.name,120):"";
@@ -59,7 +60,8 @@ export function contact(page:NonNullable<ReturnType<typeof config>>,input:Record
  let phone=page.collect.includes("phone")?String(input.phone??"").replace(/\D/g,""):"";
  if(phone.startsWith("0")&&phone.length===11)phone="234"+phone.slice(1);
  if(phone&&!/^[0-9]{7,15}$/.test(phone))return null;
- if(page.phoneRequired&&!phone)return null;
+ if((page.phoneRequired||page.countries.length)&&!phone)return null;
+ if(phone&&page.countries.length&&!page.countries.some(c=>phone.startsWith(c)))return null;
  if(page.collect.includes("name")&&!name)return null;
  const raw=input.answers&&typeof input.answers==="object"&&!Array.isArray(input.answers)?input.answers as Record<string,unknown>:{};
  const answers:Record<string,string>={};

@@ -35,4 +35,10 @@ describe("rewards growth rules", () => {
     const page = config({ type: "Advocates", title: "Refer", copy: "Refer friends", reward: "N5,000 credit" })!;
     expect(entry(page, {})?.state).toBe("advocate");
   });
+  it("limits entries to chosen country codes", () => {
+    const page = wheel({ collect: ["phone"], countries: ["234"] });
+    expect(contact(page, { phone: "08031234567" })?.phone).toBe("2348031234567");
+    expect(contact(page, { phone: "+44 7700 900123" })).toBeNull();
+    expect(contact(page, {})).toBeNull();
+  });
 });

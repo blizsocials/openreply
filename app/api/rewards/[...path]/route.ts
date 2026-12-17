@@ -2,6 +2,9 @@ import { createHash, randomBytes } from "node:crypto";
 import { getCurrentUserId } from "@/lib/auth";
 import { prisma } from "@/lib/db/client";
 import {config,contact,entry} from "./campaign-rules";
+import { upsertContact } from "@/lib/growth/contacts";
+import { generate, aiReady } from "@/lib/growth/ai";
+const TEST_CLIENT="bd2bea56-877a-4c20-8bde-f0163a328c81";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -111,13 +114,12 @@ export async function GET(_request: Request, context: RouteContext) {
     return reply(200, { totals, days, prizes, advocates });
   }
   if (extra) return unavailable();
-  if (trial() && (area === "review" || area === "customer") && !(await workspace())) return unavailable();
   if (area === "staff" && !key) {
     const access = await workspace();
     if (!access) return reply(403, { error: "Rewards staff access required." });
-    const clients = await prisma.$queryRaw`SELECT id, name FROM rewards.clients
-      WHERE workspace_id = ${access.id} AND rewards.can_manage(${access.id},${access.userId})
-      AND (NOT ${trial()} OR id='bd2bea56-877a-4c20-8bde-f0163a328c81'::uuid) ORDER BY name`;
+    const clients = await prisma.$queryRaw`SELECT id, name, instagram_account_id FROM rewards.clients
+      WHERE workspace_id = ${access.id} AND rewards.can_manage(${access.id},${access.userId}) ORDER BY name`;
+    const accounts = await prisma.instagramAccount.findMany({ where: { workspaceId: access.id }, select: { id: true, username: true, name: true }, orderBy: { username: "asc" } });
     const campaigns = await prisma.$queryRaw`SELECT c.id, c.client_id, c.title, r.revision, r.state, r.client_note, p.public_key
       FROM rewards.campaigns c JOIN LATERAL (SELECT revision,state,client_note FROM rewards.revisions
         WHERE campaign_id=c.id ORDER BY revision DESC LIMIT 1) r ON true
@@ -127,7 +129,7 @@ export async function GET(_request: Request, context: RouteContext) {
       FROM rewards.entries e JOIN rewards.campaigns c ON c.id=e.campaign_id
       WHERE c.workspace_id=${access.id} AND rewards.can_manage(${access.id},${access.userId})
       ORDER BY e.created_at DESC LIMIT 250`;
-    return reply(200, { clients, campaigns, entries });
+    return reply(200, { clients, campaigns, entries, accounts, aiReady: aiReady() });
   }
   if (area === "review" && key && token.test(key)) {
     const [review] = await prisma.$queryRaw<{ title:string; name:string; revision:number; customer_page:unknown }[]>`
@@ -159,7 +161,6 @@ export async function POST(request: Request, context: RouteContext) {
   if (!origin || request.headers.get("origin") !== origin) return reply(403, { error: "Unrecognized origin." });
   const [area, key, action, extra] = await context.params.then(p => p.path);
   if (extra) return unavailable();
-  if (trial() && (area === "review" || area === "customer") && !(await workspace())) return unavailable();
   const acceptsArt=area==="staff"&&(key==="draft"||action==="revise");
   const writeAccess=area==="staff"?await workspace():null;
   if(area==="staff"&&!writeAccess)return reply(403,{error:"Rewards staff access required."});
@@ -173,13 +174,14 @@ export async function POST(request: Request, context: RouteContext) {
   }
   if (area === "customer" && key && uuid.test(key) && !action) {
     let email = clean(input.email,254).toLowerCase();
-    if(trial()&&!email.endsWith("@example.com"))return reply(400,{error:"Use an @example.com address during staff testing."});
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return reply(400,{error:"Enter a valid email address."});
     return prisma.$transaction(async tx=>{
-      const [page]=await tx.$queryRaw<{campaign_id:string;revision:number;customer_page:Record<string,unknown>}[]>`SELECT p.campaign_id,p.revision,r.customer_page FROM rewards.publications p
+      const [page]=await tx.$queryRaw<{campaign_id:string;revision:number;customer_page:Record<string,unknown>;client_id:string;workspace_id:string;instagram_account_id:string|null;title:string}[]>`SELECT p.campaign_id,p.revision,r.customer_page,c.client_id,c.workspace_id,cl.instagram_account_id,c.title FROM rewards.publications p
           JOIN rewards.revisions r ON r.campaign_id=p.campaign_id AND r.revision=p.revision
+          JOIN rewards.campaigns c ON c.id=p.campaign_id JOIN rewards.clients cl ON cl.id=c.client_id
           WHERE p.public_key=${key}::uuid AND r.state='approved' FOR SHARE OF p`;
       if(!page)return unavailable();
+      if(page.client_id===TEST_CLIENT&&!email.endsWith("@example.com"))return reply(400,{error:"Use an @example.com address on the test client."});
       const rules=config(page.customer_page);
       if(!rules)return unavailable();
       const person=contact(rules,input);
@@ -190,6 +192,13 @@ export async function POST(request: Request, context: RouteContext) {
       const identity=person.phone||email;
       const [seen]=await tx.$queryRaw<{n:number}[]>`SELECT count(*)::int AS n FROM rewards.entries WHERE campaign_id=${page.campaign_id}::uuid
         AND (email=${email} OR (${person.phone||null}::text IS NOT NULL AND phone=${person.phone||null}))`;
+      if(rules.eligibility!=="everyone"){
+        const [history]=await tx.$queryRaw<{n:number}[]>`SELECT count(*)::int AS n FROM rewards.entries e JOIN rewards.campaigns c ON c.id=e.campaign_id
+          WHERE c.client_id=${page.client_id}::uuid AND e.campaign_id<>${page.campaign_id}::uuid
+          AND (e.email=${email} OR (${person.phone||null}::text IS NOT NULL AND e.phone=${person.phone||null}))`;
+        if(rules.eligibility==="new"&&history.n>0)return reply(403,{error:"This offer is for new customers only."});
+        if(rules.eligibility==="returning"&&history.n===0)return reply(403,{error:"This offer is for our returning customers. Use the number or email you used with us before."});
+      }
       const ref=clean(input.ref,16);
       const referred=rules.type==="Advocates"&&!!ref;
       if(referred){
@@ -216,6 +225,9 @@ export async function POST(request: Request, context: RouteContext) {
           ${person.name||null},${person.phone||null},${person.company||null},${Object.keys(person.answers).length?JSON.stringify(person.answers):null}::jsonb,${refCode},${referred?ref:null})
         ON CONFLICT DO NOTHING RETURNING id`;
       if(!inserted.length)return conflict();
+      if(page.client_id!==TEST_CLIENT)await upsertContact({workspaceId:page.workspace_id,instagramAccountId:page.instagram_account_id,name:person.name,
+        email:email.startsWith("tel:")?null:email,phone:person.phone||null,tags:["rewards",page.title.slice(0,40)],source:"rewards",whatsappOptIn:!!person.phone,
+        activity:{kind:"rewards",summary:`${page.title}: ${state==="issued"?"won "+reward:state}`}}).catch(()=>undefined);
       return reply(200,{joined:true,state,...(code?{code,reward}:{}),...(refCode?{refCode}:{})});
     });
   }
@@ -224,7 +236,6 @@ export async function POST(request: Request, context: RouteContext) {
   if (!access) return reply(403, { error: "Rewards staff access required." });
   if (key === "draft" && !action) {
     const client=clean(input.clientId,36), rules=config(input);
-    if(trial()&&client!=="bd2bea56-877a-4c20-8bde-f0163a328c81")return unavailable();
     if (!uuid.test(client) || !rules) return reply(400, {error:"Pick a client and provide a campaign title and description."});
     const {title}=rules; const page=JSON.stringify(rules);
     const [created] = await prisma.$queryRaw<{campaign_id:string}[]>`
@@ -237,6 +248,25 @@ export async function POST(request: Request, context: RouteContext) {
         SELECT id,1,${page}::jsonb FROM campaign RETURNING campaign_id
     `;
     return created ? reply(201,{campaignId:created.campaign_id, revision:1}) : unavailable();
+  }
+  if (key === "client" && !action) {
+    const name = clean(input.name,160), account = clean(input.instagramAccountId,40);
+    if (!name) return reply(400,{error:"Enter the client's name."});
+    if (account && !(await prisma.instagramAccount.findFirst({ where: { id: account, workspaceId: access.id }, select: { id: true } }))) return unavailable();
+    const [made] = await prisma.$queryRaw<{id:string}[]>`INSERT INTO rewards.clients(workspace_id,name,instagram_account_id)
+      SELECT ${access.id},${name},${account||null} WHERE rewards.can_manage(${access.id},${access.userId}) RETURNING id`;
+    return made ? reply(201,{clientId:made.id}) : unavailable();
+  }
+  if (key === "suggest" && !action) {
+    const brief = clean(input.brief,600), goal = clean(input.goal,40), client = clean(input.client,160);
+    if (!brief) return reply(400,{error:"Describe the business and what you want the campaign to do."});
+    if (!aiReady()) return reply(503,{error:"Add GEMINI_API_KEY in Vercel to use the AI campaign builder."});
+    const text = await generate(`Design one customer reward campaign for a Nigerian business${client?" called "+client:""}.
+Goal: ${goal||"get leads"}. Brief: ${brief}
+Choose the single best type from: Waitlist, Event, Offer, Spin wheel, Mystery box, Quiz, Reward menu, Feedback, Referral, Loyalty, Advocates.
+Prizes must be affordable for the business: mostly small common prizes, one or two rare valuable ones with low stock. Prices in naira only if the brief gives them, otherwise use percentages or free items.
+Reply with JSON only: {"type":string,"title":string (max 60 chars, punchy),"copy":string (max 220 chars, warm, says exactly what the customer does and gets),"reward":string (for Offer, Feedback, Referral, Loyalty, Advocates),"prizes":[{"name":string,"rarity":"common"|"uncommon"|"rare"|"very rare","stock":number|null}] (3 to 6, for wheel, box, menu or quiz),"question":string (quiz only),"answers":[string] (quiz only, same length as prizes),"fields":[string] (0 to 2 short questions worth asking these customers),"perPerson":number,"days":number,"redeemNote":string (max 160 chars),"why":string (one sentence on why this will work)}`, { json: true, temperature: 0.9, timeoutMs: 40000 });
+    try { return reply(200, JSON.parse(text)); } catch { return reply(502,{error:"The AI answer was not usable. Try again."}); }
   }
   if (key === "coupon") {
     const code = clean(input.code,120);
