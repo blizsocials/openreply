@@ -22,7 +22,7 @@ const conflict = () => reply(409, { error: "This revision has changed. Refresh a
 const enabled = () => process.env.REWARDS_ENABLE_WAITLIST === "true";
 const trial = () => process.env.REWARDS_STAFF_TRIAL === "true";
 const clean = (value: unknown, limit: number) => typeof value === "string" && value.trim().length <= limit ? value.trim() : "";
-async function body(request: Request) {
+async function body(request: Request, limit=8192) {
   if (!request.headers.get("content-type")?.startsWith("application/json") || !request.body) return null;
   const reader = request.body.getReader();
   const decoder = new TextDecoder();
@@ -31,7 +31,7 @@ async function body(request: Request) {
     const { value, done } = await reader.read();
     if (done) break;
     bytes += value.length;
-    if (bytes > 8192) { await reader.cancel(); return null; }
+    if (bytes > limit) { await reader.cancel(); return null; }
     text += decoder.decode(value, { stream: true });
   }
   try {
@@ -118,7 +118,10 @@ export async function POST(request: Request, context: RouteContext) {
   if (!origin || request.headers.get("origin") !== origin) return reply(403, { error: "Unrecognized origin." });
   const [area, key, action, extra] = await context.params.then(p => p.path);
   if (extra) return unavailable();
-  const input = await body(request);
+  const acceptsArt=area==="staff"&&(key==="draft"||action==="revise");
+  const writeAccess=area==="staff"?await workspace():null;
+  if(area==="staff"&&!writeAccess)return reply(403,{error:"Rewards staff access required."});
+  const input = await body(request,acceptsArt?720000:8192);
   if (!input) return reply(400, { error: "Expected a small JSON request." });
   if (area === "review" && key && token.test(key) && !action) {
     const approve = input.decision === "approve", note = clean(input.note,2000);
@@ -150,7 +153,7 @@ export async function POST(request: Request, context: RouteContext) {
     });
   }
   if (area !== "staff") return unavailable();
-  const access = await workspace();
+  const access = writeAccess;
   if (!access) return reply(403, { error: "Rewards staff access required." });
   if (key === "draft" && !action) {
     const client=clean(input.clientId,36), rules=config(input);
@@ -236,3 +239,4 @@ export async function POST(request: Request, context: RouteContext) {
     return unavailable();
   });
 }
+

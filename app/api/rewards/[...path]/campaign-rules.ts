@@ -24,6 +24,19 @@ export function config(input:Record<string,unknown>) {
  for(const [field,min,max] of [["headingSize",26,76],["bodySize",14,24]] as const){const value=Number(input[field]);if(Number.isInteger(value)&&value>=min&&value<=max)design[field]=value}
  for(const field of ["color","accent","gradientEnd"]){const value=trimmed(input[field],7);if(/^#[0-9a-f]{6}$/i.test(value))design[field]=value}
  for(const field of ["hideArtwork","hideBrandLabel"])if(typeof input[field]==="boolean")design[field]=input[field];
+ const art=trimmed(input.artwork,700000);
+ if(art){
+   const match=art.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/);
+   if(!match||match[2].length%4!==0)return null;
+   const bytes=Buffer.from(match[2],"base64");
+   if(bytes.length>500000)return null;
+   const kind=match[1];
+   const valid=kind==="png"?bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):
+     kind==="jpeg"?bytes[0]===255&&bytes[1]===216&&bytes[2]===255:
+     bytes.subarray(0,4).toString()==="RIFF"&&bytes.subarray(8,12).toString()==="WEBP";
+   if(!valid)return null;
+   design.artwork=art;
+ }
  const sampleId=trimmed(input.sampleId,24);if(/^demo-[a-z]+$/.test(sampleId))design.sampleId=sampleId;
  return {type,title,copy,days,stamps,minimum,reward,question,options,answers,...design};
 }
@@ -44,5 +57,4 @@ export function entry(page:NonNullable<ReturnType<typeof config>>,input:Record<s
    ["Referral","Loyalty"].includes(page.type)?"pending":"issued";
  return {state,reward,proof,feedback,total};
 }
-
 

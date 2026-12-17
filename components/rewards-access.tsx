@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import {TemplateArtwork,samples} from "./rewards-design";
+import {CampaignArtwork,PrizeWheel,TemplateArtwork,samples} from "./rewards-design";
 import {TypographyEditor,defaultsFor,pageAppearance,pageLayout,pageTypography,type CampaignDesign} from "./rewards-typography";
 import "./rewards-design.css";
 
@@ -9,7 +9,7 @@ type Campaign = {id:string;client_id:string;title:string;revision:number;state:s
 const types=["Waitlist","Event","Offer","Spin wheel","Mystery box","Quiz","Reward menu","Feedback","Referral","Loyalty"];
 type Entry={id:string;campaign_id:string;revision:number;email:string;state:string;proof:string|null;feedback:string|null;purchase_total:string};
 type Portfolio = {clients:{id:string;name:string}[];campaigns:Campaign[];entries:Entry[]};
-type CampaignPage = {name:string;revision?:number;customer_page:CampaignDesign & {title:string;copy:string;type:string;question?:string;options?:string[];answers?:string[];color?:string;accent?:string;gradientEnd?:string;sampleId?:string}};
+type CampaignPage = {name:string;revision?:number;customer_page:CampaignDesign & {title:string;copy:string;type:string;question?:string;options?:string[];answers?:string[];color?:string;accent?:string;gradientEnd?:string;sampleId?:string;artwork?:string}};
 type Mode = {mode:"staff"} | {mode:"review"|"customer";linkKey:string};
 const api="/api/rewards";
 const card="rounded-2xl border bg-white p-6";
@@ -41,6 +41,17 @@ function Staff(){
  const [colour,setColour]=useState("#252044");
  const [accent,setAccent]=useState("#ffd701");
  const [gradient,setGradient]=useState("");
+ const [artwork,setArtwork]=useState("");
+ const [artReading,setArtReading]=useState(false);
+ function uploadArtwork(file:File|undefined){
+  if(!file)return;
+  if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>500000){setError("Choose a PNG, JPG or WebP under 500 KB.");return}
+  setError("");setArtReading(true);
+  const reader=new FileReader();
+  reader.onload=()=>{setArtwork(String(reader.result));setArtReading(false)};
+  reader.onerror=()=>{setError("Artwork could not be read.");setArtReading(false)};
+  reader.readAsDataURL(file);
+ }
  const [issued,setIssued]=useState("");
  const [error,setError]=useState("");
  const [busy,setBusy]=useState(false);
@@ -60,12 +71,12 @@ function Staff(){
     <div className="reward-samples">{samples.filter(sample=>!sampleType||sample.type===sampleType).map(sample=><article key={sample.id} className="reward-sample" style={{background:sample.color}}>
      <TemplateArtwork campaign={sample}/><div className="reward-sample-body"><p className="reward-kicker">{sample.brand} / {sample.type}</p><h3>{sample.title}</h3><p>{sample.benefit}</p>
      {"step" in sample&&<dl className="reward-sample-facts"><div><dt>Customer action</dt><dd>{sample.step}</dd></div><div><dt>What they get</dt><dd>{sample.perk}</dd></div></dl>}
-     <div className="reward-sample-actions"><button type="button" className={button} style={{background:sample.accent}} onClick={()=>{setSelectedSample(sample);setKind(sample.type);setLook(defaultsFor(sample.id));setColour(sample.color);setAccent(sample.accent);setGradient(sample.gradientEnd);setEditor(true)}}>Use this template</button></div></div>
+     <div className="reward-sample-actions"><button type="button" className={button} style={{background:sample.accent}} onClick={()=>{setSelectedSample(sample);setKind(sample.type);setLook(defaultsFor(sample.id));setColour(sample.color);setAccent(sample.accent);setGradient(sample.gradientEnd);setArtwork("");setEditor(true)}}>Use this template</button></div></div>
     </article>)}</div>
-  </section><button type="button" className={button} onClick={()=>{setSelectedSample(null);setKind("Waitlist");setLook({});setEditor(true)}}>New campaign</button>
+  </section><button type="button" className={button} onClick={()=>{setSelectedSample(null);setKind("Waitlist");setLook({});setArtwork("");setEditor(true)}}>New campaign</button>
   {editor&&<form key={selectedSample?.id||"blank"} className={card} onSubmit={event=>{
    event.preventDefault();const data=new FormData(event.currentTarget);
-   void run(async()=>{await request("/staff/draft",{clientId:data.get("clientId"),title:data.get("title"),copy:data.get("copy"),...look,color:colour,accent,gradientEnd:gradient,sampleId:selectedSample?.id,type:kind,reward:data.get("reward"),days:data.get("days")||30,stamps:data.get("stamps")||5,minimum:data.get("minimum")||0,question:data.get("question"),options:String(data.get("options")||"").split(/\r?\n/).filter(Boolean),answers:String(data.get("answers")||"").split(/\r?\n/).filter(Boolean)})});
+   void run(async()=>{await request("/staff/draft",{clientId:data.get("clientId"),title:data.get("title"),copy:data.get("copy"),...look,color:colour,accent,gradientEnd:gradient,artwork,sampleId:selectedSample?.id,type:kind,reward:data.get("reward"),days:data.get("days")||30,stamps:data.get("stamps")||5,minimum:data.get("minimum")||0,question:data.get("question"),options:String(data.get("options")||"").split(/\r?\n/).filter(Boolean),answers:String(data.get("answers")||"").split(/\r?\n/).filter(Boolean)})});
   }}>
    <label>Client<select name="clientId" required className={field}><option value="">Choose a client</option>{portfolio.clients.map(client=><option key={client.id} value={client.id}>{client.name}</option>)}</select></label>
    <label>Campaign type<select className={field} value={kind} onChange={e=>setKind(e.target.value)}>{types.map(t=><option key={t}>{t}</option>)}</select></label>
@@ -78,8 +89,10 @@ function Staff(){
    {kind==="Loyalty"&&<label>Stamps required<input name="stamps" type="number" min="2" max="30" defaultValue={selectedSample && "stamps" in selectedSample?selectedSample.stamps:5} className={field}/></label>}
    {!["Waitlist","Event"].includes(kind)&&<label>Reward expiry in days<input name="days" type="number" min="1" max="365" defaultValue={selectedSample && "days" in selectedSample?selectedSample.days:30} className={field}/></label>}
    <div className="my-4 grid gap-3 sm:grid-cols-3"><label>Brand background<input className={field} type="color" value={colour} onChange={e=>setColour(e.target.value)}/></label><label>Button colour<input className={field} type="color" value={accent} onChange={e=>setAccent(e.target.value)}/></label><label>Gradient end colour<input className={field} type="color" value={gradient||colour} onChange={e=>setGradient(e.target.value)}/></label></div>
+   <label>Campaign artwork<input className={field} type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>uploadArtwork(e.target.files?.[0])}/></label>
+   {artwork&&<div className="my-4 max-w-md overflow-hidden rounded-xl"><CampaignArtwork uploaded={artwork}/><button type="button" className={button} onClick={()=>setArtwork("")}>Remove uploaded artwork</button></div>}
    <TypographyEditor draft={{...look,intro:selectedSample?.intro,benefit:selectedSample?.benefit}} update={change=>setLook(previous=>({...previous,...change}))}/>
-   <button disabled={busy||!portfolio.clients.length} className={button}>Create campaign draft</button>
+   <button disabled={busy||artReading||!portfolio.clients.length} className={button}>Create campaign draft</button>
   </form>}
   <section className={card}><h2 className="text-xl font-semibold">Campaigns</h2><label>Filter by client<select className={field} value={selected} onChange={e=>setSelected(e.target.value)}><option value="">All clients</option>{portfolio.clients.map(client=><option key={client.id} value={client.id}>{client.name}</option>)}</select></label>
   {portfolio.campaigns.filter(c=>!selected||c.client_id===selected).map(c=><article key={c.id} className="mt-4 border-t pt-4">
@@ -110,22 +123,36 @@ function External({mode,linkKey}:{mode:"review"|"customer";linkKey:string}){
  const [error,setError]=useState("");
  const [done,setDone]=useState("");
  const [busy,setBusy]=useState(false);
+ const [rotation,setRotation]=useState(0);
+ const [spinning,setSpinning]=useState(false);
+ const [winner,setWinner]=useState<number|null>(null);
+ const [boxOpen,setBoxOpen]=useState(false);
  const route="/"+mode+"/"+linkKey;
  useEffect(()=>{void request<CampaignPage>(route).then(setPage).catch(e=>setError(message(e)))},[route]);
  const design=page?.customer_page;
  const sample=samples.find(candidate=>candidate.id===design?.sampleId);
  return <main className="mx-auto max-w-6xl p-5 sm:p-10"><section className="reward-landing" data-layout={pageLayout(design||{})} {...pageAppearance(design||{})} style={pageTypography(design||{})}><div className="reward-landing-grid">
-  <div className="reward-story" style={{background:design?.gradientEnd?"linear-gradient(135deg,"+design.color+","+design.gradientEnd+")":design?.color||"#27203d",color:readableInk(design?.color)}}>{sample&&!design?.hideArtwork&&<TemplateArtwork campaign={sample}/>}<div className="reward-story-copy"><p className="reward-kicker">{mode==="review"?"Private client review":page?.customer_page.type||"Customer campaign"}</p>
+  <div className="reward-story" style={{background:design?.gradientEnd?"linear-gradient(135deg,"+design.color+","+design.gradientEnd+")":design?.color||"#27203d",color:readableInk(design?.color)}}>{!design?.hideArtwork&&(design?.artwork?<CampaignArtwork uploaded={design.artwork}/>:sample?<TemplateArtwork campaign={sample}/>:null)}<div className="reward-story-copy"><p className="reward-kicker">{mode==="review"?"Private client review":page?.customer_page.type||"Customer campaign"}</p>
   {page&&<><h1 className="reward-brand-title">{page.customer_page.title}</h1>{!design?.hideBrandLabel&&<p>{page.name}{page.revision?" · Revision "+page.revision:""}</p>}<p className="my-4">{page.customer_page.copy}</p></>}
   </div></div><div className="reward-play"><h2 className="reward-game-title">{mode==="review"?"Review this campaign":"Take part"}</h2>
   {error&&<p role="alert">{error}</p>}
-  {done&&<p role="status">{done}</p>}
+  {mode==="customer"&&design?.type==="Spin wheel"&&<PrizeWheel prizes={design.options||[]} rotation={rotation} spinning={spinning} winner={winner}/>}
+  {mode==="customer"&&design?.type==="Mystery box"&&<div className="reward-box" data-open={boxOpen}><div className="reward-box-object" aria-hidden="true"><div className="reward-box-lid"/></div><p>{boxOpen?"Reward revealed":"Sealed mystery box"}</p></div>}
+  {done&&<p role="status" className="reward-receipt">{done}</p>}
   {page&&!done&&<form onSubmit={async e=>{
    e.preventDefault();const submitter=(e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement;
    const data=new FormData(e.currentTarget);
    setBusy(true);setError("");
    try{
     const result=await request<{code?:string;reward?:string;state?:string}>(route,mode==="review"?{decision:submitter?.value,note:data.get("note")}:{email:data.get("email"),order:data.get("order"),total:data.get("total"),feedback:data.get("feedback"),choice:data.has("choice")?Number(data.get("choice")):undefined});
+    if(mode==="customer"&&result.code){
+      const delay=matchMedia("(prefers-reduced-motion: reduce)").matches?0:1200;
+      if(design?.type==="Spin wheel"&&design.options?.length){
+        const index=design.options.indexOf(result.reward||"");
+        if(index>=0){setSpinning(true);setRotation(1800-(index+.5)*360/design.options.length);
+         if(delay)await new Promise(resolve=>setTimeout(resolve,delay));setWinner(index);setSpinning(false);}
+      }else if(design?.type==="Mystery box"){setBoxOpen(true);if(delay)await new Promise(resolve=>setTimeout(resolve,700))}
+    }
     setDone(mode==="customer"?result.code?"Your reward: "+result.reward+". Claim code: "+result.code:result.state==="pending"?"Submitted for verification.":result.state==="joined"?"You’re on the launch list.":"You’re registered.":submitter?.value==="approve"?"Approval recorded.":"Changes requested.");
    }catch(e){setError(message(e))}finally{setBusy(false)}
   }}>
@@ -137,6 +164,5 @@ function External({mode,linkKey}:{mode:"review"|"customer";linkKey:string}){
   </form>}
  </div></div></section></main>;
 }
-
 
 
