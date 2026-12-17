@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import RewardsAccess from "@/components/rewards-access";
 
-export const metadata = { title: "Campaign waitlist", robots: { index: false, follow: false }, referrer: "strict-origin" };
+export const metadata = { title: "Rewards", robots: { index: false, follow: false }, referrer: "strict-origin" };
 
 export default async function CampaignPage({params}:{params:Promise<{key:string}>}) {
   const {key}=await params;

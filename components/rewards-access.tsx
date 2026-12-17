@@ -15,7 +15,7 @@ const who=(e:Entry)=>[e.name,e.phone?"+"+e.phone:"",e.email].filter(Boolean).joi
 type Portfolio = {clients:{id:string;name:string;instagram_account_id?:string|null}[];campaigns:Campaign[];entries:Entry[];accounts?:{id:string;username:string;name:string|null}[];aiReady?:boolean};
 type Suggestion={type:string;title:string;copy:string;reward?:string;prizes?:{name:string;rarity:string;stock:number|null}[];question?:string;answers?:string[];fields?:string[];perPerson?:number;days?:number;redeemNote?:string;why?:string};
 const goals=[["Get leads","Collect names and WhatsApp numbers"],["Drive sales","Turn browsers into buyers"],["Bring customers back","Repeat purchases and loyalty"],["Get referrals","Customers bring customers"],["Launch buzz","Build a waitlist before launch"],["Fill an event","RSVPs and check-ins"]];
-type CampaignPage = {name:string;revision?:number;customer_page:CampaignDesign & {title:string;copy:string;type:string;question?:string;options?:string[];answers?:string[];reward?:string|number;collect?:string[];fields?:string[];phoneRequired?:boolean;eligibility?:string;redeem?:string;redeemNote?:string;perPerson?:number;whatsapp?:string;color?:string;accent?:string;gradientEnd?:string;sampleId?:string;artwork?:string}};
+type CampaignPage = {name:string;revision?:number;customer_page:CampaignDesign & {title:string;copy:string;type:string;question?:string;options?:string[];answers?:string[];reward?:string|number;days?:number;collect?:string[];fields?:string[];phoneRequired?:boolean;eligibility?:string;redeem?:string;redeemNote?:string;perPerson?:number;whatsapp?:string;color?:string;accent?:string;gradientEnd?:string;sampleId?:string;artwork?:string}};
 type Mode = {mode:"staff"} | {mode:"review"|"customer";linkKey:string};
 const api="/api/rewards";
 const card="rounded-2xl border bg-white p-6";
@@ -201,21 +201,26 @@ function External({mode,linkKey,sampleDemo}:{mode:"review"|"customer";linkKey:st
  const [boxOpen,setBoxOpen]=useState(false);
  const [refLink,setRefLink]=useState("");
  const [winCode,setWinCode]=useState<{code:string;reward:string}|null>(null);
+ const [copiedCode,setCopiedCode]=useState(false);
  const [ref,setRef]=useState("");
  useEffect(()=>{void Promise.resolve().then(()=>setRef(new URLSearchParams(window.location.search).get("ref")||""))},[]);
  const route="/"+mode+"/"+linkKey;
  useEffect(()=>{if(!sampleDemo)void request<CampaignPage>(route).then(setPage).catch(e=>setError(message(e)))},[route,sampleDemo]);
  const design=page?.customer_page;
- const sample=samples.find(candidate=>candidate.id===design?.sampleId);
+ const sample=samples.find(candidate=>candidate.id===design?.sampleId)||(mode==="customer"&&!design?.artwork?samples.find(candidate=>candidate.type===design?.type):undefined);
+ const headline=({"Spin wheel":"Spin for your reward","Mystery box":"Open your mystery box","Quiz":"Answer and unlock your reward","Reward menu":"Choose your reward","Waitlist":"Join the list first","Event":"Save your spot","Offer":"Claim your offer","Feedback":"Share your thoughts, get a thank-you","Referral":"Submit your order for a reward","Loyalty":"Collect your stamp","Advocates":ref?"You were invited":"Earn rewards for every friend"} as Record<string,string>)[design?.type||""]||"Take part";
+ const steps=({"Spin wheel":["Enter your details","Spin the wheel","Show your code to claim"],"Mystery box":["Enter your details","Open the box","Show your code to claim"],"Quiz":["Pick your answer","Enter your details","Get your matching reward"],"Reward menu":["Choose a reward","Enter your details","Show your code to claim"],"Advocates":ref?["Enter your details","Make your purchase","Your friend gets rewarded"]:["Get your personal link","Share it with friends","Earn when they buy"],"Loyalty":["Enter your order","We confirm it","Collect stamps to a reward"],"Referral":["Enter your order","We confirm it","Your reward arrives"]} as Record<string,string[]>)[design?.type||""];
  return <main className="mx-auto max-w-6xl p-5 sm:p-10"><section className="reward-landing" data-layout={pageLayout(design||{})} {...pageAppearance(design||{})} style={pageTypography(design||{})}><div className="reward-landing-grid">
   <div className="reward-story" style={{background:design?.gradientEnd?"linear-gradient(135deg,"+design.color+","+design.gradientEnd+")":design?.color||"#27203d",color:readableInk(design?.color)}}>{!design?.hideArtwork&&(design?.artwork?<CampaignArtwork uploaded={design.artwork}/>:sample?<TemplateArtwork campaign={sample}/>:null)}<div className="reward-story-copy"><p className="reward-kicker">{mode==="review"?"Private client review":page?.customer_page.type||"Customer campaign"}</p>
   {page&&<><h1 className="reward-brand-title">{page.customer_page.title}</h1>{!design?.hideBrandLabel&&<p>{page.name}{page.revision?" · Revision "+page.revision:""}</p>}<p className="my-4">{page.customer_page.copy}</p></>}
-  </div></div><div className="reward-play">{sampleDemo&&<p className="reward-kicker">Sample · no live entry</p>}<h2 className="reward-game-title">{mode==="review"?"Review this campaign":"Take part"}</h2>
+  </div></div><div className="reward-play">{sampleDemo&&<p className="reward-kicker">Sample · no live entry</p>}<h2 className="reward-game-title">{mode==="review"?"Review this campaign":headline}</h2>
+  {mode==="customer"&&!done&&steps&&<ol className="reward-steps">{steps.map((t,i)=><li key={t}><span>{i+1}</span>{t}</li>)}</ol>}
   {error&&<p role="alert">{error}</p>}
   {mode==="customer"&&design?.type==="Spin wheel"&&<PrizeWheel prizes={design.options||[]} rotation={rotation} spinning={spinning} winner={winner}/>}
   {mode==="customer"&&design?.type==="Mystery box"&&<div className="reward-box" data-open={boxOpen}><div className="reward-box-object" aria-hidden="true"><div className="reward-box-lid"/></div><p>{boxOpen?"Reward revealed":"Sealed mystery box"}</p></div>}
-  {done&&<p role="status" className="reward-receipt">{done}</p>}
+  {done&&mode==="customer"&&winCode?<div role="status" className="reward-win"><p className="reward-win-kicker">You won</p><p className="reward-win-prize">{winCode.reward}</p><button type="button" className="reward-win-code" onClick={()=>{void navigator.clipboard?.writeText(winCode.code);setCopiedCode(true)}} aria-label="Copy claim code">{winCode.code}<small>{copiedCode?"Copied":"Tap to copy"}</small></button>{design?.days&&<p className="reward-win-meta">Valid until {new Date(Date.now()+Number(design.days)*86400000).toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric"})}. Screenshot this screen to keep your code.</p>}</div>:done&&<p role="status" className="reward-receipt">{done}</p>}
   {done&&mode==="customer"&&design?.redeemNote&&!refLink&&<p className="reward-receipt">{design.redeemNote}</p>}
+  {done&&mode==="customer"&&!refLink&&typeof navigator!=="undefined"&&<button type="button" className="reward-share" onClick={()=>{const url=window.location.origin+window.location.pathname;const text=(design?.title||"")+" from "+(page?.name||"");if(navigator.share)void navigator.share({title:text,url}).catch(()=>undefined);else window.open("https://wa.me/?text="+encodeURIComponent(text+" "+url),"_blank")}}>Tell a friend about this</button>}
   {done&&mode==="customer"&&design?.whatsapp&&winCode&&<a className={button} target="_blank" rel="noopener" href={"https://wa.me/"+design.whatsapp+"?text="+encodeURIComponent("Hi "+(page?.name||"")+", I just won "+winCode.reward+" in your "+(design.title||"")+" campaign. My claim code is "+winCode.code+".")}>Claim on WhatsApp</a>}
   {refLink&&<div className="reward-receipt"><input readOnly value={refLink} className={field} onFocus={e=>e.currentTarget.select()}/><a className={button} target="_blank" rel="noopener" href={"https://wa.me/?text="+encodeURIComponent((design?.title||"")+" "+refLink)}>Share on WhatsApp</a><button type="button" className={button} onClick={()=>void navigator.clipboard?.writeText(refLink)}>Copy link</button></div>}
   {mode==="customer"&&!done&&design?.eligibility&&design.eligibility!=="everyone"&&<p className="text-sm">{design.eligibility==="new"?"For new customers only.":"For returning customers only."}</p>}
@@ -251,7 +256,7 @@ function External({mode,linkKey,sampleDemo}:{mode:"review"|"customer";linkKey:st
     {(design?.fields||[]).map((f,i)=><label key={i}>{f}<input className={field} name={"q"+i} required maxLength={300}/></label>)}
     <label>Email{design?.collect?.includes("phone")?" (optional)":""}<input className={field} name="email" type="email" required={!design?.collect?.includes("phone")} maxLength={254} defaultValue={sampleDemo?"reader@example.com":undefined}/></label><button disabled={busy} className={button}>{({"Waitlist":"Join waitlist","Event":"RSVP","Spin wheel":"Spin","Mystery box":"Open box","Quiz":"See my reward","Referral":"Submit order","Loyalty":"Request a stamp","Feedback":"Send feedback","Advocates":ref?"Claim my spot":"Get my referral link"} as Record<string,string>)[page.customer_page.type]||"Claim reward"}</button></>}
   </form>}
- </div></div></section></main>;
+ </div></div></section>{mode==="customer"&&<footer className="reward-footer"><p>Your details go only to {page?.name||"this business"} and are never sold.</p><a href="https://blizsocials.com/discover?ref=rewards" target="_blank" rel="noopener">Campaign by <b>Blizsocials</b>. Want one for your brand?</a></footer>}</main>;
 }
 
 

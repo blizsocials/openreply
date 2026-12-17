@@ -134,3 +134,29 @@
 .reward-landing[data-art-focus=bottom] .reward-tile-photo{--reward-tile-crop:-3%}
 .reward-landing[data-finish=night] .reward-box{border:1px solid #e1a4b355}
 .reward-landing[data-finish=night] .reward-wheel-key li span{outline:1px solid #efdbbc77}
+
+/* Premium customer experience */
+.reward-steps{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 20px;padding:0}
+.reward-steps li{display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:1.35;padding:12px;border-radius:14px;background:rgba(0,0,0,.04)}
+.reward-steps span{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--reward-accent,#ffd701);color:#111;font-weight:700;font-size:13px}
+.reward-play label{display:block;font-size:14px;font-weight:600}
+.reward-play input,.reward-play select,.reward-play textarea{font-size:16px;border-radius:14px!important;padding:14px!important;border:1.5px solid rgba(0,0,0,.14)!important;background:#fff;transition:border-color .2s,box-shadow .2s}
+.reward-play input:focus,.reward-play select:focus,.reward-play textarea:focus{outline:none;border-color:#111!important;box-shadow:0 0 0 4px rgba(0,0,0,.06)}
+.reward-play form button{width:100%;min-height:56px;font-size:17px;border-radius:16px!important;box-shadow:0 10px 24px rgba(0,0,0,.14);transition:transform .15s,box-shadow .15s}
+.reward-play form button:active{transform:translateY(1px) scale(.99)}
+.reward-win{position:relative;overflow:hidden;margin-top:18px;padding:26px 22px;border-radius:24px;text-align:center;color:#fff;background:radial-gradient(120% 120% at 50% 0%,#3a2a12 0%,#111 70%);box-shadow:0 24px 60px rgba(0,0,0,.28);animation:rewardPop .6s cubic-bezier(.2,1.4,.4,1)}
+.reward-win:before{content:"";position:absolute;inset:-40%;background:conic-gradient(from 0deg,transparent,rgba(255,215,1,.18),transparent 30%);animation:rewardSpin 6s linear infinite}
+.reward-win>*{position:relative}
+.reward-win-kicker{margin:0;font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:#ffd701}
+.reward-win-prize{margin:10px 0 18px;font:700 clamp(28px,6vw,40px)/1.1 Poppins,Montserrat,sans-serif;letter-spacing:-.03em}
+.reward-win-code{display:inline-flex;flex-direction:column;gap:4px;align-items:center;border:1.5px dashed rgba(255,215,1,.7);background:rgba(255,255,255,.06);color:#fff;border-radius:16px;padding:12px 18px;font:600 17px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em;cursor:pointer;word-break:break-all}
+.reward-win-code small{font:500 11px Poppins,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:rgba(255,255,255,.65)}
+.reward-win-meta{margin:16px 0 0;font-size:13px;color:rgba(255,255,255,.75)}
+.reward-share{margin-top:12px;width:100%;min-height:50px;border-radius:16px;border:1.5px solid rgba(0,0,0,.15);background:#fff;font-weight:600;cursor:pointer}
+.reward-footer{display:grid;gap:6px;justify-items:center;text-align:center;margin:26px auto 10px;font-size:12px;color:#7a746a}
+.reward-footer p{margin:0}
+.reward-footer a{color:#3d3a35;text-decoration:none;border-bottom:1px solid rgba(0,0,0,.15);padding-bottom:1px}
+@keyframes rewardPop{0%{transform:scale(.85);opacity:0}100%{transform:scale(1);opacity:1}}
+@keyframes rewardSpin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.reward-win,.reward-win:before{animation:none}}
+@media (max-width:520px){.reward-steps li{font-size:12px;padding:10px}}
