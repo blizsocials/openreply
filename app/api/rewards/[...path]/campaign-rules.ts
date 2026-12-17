@@ -16,7 +16,16 @@ export function config(input:Record<string,unknown>) {
  if(type==="Quiz"&&(!question||answers.length!==options.length||answers.some(x=>!x)||new Set(answers).size!==answers.length))return null;
  if(type==="Loyalty"&&(!Number.isInteger(stamps)||stamps<2||stamps>30))return null;
  if(type==="Referral"&&(!Number.isSafeInteger(minimum)||minimum<1))return null;
- return {type,title,copy,days,stamps,minimum,reward,question,options,answers};
+ const design:Record<string,string|number|boolean>={};
+ for(const [field,allowed] of Object.entries({layout:["split","banner","poster","action","quiet"],finish:["paper","night","soft","clean"],alignment:["left","center"],density:["compact","balanced","spacious"],artFocus:["top","center","bottom"]})){
+   const value=trimmed(input[field],32);if(allowed.includes(value))design[field]=value;
+ }
+ for(const field of ["headingFont","bodyFont"]){const value=trimmed(input[field],50);if(/^[a-zA-Z0-9 -]+$/.test(value))design[field]=value}
+ for(const [field,min,max] of [["headingSize",26,76],["bodySize",14,24]] as const){const value=Number(input[field]);if(Number.isInteger(value)&&value>=min&&value<=max)design[field]=value}
+ for(const field of ["color","accent","gradientEnd"]){const value=trimmed(input[field],7);if(/^#[0-9a-f]{6}$/i.test(value))design[field]=value}
+ for(const field of ["hideArtwork","hideBrandLabel"])if(typeof input[field]==="boolean")design[field]=input[field];
+ const sampleId=trimmed(input.sampleId,24);if(/^demo-[a-z]+$/.test(sampleId))design.sampleId=sampleId;
+ return {type,title,copy,days,stamps,minimum,reward,question,options,answers,...design};
 }
 export function entry(page:NonNullable<ReturnType<typeof config>>,input:Record<string,unknown>){
  const proof=trimmed(input.order,100), feedback=trimmed(input.feedback,1000);
@@ -35,4 +44,5 @@ export function entry(page:NonNullable<ReturnType<typeof config>>,input:Record<s
    ["Referral","Loyalty"].includes(page.type)?"pending":"issued";
  return {state,reward,proof,feedback,total};
 }
+
 

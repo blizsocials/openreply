@@ -1,0 +1,8 @@
+{
+ "Sans serif":["Poppins","Inter","Montserrat","DM Sans","Manrope","Outfit","Work Sans","Nunito Sans"],
+ "Serif":["Playfair Display","Lora","Cormorant Garamond","Libre Baskerville","DM Serif Display","Bodoni Moda","Instrument Serif"],
+ "Slab serif":["Roboto Slab","Bitter","Arvo","Zilla Slab","Bevan"],
+ "Display":["Archivo Black","Anton","Oswald","Bebas Neue","Bricolage Grotesque","Space Grotesk"],
+ "Monospace":["IBM Plex Mono","Space Mono","JetBrains Mono","Fira Code","Roboto Mono"],
+ "Script and handwritten":["Caveat","Dancing Script","Pacifico","Sacramento","Allura"]
+}

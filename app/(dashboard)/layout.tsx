@@ -34,6 +34,7 @@ export default async function DashboardLayout({
     <I18nProvider locale={locale}>
       <DashboardShell
         workspaceName={workspace.name}
+        showRewards={process.env.REWARDS_STAFF_TRIAL === "true" && process.env.REWARDS_ENABLE_WAITLIST === "true" && session.user.email?.toLowerCase() === "blizsocials@gmail.com" && workspace.ownerId === session.user.id}
         instagramUsername={accounts[0]?.username ?? null}
         instagramAccountCount={accounts.length}
       >
