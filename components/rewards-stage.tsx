@@ -26,8 +26,8 @@ const GAMES = ["Spin wheel", "Mystery box", "Quiz", "Reward menu"];
 const COPY: Record<string, { action: string; sheet: string; fine?: string }> = {
   "Spin wheel": { action: "Spin the wheel", sheet: "Spin the wheel" },
   "Mystery box": { action: "Open my box", sheet: "Open your box" },
-  Quiz: { action: "Reveal my reward", sheet: "Your details" },
-  "Reward menu": { action: "Claim this reward", sheet: "Your details" },
+  Quiz: { action: "Reveal my reward", sheet: "Your answer" },
+  "Reward menu": { action: "Claim this reward", sheet: "Pick your treat" },
   Waitlist: { action: "Join the list", sheet: "Be first to know" },
   Event: { action: "Save my spot", sheet: "Save your spot" },
   Offer: { action: "Claim my offer", sheet: "Claim your offer" },
@@ -158,21 +158,63 @@ function Wheel({ prizes, weights, initial, rotation, phase, winner }: { prizes: 
 }
 
 function GiftBox({ open }: { open: boolean }) {
+  const metal = (k: number) => `color-mix(in oklab, var(--rs-accent) ${100 - Math.abs(k)}%, ${k > 0 ? "white" : "black"})`;
   return (
-    <div className="rs-box" data-open={open} aria-label={open ? "Box opened" : "Sealed mystery box"} role="img">
-      <div className="rs-box-glow" />
-      <div className="rs-box-lid"><span /></div>
-      <div className="rs-box-body"><span /></div>
+    <div className="rs-box" data-open={open} role="img" aria-label={open ? "The box is open" : "A wrapped mystery box"}>
+      <svg viewBox="-120 -150 240 260" aria-hidden="true">
+        <defs>
+          <linearGradient id="rs-bx-front" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="color-mix(in oklab, var(--rs-lift) 92%, white)" /><stop offset="1" stopColor="color-mix(in oklab, var(--rs-lift) 60%, black)" /></linearGradient>
+          <linearGradient id="rs-bx-side" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="color-mix(in oklab, var(--rs-lift) 62%, black)" /><stop offset="1" stopColor="color-mix(in oklab, var(--rs-lift) 38%, black)" /></linearGradient>
+          <linearGradient id="rs-bx-lid" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="color-mix(in oklab, var(--rs-lift) 80%, white)" /><stop offset="1" stopColor="color-mix(in oklab, var(--rs-lift) 85%, black)" /></linearGradient>
+          <linearGradient id="rs-bx-rib" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor={metal(-35)} /><stop offset=".45" stopColor={metal(45)} /><stop offset=".55" stopColor="var(--rs-accent)" /><stop offset="1" stopColor={metal(-40)} /></linearGradient>
+          <radialGradient id="rs-bx-light" cx=".5" cy="1" r="1"><stop offset="0" stopColor={metal(70)} stopOpacity=".95" /><stop offset=".6" stopColor="var(--rs-accent)" stopOpacity=".35" /><stop offset="1" stopColor="var(--rs-accent)" stopOpacity="0" /></radialGradient>
+          <filter id="rs-bx-shadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="10" stdDeviation="9" floodColor="#000" floodOpacity=".5" /></filter>
+        </defs>
+        <ellipse cx="0" cy="98" rx="92" ry="9" fill="#000" opacity=".45" />
+        <g className="rs-bx-rays">{Array.from({ length: 9 }, (_, i) => <path key={i} d="M0 0 L-9 -170 L9 -170 Z" transform={`translate(0 -18) rotate(${(i - 4) * 14})`} fill="url(#rs-bx-light)" />)}</g>
+        <g filter="url(#rs-bx-shadow)">
+          <path d="M-78 -12 L52 -12 L52 94 L-78 94 Z" fill="url(#rs-bx-front)" />
+          <path d="M52 -12 L82 -30 L82 76 L52 94 Z" fill="url(#rs-bx-side)" />
+          <path d="M-78 -12 L52 -12 L82 -30 L-48 -30 Z" fill="color-mix(in oklab, var(--rs-lift) 30%, black)" />
+          <path d="M-70 -14 L48 -14 L72 -28 L-46 -28 Z" fill="#000" opacity=".35" />
+          <path d="M-22 -12 L-4 -12 L-4 94 L-22 94 Z" fill="url(#rs-bx-rib)" />
+          <path d="M62 -18 L72 -24 L72 82 L62 88 Z" fill="url(#rs-bx-rib)" opacity=".75" />
+          <path d="M-78 -12 L52 -12" stroke="#000" strokeOpacity=".25" strokeWidth="2" />
+        </g>
+        <g className="rs-bx-lid">
+          <g filter="url(#rs-bx-shadow)">
+            <path d="M-86 -34 L-56 -52 L90 -52 L60 -34 Z" fill="url(#rs-bx-lid)" />
+            <path d="M-86 -34 L60 -34 L60 -12 L-86 -12 Z" fill="url(#rs-bx-front)" />
+            <path d="M60 -34 L90 -52 L90 -30 L60 -12 Z" fill="url(#rs-bx-side)" />
+            <path d="M-24 -34 L-6 -34 L-6 -12 L-24 -12 Z M-24 -34 L-6 -34 L24 -52 L6 -52 Z M-76 -40 L70 -40 L64 -46 L-66 -46 Z M60 -28 L90 -46 L90 -40 L60 -22 Z" fill="url(#rs-bx-rib)" />
+            <path d="M-86 -34 L60 -34" stroke="#fff" strokeOpacity=".3" strokeWidth="1" />
+          </g>
+          <g transform="translate(0 -46)">
+            <path d="M0 0 C-30 -38 -66 -20 -46 -4 C-34 6 -14 4 0 0Z" fill="url(#rs-bx-rib)" stroke={metal(-50)} strokeWidth=".8" />
+            <path d="M0 0 C30 -38 66 -20 46 -4 C34 6 14 4 0 0Z" fill="url(#rs-bx-rib)" stroke={metal(-50)} strokeWidth=".8" />
+            <path d="M-40 -14 C-28 -24 -14 -14 -6 -4" fill="none" stroke="#fff" strokeOpacity=".45" strokeWidth="1.4" strokeLinecap="round" />
+            <path d="M-4 2 L-20 30 L-10 28 L-4 36 Z M4 2 L20 30 L10 28 L4 36 Z" fill="url(#rs-bx-rib)" stroke={metal(-50)} strokeWidth=".6" />
+            <ellipse rx="9" ry="7" fill="url(#rs-bx-rib)" stroke={metal(-55)} strokeWidth=".8" />
+            <ellipse cx="-2.5" cy="-2.5" rx="3" ry="1.8" fill="#fff" opacity=".6" />
+          </g>
+        </g>
+        {[[-96, -70, 1], [92, -96, .8], [-60, -128, .6], [70, 20, .7]].map(([x, y, k], i) => <path key={i} className="rs-bx-spark" style={{ animationDelay: `${i * 0.7}s` }} transform={`translate(${x} ${y}) scale(${k})`} d="M0-9 2-2 9 0 2 2 0 9-2 2-9 0-2-2Z" fill={metal(60)} />)}
+      </svg>
     </div>
   );
 }
 
-function GoldenTicket({ name, line }: { name: string; line: string }) {
+function GoldenTicket({ name, line, kind }: { name: string; line: string; kind: string }) {
+  const serial = useMemo(() => name.replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase().padEnd(3, "X") + "-" + String(Math.abs([...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)) % 100000).padStart(5, "0"), [name]);
   return (
     <div className="rs-golden" aria-hidden="true">
-      <p className="rs-golden-name">{name}</p>
-      <p className="rs-golden-line">{line}</p>
-      <div className="rs-golden-stub">Admit one</div>
+      <div className="rs-golden-main">
+        <svg className="rs-golden-guilloche" viewBox="0 0 200 120" preserveAspectRatio="none">{Array.from({ length: 18 }, (_, i) => <ellipse key={i} cx="150" cy="60" rx={20 + i * 7} ry={12 + i * 4.2} fill="none" stroke="currentColor" strokeWidth=".4" />)}</svg>
+        <p className="rs-golden-name">{name}</p>
+        <p className="rs-golden-line">{line}</p>
+        <p className="rs-golden-kind">{kind}</p>
+      </div>
+      <div className="rs-golden-stub"><span>No.</span><strong>{serial}</strong></div>
     </div>
   );
 }
@@ -214,7 +256,7 @@ export function RewardsStage({ page, submit, demo }: { page: StagePage; submit: 
   useEffect(() => { if (result) ticketRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [result]);
   const referred = d.type === "Advocates" && !!ref;
   const initial = (page.name.trim()[0] || "B").toUpperCase();
-  const validUntil = useMemo(() => (d.days ? new Date(Date.now() + Number(d.days) * 86400000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : ""), [d.days]);
+  const [validUntil, setValidUntil] = useState("");
   const shareUrl = typeof window !== "undefined" ? window.location.origin + window.location.pathname : "";
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -241,6 +283,7 @@ export function RewardsStage({ page, submit, demo }: { page: StagePage; submit: 
         setBoxOpen(true);
         if (!reduce) await new Promise((res) => setTimeout(res, 1100));
       }
+      if (d.days) setValidUntil(new Date(Date.now() + Number(d.days) * 86400000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }));
       setResult({ ...r, name: String(f.get("name") || "").split(" ")[0] });
       if (r.code) confetti([accent, ink, "#ffffff"]);
     } catch (err) { setError(err instanceof Error ? err.message : "Something went wrong. Try again."); }
@@ -250,7 +293,8 @@ export function RewardsStage({ page, submit, demo }: { page: StagePage; submit: 
   const centre = d.type === "Spin wheel" ? <Wheel prizes={options} weights={d.weights} initial={initial} rotation={rotation} phase={phase} winner={winner} />
     : d.type === "Mystery box" ? <GiftBox open={boxOpen} />
     : d.artwork ? <img className="rs-art" src={d.artwork} alt="" />
-    : !GAMES.includes(d.type) ? <GoldenTicket name={page.name} line={d.reward ? String(d.reward) : d.type === "Event" ? "Your seat is waiting" : d.type === "Waitlist" ? "First in line" : "Something good inside"} />
+    : ["Quiz", "Reward menu"].includes(d.type) ? <GoldenTicket name={page.name} kind={d.type === "Quiz" ? "Your match awaits" : "Pick your treat"} line={d.question || d.title} />
+    : !GAMES.includes(d.type) ? <GoldenTicket name={page.name} kind={({ Waitlist: "Early access pass", Event: "Guest pass", Offer: "Offer voucher", Feedback: "Thank-you voucher", Referral: "Reward voucher", Loyalty: "Loyalty card", Advocates: "Advocate pass" } as Record<string, string>)[d.type] ?? "Reward pass"} line={d.reward ? String(d.reward) : d.type === "Event" ? "Your seat is waiting" : d.type === "Waitlist" ? "First in line" : "Something good inside"} />
     : null;
 
   const ticket = result && (
@@ -288,7 +332,7 @@ export function RewardsStage({ page, submit, demo }: { page: StagePage; submit: 
           <form className="rs-sheet" onSubmit={onSubmit}>
             <h2>{referred ? "Claim your spot" : words.sheet}</h2>
             {["Quiz", "Reward menu"].includes(d.type) && <fieldset className="rs-choices"><legend>{d.question || "Choose your reward"}</legend>
-              {pickList.map((o, i) => <label key={i} className="rs-choice" data-on={choice === i || undefined}><input type="radio" name="choice" checked={choice === i} onChange={() => setChoice(i)} /><span>{o}</span></label>)}</fieldset>}
+              {pickList.map((o, i) => <label key={i} className="rs-choice" data-on={choice === i || undefined}><input type="radio" name="choice" checked={choice === i} onChange={() => setChoice(i)} /><b aria-hidden="true">{String.fromCharCode(65 + i)}</b><span>{o}</span><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M5 10.5 8.5 14 15 6.5" /></svg></label>)}</fieldset>}
             {d.collect?.includes("name") && <label className="rs-field">Your name<input name="name" required maxLength={120} autoComplete="name" /></label>}
             {d.collect?.includes("phone") && <label className="rs-field">WhatsApp number<input name="phone" type="tel" inputMode="tel" required={!!d.phoneRequired} maxLength={20} autoComplete="tel" placeholder="0803 123 4567" /></label>}
             {d.collect?.includes("company") && <label className="rs-field">Business name<input name="company" maxLength={160} autoComplete="organization" /></label>}
@@ -296,7 +340,7 @@ export function RewardsStage({ page, submit, demo }: { page: StagePage; submit: 
             {["Referral", "Loyalty"].includes(d.type) && <label className="rs-field">Order number<input name="order" required maxLength={100} /></label>}
             {d.type === "Referral" && <label className="rs-field">Amount paid<input name="total" type="number" min="1" required inputMode="numeric" /></label>}
             {d.type === "Feedback" && <label className="rs-field">How did we do?<textarea name="feedback" required maxLength={1000} rows={4} /></label>}
-            <label className="rs-field">Email{d.collect?.includes("phone") ? <em> (optional)</em> : null}<input name="email" type="email" required={!d.collect?.includes("phone")} maxLength={254} autoComplete="email" defaultValue={demo ? "reader@example.com" : undefined} /></label>
+            <label className="rs-field"><span>Email{d.collect?.includes("phone") ? <em> (optional)</em> : null}</span><input name="email" type="email" required={!d.collect?.includes("phone")} maxLength={254} autoComplete="email" defaultValue={demo ? "reader@example.com" : undefined} /></label>
             {error && <p className="rs-error" role="alert">{error}</p>}
             <button className="rs-cta" disabled={busy}>{busy ? (d.type === "Spin wheel" ? "Spinning…" : "One moment…") : referred ? "Claim my spot" : words.action}</button>
             <p className="rs-fine">{d.eligibility === "new" ? "For new customers. " : d.eligibility === "returning" ? "For returning customers. " : ""}{GAMES.includes(d.type) ? "One go per person." : ""}{d.days && !["Waitlist", "Event"].includes(d.type) ? ` Rewards are valid for ${d.days} days.` : ""}</p>
