@@ -94,17 +94,18 @@ export async function GET(_request: Request, context: RouteContext) {
     }
     const [totals] = await prisma.$queryRaw<Record<string,number>[]>`SELECT
       (SELECT coalesce(sum(n),0)::int FROM rewards.views WHERE campaign_id=${key}::uuid) AS views,
-      count(*) FILTER (WHERE state<>'advocate')::int AS entries,
-      count(*) FILTER (WHERE phone IS NOT NULL OR email NOT LIKE 'tel:%')::int AS leads,
+      count(*) FILTER (WHERE state<>'advocate' AND dedupe_key NOT LIKE 'reward:%')::int AS entries,
+      count(*) FILTER (WHERE dedupe_key NOT LIKE 'reward:%' AND (phone IS NOT NULL OR email NOT LIKE 'tel:%'))::int AS leads,
       count(*) FILTER (WHERE state IN ('issued','redeemed'))::int AS rewards,
       count(*) FILTER (WHERE state='redeemed')::int AS redeemed,
       count(*) FILTER (WHERE state IN ('pending','registered'))::int AS waiting,
       count(*) FILTER (WHERE state='advocate')::int AS advocates,
-      count(*) FILTER (WHERE state='confirmed')::int AS referred_sales
+      count(*) FILTER (WHERE state='confirmed')::int AS referred_sales,
+      coalesce(sum(purchase_total) FILTER (WHERE state IN ('redeemed','confirmed','counted') OR (state='issued' AND proof IS NOT NULL)),0)::bigint::text AS revenue
       FROM rewards.entries WHERE campaign_id=${key}::uuid`;
     const days = await prisma.$queryRaw<{day:string;views:number;entries:number}[]>`SELECT to_char(d,'YYYY-MM-DD') AS day,
       coalesce((SELECT n FROM rewards.views WHERE campaign_id=${key}::uuid AND day=d::date),0)::int AS views,
-      (SELECT count(*) FROM rewards.entries WHERE campaign_id=${key}::uuid AND state<>'advocate' AND (created_at AT TIME ZONE 'Africa/Lagos')::date=d::date)::int AS entries
+      (SELECT count(*) FROM rewards.entries WHERE campaign_id=${key}::uuid AND state<>'advocate' AND dedupe_key NOT LIKE 'reward:%' AND (created_at AT TIME ZONE 'Africa/Lagos')::date=d::date)::int AS entries
       FROM generate_series((now() AT TIME ZONE 'Africa/Lagos')::date-6,(now() AT TIME ZONE 'Africa/Lagos')::date,interval '1 day') d ORDER BY d`;
     const prizes = await prisma.$queryRaw<{reward:string;n:number}[]>`SELECT reward,count(*)::int AS n FROM rewards.entries
       WHERE campaign_id=${key}::uuid AND reward IS NOT NULL AND state IN ('issued','redeemed') GROUP BY reward ORDER BY n DESC`;
@@ -279,7 +280,9 @@ Reply with JSON only: {"type":string,"title":string (max 60 chars, punchy),"copy
     const expired = !found.expires_at || found.expires_at.getTime() < Date.now();
     if (action === "redeem") {
       if (found.state !== "issued" || expired) return reply(409,{error:found.state==="redeemed"?"This code was already used.":"This code has expired."});
-      const done = await prisma.$executeRaw`UPDATE rewards.entries SET state='redeemed' WHERE id=${found.id}::uuid AND state='issued'`;
+      const amount = Number(input.amount ?? 0);
+      if (!Number.isSafeInteger(amount) || amount < 0) return reply(400,{error:"Enter the sale amount as a whole number, or leave it blank."});
+      const done = await prisma.$executeRaw`UPDATE rewards.entries SET state='redeemed', purchase_total=GREATEST(purchase_total,${amount}) WHERE id=${found.id}::uuid AND state='issued'`;
       return done ? reply(200,{redeemed:true,reward:found.reward}) : reply(409,{error:"This code was already used."});
     }
     if (action) return unavailable();

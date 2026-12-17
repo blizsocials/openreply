@@ -29,6 +29,7 @@ export function config(input:Record<string,unknown>) {
  const eligibility=["everyone","new","returning"].includes(String(input.eligibility))?String(input.eligibility):"everyone";
  const redeem=["online","instore","both"].includes(String(input.redeem))?String(input.redeem):"online";
  const redeemNote=trimmed(input.redeemNote,240);
+ let whatsapp=String(input.whatsapp??"").replace(/\D/g,"");if(whatsapp.startsWith("0")&&whatsapp.length===11)whatsapp="234"+whatsapp.slice(1);if(whatsapp&&!/^[0-9]{10,15}$/.test(whatsapp))return null;
  const countries=Array.isArray(input.countries)?[...new Set(input.countries.map(x=>String(x).replace(/\D/g,"")).filter(x=>/^[1-9][0-9]{0,2}$/.test(x)))].slice(0,5):[];
  const design:Record<string,string|number|boolean>={};
  for(const [field,allowed] of Object.entries({layout:["split","banner","poster","action","quiet"],finish:["paper","night","soft","clean"],alignment:["left","center"],density:["compact","balanced","spacious"],artFocus:["top","center","bottom"]})){
@@ -52,7 +53,7 @@ export function config(input:Record<string,unknown>) {
    design.artwork=art;
  }
  const sampleId=trimmed(input.sampleId,24);if(/^demo-[a-z]+$/.test(sampleId))design.sampleId=sampleId;
- return {type,title,copy,days,stamps,minimum,reward,question,options,answers,weights,stock,collect,fields,phoneRequired,perPerson,eligibility,redeem,redeemNote,countries,...design};
+ return {type,title,copy,days,stamps,minimum,reward,question,options,answers,weights,stock,collect,fields,phoneRequired,perPerson,eligibility,redeem,redeemNote,countries,whatsapp,...design};
 }
 export function contact(page:NonNullable<ReturnType<typeof config>>,input:Record<string,unknown>){
  const name=page.collect.includes("name")?trimmed(input.name,120):"";

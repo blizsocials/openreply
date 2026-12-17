@@ -18,6 +18,7 @@ export type ClientMonth = {
   until: string;
   email: { campaigns: number; delivered: number; opens: number; clicks: number; unsubscribes: number; names: string[] };
   otherPlatforms: string;
+  rewards: { campaign: string; views: number; entries: number; leads: number; rewards: number; redeemed: number; referredSales: number; revenue: number }[];
   pinterest: null | { account: string; organic: PinterestOrganic | null; paid: PinterestPaid[]; note: string | null };
   organic: {
     followersStart: number | null;
@@ -180,7 +181,19 @@ export async function clientReport(instagramAccountId: string, since: string, un
     pinterest = { account: pin.handle ?? pin.name, organic: o, paid: pd, note };
   }
   const otherPlatforms = `Facebook, TikTok, YouTube, LinkedIn, X and Threads join this report as each platform's access is approved and connected.${pinterest ? "" : " Pinterest shows here once the client's Pinterest account is connected."}`;
-  return { username: acct.username, month, since, until, email, otherPlatforms, pinterest, organic, paid, paidNote };
+  const rewards = await prisma.$queryRaw<ClientMonth["rewards"]>`SELECT c.title AS campaign,
+      coalesce((SELECT sum(v.n) FROM rewards.views v WHERE v.campaign_id=c.id AND v.day BETWEEN ${since}::date AND ${until}::date),0)::int AS views,
+      count(e.id) FILTER (WHERE e.state<>'advocate' AND e.dedupe_key NOT LIKE 'reward:%')::int AS entries,
+      count(e.id) FILTER (WHERE e.dedupe_key NOT LIKE 'reward:%' AND (e.phone IS NOT NULL OR e.email NOT LIKE 'tel:%'))::int AS leads,
+      count(e.id) FILTER (WHERE e.state IN ('issued','redeemed'))::int AS rewards,
+      count(e.id) FILTER (WHERE e.state='redeemed')::int AS redeemed,
+      count(e.id) FILTER (WHERE e.state='confirmed')::int AS "referredSales",
+      coalesce(sum(e.purchase_total) FILTER (WHERE e.state IN ('redeemed','confirmed','counted')),0)::float8 AS revenue
+    FROM rewards.campaigns c JOIN rewards.clients cl ON cl.id=c.client_id
+    LEFT JOIN rewards.entries e ON e.campaign_id=c.id AND (e.created_at AT TIME ZONE 'Africa/Lagos')::date BETWEEN ${since}::date AND ${until}::date
+    WHERE cl.instagram_account_id=${instagramAccountId} AND c.title !~ '^QA( |$)'
+    GROUP BY c.id, c.title HAVING count(e.id)>0 OR coalesce((SELECT sum(v.n) FROM rewards.views v WHERE v.campaign_id=c.id AND v.day BETWEEN ${since}::date AND ${until}::date),0)>0`.catch(() => [] as ClientMonth["rewards"]);
+  return { username: acct.username, month, since, until, email, otherPlatforms, pinterest, organic, paid, paidNote, rewards };
 }
 
 const n = (v: number | null | undefined) => (v == null ? "not available" : Math.round(v).toLocaleString("en-NG"));
@@ -229,6 +242,10 @@ export function clientMonthText(r: ClientMonth) {
         lines.push(a.spend || a.impressions ? `Paid, ${a.adAccount} (reported separately): ${money(a.spend, a.currency)} spent, ${n(a.impressions)} impressions, ${n(a.clicks)} clicks, ${n(a.outboundClicks)} clicks to the website, ${n(a.saves)} saves` : `Paid, ${a.adAccount}: no ad activity in this period`);
       }
     } else lines.push(`Paid: no Pinterest ad account connected`);
+  }
+  if (r.rewards?.length) {
+    lines.push(``, `REWARDS CAMPAIGNS`);
+    for (const c of r.rewards) lines.push(`${c.campaign}: ${n(c.views)} page views, ${n(c.entries)} entries, ${n(c.leads)} leads with contact details, ${n(c.rewards)} rewards given, ${n(c.redeemed)} redeemed${c.referredSales ? `, ${n(c.referredSales)} referred sales` : ""}${c.revenue ? `, ${money(c.revenue, "NGN")} in sales recorded` : ""}`);
   }
   lines.push(``, `OTHER PLATFORMS`, r.otherPlatforms);
   return lines.join("\n");

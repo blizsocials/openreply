@@ -64,6 +64,12 @@ export function PortalView({ token, data }: { token: string; data: PortalData })
                 {data.email.map((e, i) => <p key={i} style={{ margin: "6px 0", fontSize: 14 }}><b>{e.subject || e.name}</b> · sent to {fmt(e.sent)} · {e.sent ? Math.round((e.opens / e.sent) * 100) : 0}% opened · {e.sent ? Math.round((e.clicks / e.sent) * 100) : 0}% clicked</p>)}
               </div>
             )}
+            {data.rewards?.length > 0 && (
+              <div style={{ background: "#fff", borderRadius: 16, padding: 16, border: "1px solid #E8E6DF" }}>
+                <p style={{ fontWeight: 700, margin: "0 0 8px" }}>Your rewards campaigns, last 30 days</p>
+                {data.rewards.map((r, i) => <p key={i} style={{ margin: "6px 0", fontSize: 14 }}><b>{r.title}</b> ({r.status}) · {fmt(r.entries)} entries · {fmt(r.leads)} new leads · {fmt(r.won)} prizes won · {fmt(r.redeemed)} redeemed{r.revenue ? ` · ₦${Math.round(r.revenue).toLocaleString("en-NG")} in sales` : ""}</p>)}
+              </div>
+            )}
             <p style={{ fontSize: 12, color: "#71717A" }}>Organic numbers only. Paid ad results are reported separately and never added in.</p>
           </div>
         )}

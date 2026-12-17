@@ -36,6 +36,18 @@ export async function portalData(token: string) {
     prisma.emailCampaign.findMany({ where: { instagramAccountId: acct.id, sent: { gt: 0 } }, orderBy: { createdAt: "desc" }, take: 6, select: { name: true, subject: true, sent: true, opens: true, clicks: true, sentAt: true } }),
   ]);
   const byPost = new Map(approvals.map((a) => [a.scheduledPostId, a]));
+  const rewards = await prisma.$queryRaw<{ title: string; status: string; entries: number; leads: number; won: number; redeemed: number; revenue: number }[]>`
+    SELECT c.title, CASE WHEN p.campaign_id IS NULL THEN 'not live yet' ELSE 'live' END AS status,
+      count(e.id) FILTER (WHERE e.state<>'advocate' AND e.dedupe_key NOT LIKE 'reward:%')::int AS entries,
+      count(e.id) FILTER (WHERE e.dedupe_key NOT LIKE 'reward:%' AND (e.phone IS NOT NULL OR e.email NOT LIKE 'tel:%'))::int AS leads,
+      count(e.id) FILTER (WHERE e.state IN ('issued','redeemed'))::int AS won,
+      count(e.id) FILTER (WHERE e.state='redeemed')::int AS redeemed,
+      coalesce(sum(e.purchase_total) FILTER (WHERE e.state IN ('redeemed','confirmed','counted')),0)::float8 AS revenue
+    FROM rewards.campaigns c JOIN rewards.clients cl ON cl.id=c.client_id
+    LEFT JOIN rewards.publications p ON p.campaign_id=c.id
+    LEFT JOIN rewards.entries e ON e.campaign_id=c.id AND e.created_at>=${since30}
+    WHERE cl.instagram_account_id=${acct.id} AND c.title !~ '^QA( |$)'
+    GROUP BY c.id, c.title, p.campaign_id ORDER BY entries DESC LIMIT 6`.catch(() => []);
   const months = [0, 1, 2].map((i) => {
     const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
     return { month: monthKey(d), label: d.toLocaleDateString("en-GB", { month: "long", year: "numeric" }), url: `/client-report/${createClientReportToken(acct.id, monthKey(d)).token}` };
@@ -56,6 +68,7 @@ export async function portalData(token: string) {
     }),
     leads: recentLeads.map((l) => ({ name: l.name || (l.instagramUsername ? `@${l.instagramUsername}` : "New contact"), source: l.source, at: l.createdAt, hasEmail: !!l.email, hasPhone: !!l.phone })),
     email: emailCamps,
+    rewards,
     months,
   };
 }
