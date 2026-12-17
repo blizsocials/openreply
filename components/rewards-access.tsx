@@ -72,8 +72,8 @@ function Staff(){
    <label>Campaign title<input name="title" required maxLength={160} defaultValue={selectedSample?.title} className={field}/></label>
    <label>Customer description<textarea name="copy" required maxLength={700} defaultValue={selectedSample?.benefit} className={field}/></label>
    {["Offer","Feedback","Referral","Loyalty"].includes(kind)&&<label>Reward<input name="reward" className={field} required maxLength={160} defaultValue={selectedSample && "reward" in selectedSample?String(selectedSample.reward):selectedSample?.benefit}/></label>}
-   {["Spin wheel","Mystery box","Reward menu","Quiz"].includes(kind)&&<label>Reward options, one per line<textarea name="options" className={field} required defaultValue={selectedSample ? ("prizes" in selectedSample?selectedSample.prizes.split("\n").map(line=>line.split("|").at(-1)?.trim()).join("\n"):"choices" in selectedSample?selectedSample.choices:"") : undefined}/></label>}
-   {kind==="Quiz"&&<><label>Question<input name="question" className={field} required defaultValue={selectedSample ? "question" in selectedSample ? selectedSample.question : "" : ""}/></label><label>Answers in reward order, one per line<textarea name="answers" className={field} required defaultValue={selectedSample ? "prizes" in selectedSample ? selectedSample.prizes.split("\n").map(line=>line.split("|")[0].trim()).join("\n") : "" : ""}/></label></>}
+   {["Spin wheel","Mystery box","Reward menu","Quiz"].includes(kind)&&<label>Reward options, one per line<textarea name="options" className={field} required defaultValue={selectedSample ? ("prizes" in selectedSample?(selectedSample.prizes??"").split("\n").map(line=>line.split("|").at(-1)?.trim()).join("\n"):"choices" in selectedSample?selectedSample.choices:"") : undefined}/></label>}
+   {kind==="Quiz"&&<><label>Question<input name="question" className={field} required defaultValue={selectedSample ? "question" in selectedSample ? selectedSample.question : "" : ""}/></label><label>Answers in reward order, one per line<textarea name="answers" className={field} required defaultValue={selectedSample ? "prizes" in selectedSample ? (selectedSample.prizes??"").split("\n").map(line=>line.split("|")[0].trim()).join("\n") : "" : ""}/></label></>}
    {kind==="Referral"&&<label>Minimum paid order amount<input name="minimum" type="number" min="1" defaultValue={selectedSample && "min" in selectedSample?selectedSample.min:100} className={field} required/></label>}
    {kind==="Loyalty"&&<label>Stamps required<input name="stamps" type="number" min="2" max="30" defaultValue={selectedSample && "stamps" in selectedSample?selectedSample.stamps:5} className={field}/></label>}
    {!["Waitlist","Event"].includes(kind)&&<label>Reward expiry in days<input name="days" type="number" min="1" max="365" defaultValue={selectedSample && "days" in selectedSample?selectedSample.days:30} className={field}/></label>}
@@ -137,4 +137,6 @@ function External({mode,linkKey}:{mode:"review"|"customer";linkKey:string}){
   </form>}
  </div></div></section></main>;
 }
+
+
 
