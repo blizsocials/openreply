@@ -1,0 +1,309 @@
+"use client";
+
+/**
+ * The customer-facing Rewards experience: a branded stage in the client's own
+ * colours, the game as the centrepiece, and a prize ticket at the end.
+ * Used for live campaign links and for staff sample previews.
+ */
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import "./rewards-stage.css";
+
+export type StagePage = {
+  name: string;
+  customer_page: {
+    title: string; copy: string; type: string; options?: string[]; answers?: string[]; question?: string; weights?: number[];
+    color?: string; gradientEnd?: string; accent?: string; artwork?: string; reward?: string | number; days?: number;
+    collect?: string[]; fields?: string[]; phoneRequired?: boolean; eligibility?: string; redeemNote?: string; whatsapp?: string;
+  };
+};
+type Result = { code?: string; reward?: string; state?: string; refCode?: string };
+
+const hex = (v: string | undefined, d: string) => (v && /^#[0-9a-f]{6}$/i.test(v) ? v : d);
+const light = (h: string) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)); return r * 0.299 + g * 0.587 + b * 0.114 > 150; };
+const GAMES = ["Spin wheel", "Mystery box", "Quiz", "Reward menu"];
+
+const COPY: Record<string, { action: string; sheet: string; fine?: string }> = {
+  "Spin wheel": { action: "Spin the wheel", sheet: "Spin the wheel" },
+  "Mystery box": { action: "Open my box", sheet: "Open your box" },
+  Quiz: { action: "Reveal my reward", sheet: "Your details" },
+  "Reward menu": { action: "Claim this reward", sheet: "Your details" },
+  Waitlist: { action: "Join the list", sheet: "Be first to know" },
+  Event: { action: "Save my spot", sheet: "Save your spot" },
+  Offer: { action: "Claim my offer", sheet: "Claim your offer" },
+  Feedback: { action: "Send and get my thank-you", sheet: "Tell us how we did" },
+  Referral: { action: "Submit my order", sheet: "Your order" },
+  Loyalty: { action: "Add my stamp", sheet: "Collect your stamp" },
+  Advocates: { action: "Get my link", sheet: "Become an advocate" },
+};
+
+const GIFT = "M-4.5 -1.5h9v6h-9zM-5.5 -4h11v2.5h-11zM-.8 -4h1.6v8.5h-1.6zM0 -4c-2.5-3.5-5-2-3.2-.2M0 -4c2.5-3.5 5-2 3.2-.2";
+const STAR = "M0-5 1.5-1.6 5.2-1.5 2.3.8 3.3 4.4 0 2.3-3.3 4.4-2.3.8-5.2-1.5-1.5-1.6Z";
+function glyph(p: string) { return /%/.test(p) ? "%" : /₦|\bN\d|naira/i.test(p) ? "₦" : /free|gift|wrap|sample|card/i.test(p) ? "gift" : "star"; }
+
+function Wheel({ prizes, weights, initial, rotation, phase, winner }: { prizes: string[]; weights?: number[]; initial: string; rotation: number; phase: "idle" | "spinning" | "won"; winner: number }) {
+  const n = Math.max(prizes.length, 2), R = 96;
+  const w = weights && weights.length === prizes.length ? weights : null;
+  const jackpot = w && new Set(w).size > 1 ? w.indexOf(Math.min(...w)) : -1;
+  const metal = (k: number) => `color-mix(in oklab, var(--rs-accent) ${100 - Math.abs(k)}%, ${k > 0 ? "white" : "black"})`;
+  const discRef = useRef<SVGSVGElement>(null), flapRef = useRef<SVGGElement>(null);
+  // The pointer flicks each time a peg passes it, read from the disc's live rotation.
+  useEffect(() => {
+    if (phase !== "spinning" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let raf = 0, last = -1;
+    const step = 360 / n;
+    const tick = () => {
+      const m = discRef.current && getComputedStyle(discRef.current).transform;
+      if (m && m !== "none") {
+        const [a, b] = m.slice(7, -1).split(",").map(Number);
+        const deg = ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360;
+        const slot = Math.floor(deg / step);
+        if (slot !== last && last !== -1 && flapRef.current) { flapRef.current.style.transition = "none"; flapRef.current.style.transform = "rotate(-22deg)"; requestAnimationFrame(() => { if (flapRef.current) { flapRef.current.style.transition = "transform .18s cubic-bezier(.3,1.6,.5,1)"; flapRef.current.style.transform = "rotate(0deg)"; } }); }
+        last = slot;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [phase, n]);
+  const seg = prizes.map((p, i) => {
+    const a0 = (i / n) * 2 * Math.PI - Math.PI / 2, a1 = ((i + 1) / n) * 2 * Math.PI - Math.PI / 2, mid = (a0 + a1) / 2;
+    const label = p.length > 28 ? p.slice(0, 27) + "…" : p;
+    const span = (a1 - a0) * 0.86, fit = (r: number, t: string) => Math.min(11, (r * span) / (t.length * 0.56));
+    let lines = [label], size = fit(80, label);
+    if (size < 8.5 && label.includes(" ")) {
+      const words = label.split(" "); let best = [label, ""], gap = 1e9;
+      for (let k = 1; k < words.length; k++) { const l1 = words.slice(0, k).join(" "), l2 = words.slice(k).join(" "), g = Math.abs(l1.length - l2.length); if (g < gap) { gap = g; best = [l1, l2]; } }
+      const two = Math.min(fit(81, best[0]), fit(71, best[1]));
+      if (two > size) { lines = best; size = two; }
+    }
+    const bottom = Math.sin(mid) > 0.05;
+    const s0 = mid - span / 2, s1 = mid + span / 2;
+    const pt = (r: number, a: number) => `${(r * Math.cos(a)).toFixed(2)} ${(r * Math.sin(a)).toFixed(2)}`;
+    const arc = (r: number) => (bottom ? `M${pt(r, s1)} A${r} ${r} 0 0 0 ${pt(r, s0)}` : `M${pt(r, s0)} A${r} ${r} 0 0 1 ${pt(r, s1)}`);
+    const curved = size >= 5.4;
+    return { label, lines, i, a0, mid, size: curved ? size : Math.min(9, 60 / (label.length * 0.56)), curved, arc, bottom, g: glyph(p), d: `M0 0L${pt(R, a0)}A${R} ${R} 0 0 1 ${pt(R, a1)}Z` };
+  });
+  const dark = "color-mix(in oklab, var(--rs-base) 40%, black)";
+  return (
+    <div className="rs-wheel" data-phase={phase} role="img" aria-label={`Prize wheel: ${prizes.join(", ")}`}>
+      <svg className="rs-frame" viewBox="-130 -128 260 268" aria-hidden="true">
+        <defs>
+          <linearGradient id="rs-metal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={metal(55)} /><stop offset=".3" stopColor="var(--rs-accent)" /><stop offset=".5" stopColor={metal(-35)} /><stop offset=".7" stopColor={metal(20)} /><stop offset="1" stopColor={metal(-45)} /></linearGradient>
+          <linearGradient id="rs-metal-in" x1="1" y1="1" x2="0" y2="0"><stop offset="0" stopColor={metal(55)} /><stop offset=".5" stopColor="var(--rs-accent)" /><stop offset="1" stopColor={metal(-50)} /></linearGradient>
+          <radialGradient id="rs-hub" cx=".35" cy=".3" r=".85"><stop offset="0" stopColor={metal(70)} /><stop offset=".55" stopColor="var(--rs-accent)" /><stop offset="1" stopColor={metal(-50)} /></radialGradient>
+          <linearGradient id="rs-stand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor={metal(-60)} /><stop offset=".5" stopColor={metal(25)} /><stop offset="1" stopColor={metal(-60)} /></linearGradient>
+          <filter id="rs-drop" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="6" stdDeviation="6" floodColor="#000" floodOpacity=".5" /></filter>
+        </defs>
+        <path d="M-9 100 L-24 118 L24 118 L9 100 Z" fill="url(#rs-stand)" />
+        <rect x="-62" y="116" width="124" height="11" rx="5.5" fill="url(#rs-stand)" />
+        <rect x="-62" y="116" width="124" height="2" rx="1" fill="#fff" opacity=".25" />
+        <ellipse cx="0" cy="133" rx="86" ry="5" fill="#000" opacity=".45" />
+        <circle r="114" fill={dark} filter="url(#rs-drop)" />
+        <circle r="111" fill="url(#rs-metal)" />
+        <circle r="110.3" fill="none" stroke="#fff" strokeOpacity=".35" strokeWidth=".6" />
+        <circle r="102.8" fill="url(#rs-metal-in)" />
+        <circle r="99.2" fill={dark} />
+      </svg>
+      <svg ref={discRef} className="rs-disc" viewBox="-130 -128 260 268" style={{ transform: `rotate(${rotation}deg)` }} aria-hidden="true">
+        <defs>
+          <radialGradient id="rs-seg-a" cx="0" cy="0" r={R} gradientUnits="userSpaceOnUse"><stop offset=".2" stopColor="color-mix(in oklab, var(--rs-lift) 62%, black)" /><stop offset=".92" stopColor="color-mix(in oklab, var(--rs-lift) 90%, white)" /><stop offset="1" stopColor="color-mix(in oklab, var(--rs-lift) 70%, black)" /></radialGradient>
+          <radialGradient id="rs-seg-b" cx="0" cy="0" r={R} gradientUnits="userSpaceOnUse"><stop offset=".2" stopColor="color-mix(in oklab, var(--rs-base) 55%, black)" /><stop offset=".92" stopColor="color-mix(in oklab, var(--rs-base) 88%, white)" /><stop offset="1" stopColor="color-mix(in oklab, var(--rs-base) 60%, black)" /></radialGradient>
+          <radialGradient id="rs-seg-j" cx="0" cy="0" r={R} gradientUnits="userSpaceOnUse"><stop offset=".2" stopColor={metal(-40)} /><stop offset=".75" stopColor="var(--rs-accent)" /><stop offset=".93" stopColor={metal(40)} /><stop offset="1" stopColor={metal(-30)} /></radialGradient>
+          <filter id="rs-raise" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx=".4" dy=".8" stdDeviation=".7" floodColor="#000" floodOpacity=".6" /></filter>
+          <filter id="rs-glow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="3" /></filter>
+          {seg.map((s) => [0, 1, 2].map((k) => { const r = [81, 71, 62][k] - (s.bottom ? 2.5 : 0); return <path key={`a${s.i}-${k}`} id={`rs-arc-${s.i}-${k}`} d={s.arc(r)} fill="none" />; }))}
+        </defs>
+        {seg.map((s) => <path key={s.i} d={s.d} fill={s.i === jackpot ? "url(#rs-seg-j)" : s.i % 2 ? "url(#rs-seg-b)" : "url(#rs-seg-a)"} />)}
+        {phase === "won" && winner >= 0 && seg[winner] && <path className="rs-win-seg" d={seg[winner].d} fill="var(--rs-accent)" filter="url(#rs-glow)" />}
+        {seg.map((s) => {
+          const j = s.i === jackpot, fill = j ? "color-mix(in oklab, var(--rs-base) 85%, black)" : "var(--rs-ink)";
+          const deg = (s.mid * 180) / Math.PI, gr = j || s.lines.length > 1 ? 47 : 52, gx = gr * Math.cos(s.mid), gy = gr * Math.sin(s.mid);
+          return <g key={"t" + s.i}>
+            {s.curved
+              ? s.lines.map((t, k) => <text key={k} fill={fill} fontFamily="'Bricolage Grotesque', sans-serif" fontWeight={800} fontSize={s.size} letterSpacing=".2" filter={j ? undefined : "url(#rs-raise)"}><textPath href={`#rs-arc-${s.i}-${s.bottom ? s.lines.length - 1 - k : k}`} startOffset="50%" textAnchor="middle">{t}</textPath></text>)
+              : <text transform={Math.cos(s.mid) < -0.01 ? `rotate(${deg}) translate(84 0) rotate(180)` : `rotate(${deg}) translate(84 0)`} textAnchor={Math.cos(s.mid) < -0.01 ? "start" : "end"} dominantBaseline="middle" fill={fill} fontFamily="'Bricolage Grotesque', sans-serif" fontWeight={800} fontSize={s.size} filter={j ? undefined : "url(#rs-raise)"}>{s.label}</text>}
+            <g transform={`translate(${gx} ${gy}) rotate(${s.bottom ? deg - 90 : deg + 90})`}>
+              <circle r="8.5" fill={j ? "color-mix(in oklab, var(--rs-base) 85%, black)" : "color-mix(in oklab, var(--rs-accent) 92%, transparent)"} filter="url(#rs-raise)" />
+              {s.g === "gift" ? <path d={GIFT} fill="none" stroke={j ? "var(--rs-accent)" : "var(--rs-base)"} strokeWidth="1.1" strokeLinejoin="round" strokeLinecap="round" />
+                : s.g === "star" ? <path d={STAR} fill={j ? "var(--rs-accent)" : "var(--rs-base)"} />
+                : <text textAnchor="middle" dominantBaseline="central" fontFamily="'DM Sans', sans-serif" fontWeight={700} fontSize={9.5} fill={j ? "var(--rs-accent)" : "var(--rs-base)"}>{s.g}</text>}
+            </g>
+            {j && <text fontFamily="'DM Sans', sans-serif" fontWeight={700} fontSize="5.2" letterSpacing="1.2" fill={fill} opacity=".8"><textPath href={`#rs-arc-${s.i}-2`} startOffset="50%" textAnchor="middle">JACKPOT</textPath></text>}
+          </g>;
+        })}
+        {seg.map((s) => <line key={"l" + s.i} x1={22 * Math.cos(s.a0)} y1={22 * Math.sin(s.a0)} x2={(R - 1) * Math.cos(s.a0)} y2={(R - 1) * Math.sin(s.a0)} stroke="url(#rs-metal)" strokeWidth="2.2" strokeLinecap="round" filter="url(#rs-raise)" />)}
+        {seg.map((s) => <g key={"p" + s.i} filter="url(#rs-raise)"><circle cx={(R - 4.5) * Math.cos(s.a0)} cy={(R - 4.5) * Math.sin(s.a0)} r="3" fill="url(#rs-hub)" /><circle cx={(R - 4.5) * Math.cos(s.a0) - .9} cy={(R - 4.5) * Math.sin(s.a0) - .9} r=".9" fill="#fff" opacity=".7" /></g>)}
+      </svg>
+      <svg className="rs-top" viewBox="-130 -128 260 268" aria-hidden="true">
+        <defs><linearGradient id="rs-gloss" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".22" /><stop offset=".5" stopColor="#fff" stopOpacity="0" /></linearGradient></defs>
+        {Array.from({ length: 36 }, (_, i) => { const a = (i / 36) * 2 * Math.PI; return <g key={i}><circle cx={106.9 * Math.cos(a)} cy={106.9 * Math.sin(a)} r="2.6" fill={dark} /><circle className="rs-bulb" cx={106.9 * Math.cos(a)} cy={106.9 * Math.sin(a)} r="1.9" style={{ animationDelay: `${-(i % 4) * 0.4}s` }} /></g>; })}
+        <path d="M-94 -10 A94 94 0 0 1 94 -10 Q0 -44 -94 -10Z" fill="url(#rs-gloss)" />
+        <circle r="25" fill={dark} filter="url(#rs-drop)" />
+        <circle r="23" fill="url(#rs-hub)" />
+        <circle r="17.5" fill="var(--rs-base)" stroke={metal(-55)} strokeWidth="1.2" />
+        <circle r="17.5" fill="none" stroke="#fff" strokeOpacity=".18" strokeWidth=".6" transform="translate(0 .8)" />
+        <text textAnchor="middle" dominantBaseline="central" fill="var(--rs-accent)" fontFamily="'Bricolage Grotesque', sans-serif" fontWeight={800} fontSize={18}>{initial}</text>
+        <ellipse cx="-8" cy="-12" rx="10" ry="4.2" fill="#fff" opacity=".32" transform="rotate(-32 -8 -12)" />
+        <g transform="translate(0 -117)" filter="url(#rs-drop)">
+          <g ref={flapRef} style={{ transformOrigin: "0px -6px" }}>
+            <path d="M0 25 L-12.5 -1.5 A14 14 0 1 1 12.5 -1.5 Z" fill="url(#rs-metal)" stroke={metal(-60)} strokeWidth=".8" />
+            <path d="M0 21 L-7 4" stroke="#fff" strokeOpacity=".4" strokeWidth="1.2" strokeLinecap="round" />
+          </g>
+          <circle cy="-6" r="5.2" fill={dark} /><circle cy="-6" r="3.4" fill="url(#rs-hub)" /><circle cx="-1.2" cy="-7.2" r="1.1" fill="#fff" opacity=".75" />
+        </g>
+      </svg>
+    </div>
+  );
+}
+
+function GiftBox({ open }: { open: boolean }) {
+  return (
+    <div className="rs-box" data-open={open} aria-label={open ? "Box opened" : "Sealed mystery box"} role="img">
+      <div className="rs-box-glow" />
+      <div className="rs-box-lid"><span /></div>
+      <div className="rs-box-body"><span /></div>
+    </div>
+  );
+}
+
+function GoldenTicket({ name, line }: { name: string; line: string }) {
+  return (
+    <div className="rs-golden" aria-hidden="true">
+      <p className="rs-golden-name">{name}</p>
+      <p className="rs-golden-line">{line}</p>
+      <div className="rs-golden-stub">Admit one</div>
+    </div>
+  );
+}
+
+function confetti(colours: string[]) {
+  if (typeof window === "undefined" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const c = document.createElement("canvas"); c.className = "rs-confetti"; document.body.append(c);
+  const x = c.getContext("2d"); if (!x) return;
+  const W = (c.width = innerWidth * 2), H = (c.height = innerHeight * 2);
+  const ps = Array.from({ length: 140 }, () => ({ x: W / 2, y: H * 0.45, vx: (Math.random() - 0.5) * 34, vy: -Math.random() * 38 - 10, r: Math.random() * 10 + 6, a: Math.random() * 6, c: colours[(Math.random() * colours.length) | 0] }));
+  let t = 0;
+  (function frame() {
+    x.clearRect(0, 0, W, H);
+    for (const p of ps) { p.vy += 1.1; p.x += p.vx; p.y += p.vy; p.a += 0.2; x.save(); x.translate(p.x, p.y); x.rotate(p.a); x.fillStyle = p.c; x.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2); x.restore(); }
+    if (++t < 110) requestAnimationFrame(frame); else c.remove();
+  })();
+}
+
+export function RewardsStage({ page, submit, demo }: { page: StagePage; submit: (body: Record<string, unknown>) => Promise<Result>; demo?: boolean }) {
+  const d = page.customer_page;
+  const base = hex(d.color, "#252044"), lift = hex(d.gradientEnd, ""), accent = hex(d.accent, "#ffd701");
+  const ink = light(base) ? "#1d1712" : "#fff8ee";
+  const style = { "--rs-base": base, "--rs-lift": lift || `color-mix(in oklab, ${base} 70%, ${light(base) ? "black" : "white"} 18%)`, "--rs-accent": accent, "--rs-ink": ink, "--rs-accent-ink": light(accent) ? "#1d1712" : "#fff" } as React.CSSProperties;
+  const words = COPY[d.type] ?? { action: "Take part", sheet: "Your details" };
+  const options = d.options ?? [];
+  const pickList = d.type === "Quiz" ? d.answers ?? [] : options;
+  const [ref, setRef] = useState("");
+  const [choice, setChoice] = useState<number | null>(null);
+  const [rotation, setRotation] = useState(0);
+  const [phase, setPhase] = useState<"idle" | "spinning" | "won">("idle");
+  const [winner, setWinner] = useState(-1);
+  const [boxOpen, setBoxOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<(Result & { name?: string }) | null>(null);
+  const [copied, setCopied] = useState(false);
+  const ticketRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { void Promise.resolve().then(() => setRef(new URLSearchParams(window.location.search).get("ref") || "")); }, []);
+  useEffect(() => { if (result) ticketRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [result]);
+  const referred = d.type === "Advocates" && !!ref;
+  const initial = (page.name.trim()[0] || "B").toUpperCase();
+  const validUntil = useMemo(() => (d.days ? new Date(Date.now() + Number(d.days) * 86400000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : ""), [d.days]);
+  const shareUrl = typeof window !== "undefined" ? window.location.origin + window.location.pathname : "";
+
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    if (["Quiz", "Reward menu"].includes(d.type) && choice === null) { setError("Choose an option first."); return; }
+    setBusy(true); setError("");
+    try {
+      const body = {
+        email: f.get("email") || "", name: f.get("name") || "", phone: f.get("phone") || "", company: f.get("company") || "", ref,
+        answers: Object.fromEntries((d.fields ?? []).map((q, i) => [q, String(f.get("q" + i) || "")])),
+        order: f.get("order"), total: f.get("total"), feedback: f.get("feedback"), choice: choice ?? undefined,
+      };
+      const r = await submit(body);
+      const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (r.code && d.type === "Spin wheel" && options.length) {
+        const i = Math.max(0, options.indexOf(r.reward || ""));
+        setPhase("spinning");
+        setRotation(360 * 6 - (i + 0.5) * (360 / options.length));
+        if (!reduce) await new Promise((res) => setTimeout(res, 5500));
+        setWinner(i); setPhase("won");
+        if (!reduce) await new Promise((res) => setTimeout(res, 900));
+      } else if (r.code && d.type === "Mystery box") {
+        setBoxOpen(true);
+        if (!reduce) await new Promise((res) => setTimeout(res, 1100));
+      }
+      setResult({ ...r, name: String(f.get("name") || "").split(" ")[0] });
+      if (r.code) confetti([accent, ink, "#ffffff"]);
+    } catch (err) { setError(err instanceof Error ? err.message : "Something went wrong. Try again."); }
+    finally { setBusy(false); }
+  }
+
+  const centre = d.type === "Spin wheel" ? <Wheel prizes={options} weights={d.weights} initial={initial} rotation={rotation} phase={phase} winner={winner} />
+    : d.type === "Mystery box" ? <GiftBox open={boxOpen} />
+    : d.artwork ? <img className="rs-art" src={d.artwork} alt="" />
+    : !GAMES.includes(d.type) ? <GoldenTicket name={page.name} line={d.reward ? String(d.reward) : d.type === "Event" ? "Your seat is waiting" : d.type === "Waitlist" ? "First in line" : "Something good inside"} />
+    : null;
+
+  const ticket = result && (
+    <div className="rs-ticket" ref={ticketRef} role="status">
+      <div className="rs-ticket-top">
+        {result.code ? <><p className="rs-ticket-small">{result.name ? `${result.name}, you won` : "You won"}</p><p className="rs-ticket-big">{result.reward}</p></>
+          : result.refCode ? <><p className="rs-ticket-small">You&apos;re an advocate</p><p className="rs-ticket-big">Your link is ready</p></>
+          : <><p className="rs-ticket-small">{result.name ? `Thank you, ${result.name}` : "Thank you"}</p><p className="rs-ticket-big">{referred ? "You're in" : result.state === "joined" ? "You're on the list" : result.state === "registered" ? "Your spot is saved" : result.state === "pending" ? "We're checking it" : "Done"}</p></>}
+      </div>
+      <div className="rs-ticket-stub">
+        {result.code && <button type="button" className="rs-code" onClick={() => { void navigator.clipboard?.writeText(result.code!); setCopied(true); }}><strong>{result.code}</strong><span>{copied ? "Copied" : "Copy code"}</span></button>}
+        {result.refCode && <button type="button" className="rs-code" onClick={() => { void navigator.clipboard?.writeText(`${shareUrl}?ref=${result.refCode}`); setCopied(true); }}><strong className="rs-link">{`${shareUrl.replace(/^https?:\/\//, "")}?ref=${result.refCode}`}</strong><span>{copied ? "Copied" : "Copy link"}</span></button>}
+        <p className="rs-valid">
+          {result.code ? `${d.redeemNote || "Show this code to claim your prize."}${validUntil ? ` Valid until ${validUntil}.` : ""} Take a screenshot to keep it.`
+            : result.refCode ? `Every friend who buys through your link earns you ${d.reward || "a reward"}. We confirm each sale before the reward is sent.`
+            : referred ? "Your friend gets their reward once your purchase is confirmed."
+            : result.state === "pending" ? "We'll confirm it and send your reward." : result.state === "registered" ? "We'll see you there." : "We'll be in touch first."}
+        </p>
+        <div className="rs-actions">
+          {result.code && d.whatsapp && !demo && <a className="rs-wa" target="_blank" rel="noopener" href={`https://wa.me/${d.whatsapp}?text=${encodeURIComponent(`Hi ${page.name}, I just won ${result.reward} in your ${d.title} campaign. My claim code is ${result.code}.`)}`}>Claim on WhatsApp</a>}
+          {result.refCode && <a className="rs-wa" target="_blank" rel="noopener" href={`https://wa.me/?text=${encodeURIComponent(`${d.title}: ${shareUrl}?ref=${result.refCode}`)}`}>Share on WhatsApp</a>}
+          {!result.refCode && <button type="button" className="rs-ghost" onClick={() => { const text = `${d.title} from ${page.name}`; if (navigator.share) void navigator.share({ title: text, url: shareUrl }).catch(() => undefined); else window.open(`https://wa.me/?text=${encodeURIComponent(`${text} ${shareUrl}`)}`, "_blank"); }}>Tell a friend</button>}
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="rs-page" style={style} data-light={light(base) || undefined}>
+      <div className="rs-grid">
+        <p className="rs-brand">{page.name}{demo ? <span className="rs-demo">Sample preview</span> : null}</p>
+        <div className="rs-copy"><h1>{d.title}</h1><p>{d.copy}</p></div>
+        {centre && <div className="rs-stage">{centre}</div>}
+        {ticket || (
+          <form className="rs-sheet" onSubmit={onSubmit}>
+            <h2>{referred ? "Claim your spot" : words.sheet}</h2>
+            {["Quiz", "Reward menu"].includes(d.type) && <fieldset className="rs-choices"><legend>{d.question || "Choose your reward"}</legend>
+              {pickList.map((o, i) => <label key={i} className="rs-choice" data-on={choice === i || undefined}><input type="radio" name="choice" checked={choice === i} onChange={() => setChoice(i)} /><span>{o}</span></label>)}</fieldset>}
+            {d.collect?.includes("name") && <label className="rs-field">Your name<input name="name" required maxLength={120} autoComplete="name" /></label>}
+            {d.collect?.includes("phone") && <label className="rs-field">WhatsApp number<input name="phone" type="tel" inputMode="tel" required={!!d.phoneRequired} maxLength={20} autoComplete="tel" placeholder="0803 123 4567" /></label>}
+            {d.collect?.includes("company") && <label className="rs-field">Business name<input name="company" maxLength={160} autoComplete="organization" /></label>}
+            {(d.fields ?? []).map((q, i) => <label key={i} className="rs-field">{q}<input name={"q" + i} required maxLength={300} /></label>)}
+            {["Referral", "Loyalty"].includes(d.type) && <label className="rs-field">Order number<input name="order" required maxLength={100} /></label>}
+            {d.type === "Referral" && <label className="rs-field">Amount paid<input name="total" type="number" min="1" required inputMode="numeric" /></label>}
+            {d.type === "Feedback" && <label className="rs-field">How did we do?<textarea name="feedback" required maxLength={1000} rows={4} /></label>}
+            <label className="rs-field">Email{d.collect?.includes("phone") ? <em> (optional)</em> : null}<input name="email" type="email" required={!d.collect?.includes("phone")} maxLength={254} autoComplete="email" defaultValue={demo ? "reader@example.com" : undefined} /></label>
+            {error && <p className="rs-error" role="alert">{error}</p>}
+            <button className="rs-cta" disabled={busy}>{busy ? (d.type === "Spin wheel" ? "Spinning…" : "One moment…") : referred ? "Claim my spot" : words.action}</button>
+            <p className="rs-fine">{d.eligibility === "new" ? "For new customers. " : d.eligibility === "returning" ? "For returning customers. " : ""}{GAMES.includes(d.type) ? "One go per person." : ""}{d.days && !["Waitlist", "Event"].includes(d.type) ? ` Rewards are valid for ${d.days} days.` : ""}</p>
+          </form>
+        )}
+        <footer className="rs-foot"><span>Your details go only to {page.name} and are never sold.</span><a href="https://blizsocials.com/discover?ref=rewards" target="_blank" rel="noopener">Campaign by Blizsocials. Want one for your brand?</a></footer>
+      </div>
+    </div>
+  );
+}

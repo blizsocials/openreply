@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import {CampaignArtwork,PrizeWheel,TemplateArtwork,samples} from "./rewards-design";
 import {TypographyEditor,defaultsFor,pageAppearance,pageLayout,pageTypography,type CampaignDesign} from "./rewards-typography";
 import "./rewards-design.css";
+import { RewardsStage, type StagePage } from "./rewards-stage";
 
 type Campaign = {id:string;client_id:string;title:string;revision:number;state:string;client_note:string|null;public_key:string|null};
 const types=["Waitlist","Event","Offer","Spin wheel","Mystery box","Quiz","Reward menu","Feedback","Referral","Loyalty","Advocates"];
@@ -211,6 +212,14 @@ function External({mode,linkKey,sampleDemo}:{mode:"review"|"customer";linkKey:st
  const headline=({"Spin wheel":"Spin for your reward","Mystery box":"Open your mystery box","Quiz":"Answer and unlock your reward","Reward menu":"Choose your reward","Waitlist":"Join the list first","Event":"Save your spot","Offer":"Claim your offer","Feedback":"Share your thoughts, get a thank-you","Referral":"Submit your order for a reward","Loyalty":"Collect your stamp","Advocates":ref?"You were invited":"Earn rewards for every friend"} as Record<string,string>)[design?.type||""]||"Take part";
  const steps=({"Spin wheel":["Enter your details","Spin the wheel","Show your code to claim"],"Mystery box":["Enter your details","Open the box","Show your code to claim"],"Quiz":["Pick your answer","Enter your details","Get your matching reward"],"Reward menu":["Choose a reward","Enter your details","Show your code to claim"],"Advocates":ref?["Enter your details","Make your purchase","Your friend gets rewarded"]:["Get your personal link","Share it with friends","Earn when they buy"],"Loyalty":["Enter your order","We confirm it","Collect stamps to a reward"],"Referral":["Enter your order","We confirm it","Your reward arrives"]} as Record<string,string[]>)[design?.type||""];
  if(mode==="customer"&&!page&&!error)return <main className="mx-auto max-w-6xl p-5 sm:p-10"><div className="reward-skeleton" aria-label="Loading"><div/><div/><div/></div></main>;
+ if(mode==="customer"&&page)return <RewardsStage page={page as unknown as StagePage} demo={!!sampleDemo} submit={async body=>{
+  if(!sampleDemo)return request<{code?:string;reward?:string;state?:string;refCode?:string}>(route,body);
+  const t=design?.type,o=design?.options||[];
+  if(t==="Waitlist")return {state:"joined"};if(t==="Event")return {state:"registered"};
+  if(t==="Referral"||t==="Loyalty")return {state:"pending"};if(t==="Advocates")return {state:"advocate",refCode:"DEMO2026"};
+  const reward=o.length?o[["Quiz","Reward menu"].includes(t||"")&&typeof body.choice==="number"?body.choice:Math.floor(Math.random()*o.length)]:String(design?.reward||"A thank-you gift");
+  return {code:"DEMO-ONLY",reward};
+ }}/>;
  return <main className="mx-auto max-w-6xl p-5 sm:p-10"><section className="reward-landing" data-layout={pageLayout(design||{})} {...pageAppearance(design||{})} style={pageTypography(design||{})}><div className="reward-landing-grid">
   <div className="reward-story" data-plain={!design?.artwork&&!sample?"true":undefined} style={{background:design?.gradientEnd?"linear-gradient(135deg,"+design.color+","+design.gradientEnd+")":design?.color||"#27203d",color:readableInk(design?.color)}}>{!design?.hideArtwork&&(design?.artwork?<CampaignArtwork uploaded={design.artwork}/>:sample?<TemplateArtwork campaign={sample}/>:null)}<div className="reward-story-copy"><p className="reward-kicker">{mode==="review"?"Private client review":page?.customer_page.type||"Customer campaign"}</p>
   {page&&<><h1 className="reward-brand-title">{page.customer_page.title}</h1>{!design?.hideBrandLabel&&<p>{page.name}{page.revision?" · Revision "+page.revision:""}</p>}<p className="my-4">{page.customer_page.copy}</p></>}
