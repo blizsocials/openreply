@@ -26,13 +26,14 @@ export default async function Poster({ params }: { params: Promise<{ key: string
   return (
     <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "#f4f1ea", padding: 24, fontFamily: "Poppins, Montserrat, sans-serif" }}>
       <style>{`@media print{body{background:#fff}.no-print{display:none}main{padding:0!important}}`}</style>
-      <section style={{ width: "min(100%, 560px)", background: bg, color: "#fff", borderRadius: 28, padding: "40px 36px", textAlign: "center", boxShadow: "0 20px 60px rgba(0,0,0,.18)" }}>
+      <section style={{ width: "min(100%, 560px)", background: `radial-gradient(90% 70% at 85% 0%, rgba(255,255,255,.16), transparent 60%), ${bg}`, color: "#fff", borderRadius: 28, padding: "40px 36px", textAlign: "center", boxShadow: "0 20px 60px rgba(0,0,0,.18)" }}>
         <p style={{ letterSpacing: ".14em", textTransform: "uppercase", fontSize: 13, opacity: .8, margin: 0 }}>{row.name}</p>
         <h1 style={{ fontSize: 38, lineHeight: 1.1, margin: "14px 0 10px", fontFamily: "Montserrat, sans-serif" }}>{page.title}</h1>
         <p style={{ fontSize: 17, lineHeight: 1.5, opacity: .9, margin: "0 0 26px" }}>{page.copy}</p>
         <div style={{ background: "#fff", borderRadius: 20, padding: 18, width: 280, margin: "0 auto" }} dangerouslySetInnerHTML={{ __html: svg }} />
         <p style={{ display: "inline-block", marginTop: 24, background: accent, color: "#111", borderRadius: 999, padding: "12px 22px", fontWeight: 700, fontSize: 17 }}>Scan with your phone camera to take part</p>
         {page.redeemNote && <p style={{ fontSize: 14, opacity: .85, marginTop: 18 }}>{page.redeemNote}</p>}
+        <p style={{ fontSize: 11, letterSpacing: ".12em", textTransform: "uppercase", opacity: .6, marginTop: 26, marginBottom: 0 }}>Campaign by Blizsocials</p>
       </section>
       <p className="no-print" style={{ marginTop: 20, padding: "12px 22px", borderRadius: 12, border: 0, background: "#111", color: "#fff", fontSize: 15, cursor: "pointer" }}>Use your browser&apos;s Print to print or save as PDF</p>
     </main>

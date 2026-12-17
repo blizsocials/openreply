@@ -160,3 +160,11 @@
 @keyframes rewardSpin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.reward-win,.reward-win:before{animation:none}}
 @media (max-width:520px){.reward-steps li{font-size:12px;padding:10px}}
+.reward-story[data-plain=true]{position:relative;overflow:hidden;min-height:260px;display:flex;align-items:flex-end}
+.reward-story[data-plain=true]:before{content:"";position:absolute;inset:0;background:radial-gradient(60% 70% at 85% 10%,rgba(255,255,255,.22),transparent 60%),radial-gradient(50% 60% at 0% 100%,rgba(0,0,0,.35),transparent 70%),repeating-linear-gradient(135deg,rgba(255,255,255,.04) 0 2px,transparent 2px 14px);pointer-events:none}
+.reward-story[data-plain=true]:after{content:"";position:absolute;right:-60px;top:-60px;width:240px;height:240px;border-radius:50%;border:1px solid rgba(255,255,255,.18);box-shadow:0 0 0 30px rgba(255,255,255,.04),0 0 0 60px rgba(255,255,255,.025)}
+.reward-story[data-plain=true] .reward-story-copy{position:relative}
+.reward-skeleton{display:grid;gap:14px;border-radius:28px;overflow:hidden}
+.reward-skeleton div{height:220px;border-radius:24px;background:linear-gradient(90deg,#ebe7df 0%,#f6f3ee 50%,#ebe7df 100%);background-size:200% 100%;animation:rewardShimmer 1.2s infinite}
+.reward-skeleton div:nth-child(2){height:64px}.reward-skeleton div:nth-child(3){height:300px}
+@keyframes rewardShimmer{to{background-position:-200% 0}}

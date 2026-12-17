@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { PortalData } from "@/lib/growth/portal";
 
-const fmt = (v: number | null | undefined) => (v == null ? "n/a" : v.toLocaleString("en-NG"));
+const fmt = (v: number | null | undefined) => (v == null ? "Collecting" : v.toLocaleString("en-NG"));
 const when = (d: string | Date | null) => (d ? new Date(d).toLocaleString("en-NG", { timeZone: "Africa/Lagos", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
 const SRC: Record<string, string> = { comment_automation: "Instagram comment", lead_ad: "Lead ad", email_signup: "Signup page", whatsapp: "WhatsApp", import: "Imported", manual: "Added by team" };
 
@@ -43,17 +43,19 @@ export function PortalView({ token, data }: { token: string; data: PortalData })
   return (
     <main style={{ minHeight: "100vh", background: "#F4F2EC", fontFamily: "Poppins, Arial, sans-serif", color: "#0E0E0E" }}>
       <div style={{ maxWidth: 980, margin: "0 auto", padding: "20px 16px 60px" }}>
-        <header style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16 }}>
-          <img src="/bliz-app-logo.png" alt="" width={40} height={40} style={{ borderRadius: 10 }} />
-          <div>
-            <p style={{ margin: 0, fontSize: 12, color: "#71717A" }}>Blizsocials client portal</p>
-            <h1 style={{ margin: 0, fontSize: 22 }}>{data.link.clientName} · @{data.account.username}</h1>
+        <header style={{ background: "radial-gradient(120% 140% at 100% 0%, #3a2f05 0%, #0E0E0E 55%)", color: "#fff", borderRadius: 24, padding: "22px 20px", marginBottom: 14, boxShadow: "0 18px 40px rgba(0,0,0,.18)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <img src="/bliz-app-logo.png" alt="" width={38} height={38} style={{ borderRadius: 10 }} />
+            <p style={{ margin: 0, fontSize: 11, letterSpacing: 1.6, textTransform: "uppercase", color: "#FFD701", fontWeight: 700 }}>Blizsocials client portal</p>
           </div>
+          <h1 style={{ margin: "14px 0 4px", fontSize: 26, lineHeight: 1.15, letterSpacing: -0.5 }}>{(() => { const h = Number(new Date().toLocaleString("en-GB", { timeZone: "Africa/Lagos", hour: "2-digit", hour12: false })); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; })()}, {data.link.clientName}</h1>
+          <p style={{ margin: 0, fontSize: 14, color: "#d4d4d8" }}>@{data.account.username} · {pending ? `${pending} post${pending > 1 ? "s" : ""} waiting for your approval` : plan && !plan.client_status ? "Next week's content plan is ready for you" : "Everything is on track this week"}</p>
+          {(pending > 0 || (plan && !plan.client_status)) && <button type="button" onClick={() => setTab(pending ? "approve" : "plan")} style={{ marginTop: 14, background: "#FFD701", color: "#0E0E0E", border: 0, borderRadius: 12, padding: "11px 18px", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>{pending ? "Review posts" : "See the plan"}</button>}
         </header>
 
-        <nav style={{ display: "flex", gap: 6, flexWrap: "wrap", background: "#E8E6DF", padding: 4, borderRadius: 12, marginBottom: 16 }}>
+        <nav style={{ display: "flex", gap: 6, overflowX: "auto", whiteSpace: "nowrap", WebkitOverflowScrolling: "touch", scrollbarWidth: "none", background: "#E8E6DF", padding: 4, borderRadius: 12, marginBottom: 16 }}>
           {([["overview", "Overview"], ["approve", `Approve posts${pending ? ` (${pending})` : ""}`], ...(plan ? [["plan", plan.client_status ? "Next week's plan" : "Next week's plan (new)"] as const] : []), ["ask", "Ask us"], ["leads", "New contacts"], ["reports", "Monthly reports"]] as const).map(([id, l]) => (
-            <button key={id} type="button" onClick={() => setTab(id)} style={{ border: 0, borderRadius: 9, padding: "8px 14px", fontWeight: 600, fontSize: 13, cursor: "pointer", background: tab === id ? "#0E0E0E" : "transparent", color: tab === id ? "#fff" : "#0E0E0E" }}>{l}</button>
+            <button key={id} type="button" onClick={() => setTab(id)} style={{ flex: "0 0 auto", border: 0, borderRadius: 9, padding: "9px 14px", fontWeight: 600, fontSize: 13, cursor: "pointer", background: tab === id ? "#0E0E0E" : "transparent", color: tab === id ? "#fff" : "#0E0E0E" }}>{l}</button>
           ))}
         </nav>
 
