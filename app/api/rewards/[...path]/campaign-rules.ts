@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-export const campaignTypes = ["Waitlist","Event","Offer","Spin wheel","Mystery box","Quiz","Reward menu","Feedback","Referral","Loyalty"] as const;
+export const campaignTypes = ["Waitlist","Event","Offer","Spin wheel","Mystery box","Quiz","Reward menu","Feedback","Referral","Loyalty","Advocates"] as const;
 type Kind = typeof campaignTypes[number];
 export const trimmed = (value:unknown,max:number) => typeof value==="string" && value.trim().length<=max ? value.trim() : "";
 export function config(input:Record<string,unknown>) {
@@ -10,12 +10,25 @@ export function config(input:Record<string,unknown>) {
  const options=Array.isArray(input.options)?input.options.map(x=>trimmed(x,160)):[];
  const answers=Array.isArray(input.answers)?input.answers.map(x=>trimmed(x,160)):[];
  if(!campaignTypes.includes(type)||!title||!copy||!Number.isInteger(days)||days<1||days>365)return null;
- if(["Offer","Feedback","Referral","Loyalty"].includes(type)&&!reward)return null;
+ if(["Offer","Feedback","Referral","Loyalty","Advocates"].includes(type)&&!reward)return null;
  if(["Spin wheel","Mystery box","Quiz","Reward menu"].includes(type)&&
    (options.length<2||options.length>8||options.some(x=>!x)))return null;
  if(type==="Quiz"&&(!question||answers.length!==options.length||answers.some(x=>!x)||new Set(answers).size!==answers.length))return null;
  if(type==="Loyalty"&&(!Number.isInteger(stamps)||stamps<2||stamps>30))return null;
  if(type==="Referral"&&(!Number.isSafeInteger(minimum)||minimum<1))return null;
+ const n=options.length;
+ const weights=Array.isArray(input.weights)&&input.weights.length===n?input.weights.map(Number):options.map(()=>1);
+ if(weights.some(w=>!Number.isInteger(w)||w<1||w>1000))return null;
+ const stock=Array.isArray(input.stock)&&input.stock.length===n?input.stock.map(x=>x===null||x===""?null:Number(x)):options.map(()=>null);
+ if(stock.some(x=>x!==null&&(!Number.isInteger(x)||x<0||x>1000000)))return null;
+ const collect=Array.isArray(input.collect)?[...new Set(input.collect.filter((x):x is string=>["name","phone","company"].includes(String(x))))]:[];
+ const fields=Array.isArray(input.fields)?input.fields.map(x=>trimmed(x,60)).filter(Boolean).slice(0,4):[];
+ const phoneRequired=input.phoneRequired===true&&collect.includes("phone");
+ const perPerson=Number(input.perPerson??1);
+ if(!Number.isInteger(perPerson)||perPerson<1||perPerson>20)return null;
+ const eligibility=["everyone","new","returning"].includes(String(input.eligibility))?String(input.eligibility):"everyone";
+ const redeem=["online","instore","both"].includes(String(input.redeem))?String(input.redeem):"online";
+ const redeemNote=trimmed(input.redeemNote,240);
  const design:Record<string,string|number|boolean>={};
  for(const [field,allowed] of Object.entries({layout:["split","banner","poster","action","quiet"],finish:["paper","night","soft","clean"],alignment:["left","center"],density:["compact","balanced","spacious"],artFocus:["top","center","bottom"]})){
    const value=trimmed(input[field],32);if(allowed.includes(value))design[field]=value;
@@ -38,22 +51,43 @@ export function config(input:Record<string,unknown>) {
    design.artwork=art;
  }
  const sampleId=trimmed(input.sampleId,24);if(/^demo-[a-z]+$/.test(sampleId))design.sampleId=sampleId;
- return {type,title,copy,days,stamps,minimum,reward,question,options,answers,...design};
+ return {type,title,copy,days,stamps,minimum,reward,question,options,answers,weights,stock,collect,fields,phoneRequired,perPerson,eligibility,redeem,redeemNote,...design};
 }
-export function entry(page:NonNullable<ReturnType<typeof config>>,input:Record<string,unknown>){
+export function contact(page:NonNullable<ReturnType<typeof config>>,input:Record<string,unknown>){
+ const name=page.collect.includes("name")?trimmed(input.name,120):"";
+ const company=page.collect.includes("company")?trimmed(input.company,160):"";
+ let phone=page.collect.includes("phone")?String(input.phone??"").replace(/\D/g,""):"";
+ if(phone.startsWith("0")&&phone.length===11)phone="234"+phone.slice(1);
+ if(phone&&!/^[0-9]{7,15}$/.test(phone))return null;
+ if(page.phoneRequired&&!phone)return null;
+ if(page.collect.includes("name")&&!name)return null;
+ const raw=input.answers&&typeof input.answers==="object"&&!Array.isArray(input.answers)?input.answers as Record<string,unknown>:{};
+ const answers:Record<string,string>={};
+ for(const label of page.fields){const value=trimmed(raw[label],300);if(!value)return null;answers[label]=value}
+ return {name,company,phone,answers};
+}
+export function pick(options:string[],weights:number[],available:boolean[]){
+ const pool=options.map((_,i)=>i).filter(i=>available[i]);
+ if(!pool.length)return -1;
+ const total=pool.reduce((sum,i)=>sum+weights[i],0);
+ let roll=randomInt(total);
+ for(const i of pool){roll-=weights[i];if(roll<0)return i}
+ return pool[pool.length-1];
+}
+export function entry(page:NonNullable<ReturnType<typeof config>>,input:Record<string,unknown>,available:boolean[]=page.options.map(()=>true)){
  const proof=trimmed(input.order,100), feedback=trimmed(input.feedback,1000);
  if(page.type==="Feedback"&&!feedback)return null;
  if(["Referral","Loyalty"].includes(page.type)&&!proof)return null;
  const total=page.type==="Referral"?Number(input.total??0):0;
  if(page.type==="Referral"&&(!Number.isSafeInteger(total)||total<page.minimum))return null;
  let reward=page.reward;
- if(["Spin wheel","Mystery box"].includes(page.type))reward=page.options[randomInt(page.options.length)];
+ if(["Spin wheel","Mystery box"].includes(page.type)){const index=pick(page.options,page.weights,available);if(index<0)return null;reward=page.options[index]}
  if(["Quiz","Reward menu"].includes(page.type)){
   const index=input.choice;
-  if(typeof index!=="number"||!Number.isInteger(index)||!page.options[index])return null;
+  if(typeof index!=="number"||!Number.isInteger(index)||!page.options[index]||!available[index])return null;
   reward=page.options[index];
  }
- const state=page.type==="Event"?"registered":page.type==="Waitlist"?"joined":
+ const state=page.type==="Advocates"?"advocate":page.type==="Event"?"registered":page.type==="Waitlist"?"joined":
    ["Referral","Loyalty"].includes(page.type)?"pending":"issued";
  return {state,reward,proof,feedback,total};
 }
