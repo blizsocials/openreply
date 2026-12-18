@@ -44,8 +44,8 @@ export default function PrivacyPage() {
           <p style={{ ...p, color: "#5A5A5A" }}>Last updated {UPDATED}</p>
           <p style={p}>
             Blizsocials Automations is the internal tool that the Blizsocials team uses to manage social media for the
-            businesses we work with. It is run by Blizsocials, a social media marketing and creative agency at 265 Ikotun
-            Idimu Road, Idimu, Lagos State, Nigeria. This policy explains, in plain language, what information the tool
+            businesses we work with. It is operated by BLIZSOCIALS LIMITED (RC 8256259), a Nigerian social media management and
+            marketing agency registered at 6 Ayodele Amusa Street, Pipeline Bus Stop, Idimu Egbeda, Lagos State, Nigeria. Our office is at 265 Ikotun Idimu Road, Idimu, Lagos State, Nigeria. This policy explains, in plain language, what information the tool
             handles when a client connects their Instagram, Facebook, YouTube, TikTok or Pinterest account, why we need it, and how we keep it
             safe. When we say &ldquo;we&rdquo;, &ldquo;us&rdquo; or &ldquo;Blizsocials&rdquo;, we mean the agency and its
             team.
@@ -195,7 +195,8 @@ export default function PrivacyPage() {
         <Section title="Contact us">
           <p style={p}>
             For any privacy question or request, email{" "}
-            <a href="mailto:blizsocials@gmail.com" style={{ color: BLACK, fontWeight: 600 }}>blizsocials@gmail.com</a> or
+            <a href="mailto:grace.ese@blizsocials.com" style={{ color: BLACK, fontWeight: 600 }}>grace.ese@blizsocials.com</a> (or{" "}
+            <a href="mailto:blizsocials@gmail.com" style={{ color: BLACK, fontWeight: 600 }}>blizsocials@gmail.com</a>), or
             reach us through{" "}
             <a href={CONTACT_FORM} target="_blank" rel="noopener noreferrer" style={{ color: BLACK, fontWeight: 600 }}>
               our contact form

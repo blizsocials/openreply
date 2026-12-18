@@ -14,8 +14,8 @@ export default function TermsPage() {
           <h1 style={{ fontSize: 34, fontWeight: 700, margin: 0, fontFamily: "var(--font-display)" }}>Terms of Service</h1>
           <p style={{ ...p, color: "#5A5A5A" }}>Last updated 21 November 2026</p>
           <p style={p}>
-            These terms apply to Blizsocials Automations, the internal tool run by Blizsocials (265 Ikotun Idimu Road, Idimu,
-            Lagos State, Nigeria), and to every business that connects a social media account to it through one of our connect
+            These terms apply to Blizsocials Automations, the internal tool operated by BLIZSOCIALS LIMITED, trading as Blizsocials (RC 8256259),
+            registered at 6 Ayodele Amusa Street, Pipeline Bus Stop, Idimu Egbeda, Lagos State, Nigeria, with its office at 265 Ikotun Idimu Road, Idimu, Lagos State, and to every business that connects a social media account to it through one of our connect
             links. They sit alongside the service agreement each client signs with Blizsocials, and if the two ever disagree,
             the signed agreement wins.
           </p>
@@ -92,7 +92,8 @@ export default function TermsPage() {
 
         <Section title="Contact us">
           <p style={p}>
-            Questions about these terms are welcome at <a href="mailto:blizsocials@gmail.com" style={a}>blizsocials@gmail.com</a> or
+            Questions about these terms are welcome at <a href="mailto:grace.ese@blizsocials.com" style={a}>grace.ese@blizsocials.com</a>,{" "}
+            <a href="mailto:blizsocials@gmail.com" style={a}>blizsocials@gmail.com</a> or
             through <a href={CONTACT_FORM} target="_blank" rel="noopener noreferrer" style={a}>our contact form</a>.
           </p>
         </Section>

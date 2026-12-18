@@ -38,11 +38,22 @@ export default function DataDeletionPage() {
 
         <Section title="Ask us to delete your data">
           <p style={p}>
-            Email <a href="mailto:blizsocials@gmail.com?subject=Data%20deletion%20request" style={a}>blizsocials@gmail.com</a> with the
+            BLIZSOCIALS LIMITED is registered at 6 Ayodele Amusa Street, Pipeline Bus Stop, Idimu Egbeda, Lagos State, Nigeria. Email{" "}
+            <a href="mailto:grace.ese@blizsocials.com?subject=Data%20deletion%20request" style={a}>grace.ese@blizsocials.com</a>{" "}
+            (or <a href="mailto:blizsocials@gmail.com?subject=Data%20deletion%20request" style={a}>blizsocials@gmail.com</a>) with the
             subject &ldquo;Data deletion request&rdquo; and the account username or page name, or send the same through{" "}
             <a href={CONTACT_FORM} target="_blank" rel="noopener noreferrer" style={a}>our contact form</a>. We will confirm we
             received it within 7 days and delete the access tokens, scheduled posts, uploaded media, message records and saved
             statistics for that account within 30 days, then write back to confirm it is done.
+          </p>
+        </Section>
+
+        <Section title="Disconnecting other platforms">
+          <p style={p}>
+            You can also disconnect at any time from the platform itself: in TikTok, go to Settings and privacy, Security, Apps and
+            remove Blizsocials Automations; in Pinterest, go to Settings, Security and logins, Apps and revoke access; in Google,
+            go to myaccount.google.com/permissions and remove Blizsocials Automations. We then delete that account&rsquo;s data on the
+            same timeline as above.
           </p>
         </Section>
 
