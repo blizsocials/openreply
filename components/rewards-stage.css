@@ -88,3 +88,115 @@
 .rs-choice[data-on] b{background:var(--rs-base);color:var(--rs-accent)}
 .rs-choice[data-on] svg{opacity:1;scale:1}
 @media(prefers-reduced-motion:reduce){.rs-bx-lid,.rs-bx-rays,.rs-bx-spark,.rs-golden-main:after,.rs-golden-stub:after{animation:none!important}}
+
+/* ===== Looks ===== */
+/* Shared: centred, single-column looks */
+.rs-page[data-skin=velvet] .rs-grid,.rs-page[data-skin=pop] .rs-grid,.rs-page[data-skin=neon] .rs-grid,.rs-page[data-skin=editorial] .rs-grid{max-width:640px;grid-template-columns:1fr;justify-items:center;text-align:center}
+.rs-page[data-skin=velvet] .rs-copy p,.rs-page[data-skin=pop] .rs-copy p,.rs-page[data-skin=neon] .rs-copy p,.rs-page[data-skin=editorial] .rs-copy p{margin-inline:auto}
+.rs-page[data-skin=velvet] .rs-sheet,.rs-page[data-skin=pop] .rs-sheet,.rs-page[data-skin=neon] .rs-sheet,.rs-page[data-skin=editorial] .rs-sheet{text-align:left;justify-self:center}
+.rs-page:is([data-skin=velvet],[data-skin=pop],[data-skin=neon],[data-skin=editorial]) :is(.rs-sheet,.rs-ticket,.rs-stage,.rs-copy){grid-column:auto!important;grid-row:auto!important}
+.rs-page:is([data-skin=velvet],[data-skin=pop],[data-skin=neon],[data-skin=editorial]) .rs-brand{justify-content:center}
+
+/* Flat wheels */
+.rs-flat{aspect-ratio:260/268;width:min(92vw,500px)}
+.rs-flat>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.rs-flat .rs-disc{transform-origin:50% 47.76%;filter:drop-shadow(0 24px 40px rgba(0,0,0,.45))}
+.rs-flat[data-phase=won] .rs-win-seg{animation:rs-winpulse 1.2s ease-in-out 3}
+
+/* Velvet: leather, cream and gold inlay */
+.rs-page[data-skin=velvet]{background:radial-gradient(60% 45% at 50% 0%,color-mix(in oklab,var(--rs-accent) 18%,transparent),transparent 70%),radial-gradient(120% 90% at 50% 110%,color-mix(in oklab,var(--rs-base) 50%,black) 30%,transparent 75%),var(--rs-base)}
+.rs-page[data-skin=velvet] .rs-copy h1{font:600 clamp(44px,10vw,80px)/.98 "Cormorant Garamond",Georgia,serif;letter-spacing:-.01em}
+.rs-page[data-skin=velvet] .rs-copy p{font-family:"Cormorant Garamond",Georgia,serif;font-size:21px;line-height:1.45}
+.rs-page[data-skin=velvet] .rs-brand{font:600 13px/1 "DM Sans",sans-serif;letter-spacing:.24em;text-transform:uppercase;color:color-mix(in oklab,var(--rs-accent) 80%,white)}
+.rs-page[data-skin=velvet] .rs-stage:after{display:none}
+.rs-page[data-skin=velvet] .rs-sheet{background:color-mix(in oklab,var(--rs-accent) 14%,#fbf4ea);border-radius:6px;box-shadow:0 0 0 1px color-mix(in oklab,var(--rs-accent) 60%,#b9893f),0 0 0 6px color-mix(in oklab,var(--rs-accent) 14%,#fbf4ea),0 0 0 7px color-mix(in oklab,var(--rs-accent) 50%,#b9893f),0 40px 80px rgba(0,0,0,.45)}
+.rs-page[data-skin=velvet] .rs-sheet h2{font:600 30px/1.1 "Cormorant Garamond",Georgia,serif;text-align:center}
+.rs-page[data-skin=velvet] .rs-field input,.rs-page[data-skin=velvet] .rs-field textarea,.rs-page[data-skin=velvet] .rs-choice{border-radius:4px;border-color:color-mix(in oklab,var(--rs-accent) 35%,#e2d4c3);background:#fffdf9}
+.rs-page[data-skin=velvet] .rs-cta{border-radius:4px;background:var(--rs-base);color:color-mix(in oklab,var(--rs-accent) 85%,white);font:600 15px "DM Sans",sans-serif;letter-spacing:.2em;text-transform:uppercase;box-shadow:inset 0 0 0 1px color-mix(in oklab,var(--rs-accent) 70%,#b9893f),0 14px 28px rgba(0,0,0,.25)}
+.rs-vel{width:min(86vw,420px);padding:10px;background:color-mix(in oklab,var(--rs-accent) 16%,#fbf4ea);box-shadow:0 40px 70px rgba(0,0,0,.5);rotate:-2deg}
+.rs-vel-in{border:1px solid color-mix(in oklab,var(--rs-accent) 70%,#b9893f);outline:1px solid color-mix(in oklab,var(--rs-accent) 70%,#b9893f);outline-offset:-6px;padding:34px 26px;text-align:center;color:var(--rs-base);background:repeating-linear-gradient(45deg,transparent 0 6px,color-mix(in oklab,var(--rs-accent) 7%,transparent) 6px 7px)}
+.rs-vel-brand{margin:0;font:600 12px "DM Sans",sans-serif;letter-spacing:.3em;text-transform:uppercase}
+.rs-vel-line{margin:14px 0;font:600 clamp(30px,7vw,40px)/1.02 "Cormorant Garamond",Georgia,serif}
+.rs-vel-kind{margin:0;font:italic 500 18px "Cormorant Garamond",Georgia,serif}
+.rs-vel-rule{display:block;width:60px;height:1px;margin:12px auto;background:color-mix(in oklab,var(--rs-accent) 70%,#b9893f);position:relative}
+.rs-vel-rule:after{content:"";position:absolute;left:50%;top:50%;width:5px;height:5px;translate:-50% -50%;rotate:45deg;background:color-mix(in oklab,var(--rs-accent) 70%,#b9893f)}
+
+/* Pop: cream wheel, bold numbers, hot jackpot */
+.rs-page[data-skin=pop]{background:radial-gradient(42% 36% at 50% 40%,color-mix(in oklab,var(--rs-accent) 14%,transparent),transparent 70%),#0d0907}
+.rs-page[data-skin=pop]:after{content:"";position:absolute;left:50%;top:clamp(300px,52vw,430px);width:min(118vw,620px);aspect-ratio:1;translate:-50% -50%;border-radius:50%;border:2px solid transparent;background:conic-gradient(from 200deg,transparent 0 40%,color-mix(in oklab,var(--rs-accent) 45%,transparent) 55%,transparent 70%) border-box;-webkit-mask:linear-gradient(#000 0 0) padding-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) padding-box exclude,linear-gradient(#000 0 0);filter:blur(1px);pointer-events:none}
+.rs-page[data-skin=pop] .rs-copy h1{font:400 clamp(36px,9vw,64px)/1 "Archivo Black","Bricolage Grotesque",sans-serif;letter-spacing:-.02em}
+.rs-page[data-skin=pop] .rs-stage:after,.rs-page[data-skin=pop] .rs-stage:before{display:none}
+.rs-page[data-skin=pop] .rs-sheet{background:#17110d;color:#fff6ea;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 30px 60px rgba(0,0,0,.5)}
+.rs-page[data-skin=pop] .rs-sheet h2{font:400 22px "Archivo Black",sans-serif;text-align:center}
+.rs-page[data-skin=pop] .rs-field{color:#e9dccd}
+.rs-page[data-skin=pop] .rs-field input,.rs-page[data-skin=pop] .rs-field textarea{background:#231a14;border-color:#3a2c22;color:#fff6ea}
+.rs-page[data-skin=pop] .rs-field input::placeholder{color:#8f7d6c}
+.rs-page[data-skin=pop] .rs-choice{background:#231a14;border-color:#3a2c22;color:#fff6ea}
+.rs-page[data-skin=pop] .rs-choice b{background:#3a2c22;color:#e9dccd}
+.rs-page[data-skin=pop] .rs-cta{border-radius:999px;background:linear-gradient(180deg,color-mix(in oklab,var(--rs-accent) 60%,#ff9a1f),color-mix(in oklab,var(--rs-accent) 45%,#ff6a00));color:#fff;font:400 18px "Archivo Black",sans-serif;letter-spacing:.02em;box-shadow:0 14px 30px color-mix(in oklab,#ff7a00 45%,transparent),inset 0 1px 0 rgba(255,255,255,.4)}
+.rs-page[data-skin=pop] .rs-fine{color:#9b8a79}
+
+/* Neon: glass, glow and gradients */
+.rs-page[data-skin=neon]{background:radial-gradient(60% 50% at 15% 10%,color-mix(in oklab,var(--rs-accent) 45%,transparent),transparent 70%),radial-gradient(60% 55% at 90% 35%,color-mix(in oklab,var(--rs-lift) 85%,#ff2fb0),transparent 70%),radial-gradient(80% 60% at 50% 110%,color-mix(in oklab,var(--rs-base) 70%,#140a3a),transparent 70%),color-mix(in oklab,var(--rs-base) 75%,#0b0726)}
+.rs-page[data-skin=neon] .rs-copy h1{font:800 clamp(40px,9.5vw,72px)/.96 "Bricolage Grotesque",sans-serif;letter-spacing:-.04em;background:linear-gradient(180deg,#fff 30%,color-mix(in oklab,var(--rs-accent) 60%,#fff));-webkit-background-clip:text;background-clip:text;color:transparent}
+.rs-page[data-skin=neon] .rs-stage:after{display:none}
+.rs-page[data-skin=neon] .rs-sheet{background:rgba(255,255,255,.08);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);color:#fff;border:1px solid rgba(255,255,255,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 30px 70px rgba(0,0,0,.4)}
+.rs-page[data-skin=neon] .rs-field{color:rgba(255,255,255,.85)}
+.rs-page[data-skin=neon] .rs-field em{color:rgba(255,255,255,.6)}
+.rs-page[data-skin=neon] .rs-field input,.rs-page[data-skin=neon] .rs-field textarea,.rs-page[data-skin=neon] .rs-choice{background:rgba(0,0,0,.25);border-color:rgba(255,255,255,.2);color:#fff}
+.rs-page[data-skin=neon] .rs-choice b{background:rgba(255,255,255,.12);color:#fff}
+.rs-page[data-skin=neon] .rs-choice[data-on]{background:color-mix(in oklab,var(--rs-accent) 30%,transparent);border-color:var(--rs-accent)}
+.rs-page[data-skin=neon] .rs-cta{background:linear-gradient(90deg,var(--rs-accent),color-mix(in oklab,var(--rs-accent) 40%,#ff2fb0));color:#fff;box-shadow:0 0 0 1px rgba(255,255,255,.25),0 12px 40px color-mix(in oklab,var(--rs-accent) 55%,transparent)}
+.rs-page[data-skin=neon] .rs-fine{color:rgba(255,255,255,.6)}
+.rs-neon{position:relative;width:min(78vw,340px);border-radius:26px;filter:drop-shadow(0 0 22px color-mix(in oklab,var(--rs-accent) 60%,transparent)) drop-shadow(0 30px 40px rgba(0,0,0,.45));rotate:-3deg}
+.rs-neon-art{aspect-ratio:4/4.4;border-radius:26px 26px 0 0;padding:22px;display:grid;align-content:end;color:#fff;background:radial-gradient(80% 70% at 30% 20%,color-mix(in oklab,var(--rs-accent) 80%,#fff) 0%,transparent 60%),radial-gradient(90% 80% at 80% 80%,#ff2fb0 0%,transparent 60%),color-mix(in oklab,var(--rs-base) 70%,#2a0b6b);background-size:cover;background-position:center;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.35);-webkit-mask:radial-gradient(circle 14px at 0 100%,transparent 98%,#000) left/51% 100% no-repeat,radial-gradient(circle 14px at 100% 100%,transparent 98%,#000) right/51% 100% no-repeat;mask:radial-gradient(circle 14px at 0 100%,transparent 98%,#000) left/51% 100% no-repeat,radial-gradient(circle 14px at 100% 100%,transparent 98%,#000) right/51% 100% no-repeat}
+.rs-neon-art p{margin:0;font-weight:600;font-size:14px;opacity:.85}
+.rs-neon-art strong{font:800 clamp(28px,7vw,38px)/1 "Bricolage Grotesque",sans-serif;letter-spacing:-.03em;text-shadow:0 2px 18px rgba(0,0,0,.35)}
+.rs-neon-stub{background:rgba(255,255,255,.9);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-radius:0 0 26px 26px;padding:16px 20px 18px;border-top:2px dashed rgba(40,20,80,.25);color:#1b1035;-webkit-mask:radial-gradient(circle 14px at 0 0,transparent 98%,#000) left/51% 100% no-repeat,radial-gradient(circle 14px at 100% 0,transparent 98%,#000) right/51% 100% no-repeat;mask:radial-gradient(circle 14px at 0 0,transparent 98%,#000) left/51% 100% no-repeat,radial-gradient(circle 14px at 100% 0,transparent 98%,#000) right/51% 100% no-repeat}
+.rs-neon-stub dl{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 0 12px;text-align:left}
+.rs-neon-stub dt{font-size:11.5px;opacity:.6;font-weight:600}
+.rs-neon-stub dd{margin:0;font-weight:700;font-size:14px}
+.rs-barcode{display:block;width:100%;height:30px;fill:currentColor}
+
+/* Editorial: gallery ticket on dark */
+.rs-page[data-skin=editorial]{background:radial-gradient(70% 50% at 50% 0%,color-mix(in oklab,var(--rs-lift) 40%,transparent),transparent 70%),#151311}
+.rs-page[data-skin=editorial] .rs-copy h1{font:400 clamp(42px,10vw,78px)/1 "Bodoni Moda",Didot,serif;letter-spacing:-.02em;color:#f3eee6}
+.rs-page[data-skin=editorial] .rs-copy p{color:#b8b0a4}
+.rs-page[data-skin=editorial] .rs-brand{color:#cfc6b8;font-weight:500;letter-spacing:.04em}
+.rs-page[data-skin=editorial] .rs-stage:after,.rs-page[data-skin=editorial] .rs-stage:before{display:none}
+.rs-page[data-skin=editorial] .rs-sheet{background:#f4f1ec;border-radius:10px;box-shadow:0 30px 60px rgba(0,0,0,.5)}
+.rs-page[data-skin=editorial] .rs-sheet h2{font:400 28px "Bodoni Moda",Didot,serif}
+.rs-page[data-skin=editorial] .rs-field input,.rs-page[data-skin=editorial] .rs-field textarea,.rs-page[data-skin=editorial] .rs-choice{border-radius:2px;border-color:#d6cfc4}
+.rs-page[data-skin=editorial] .rs-cta{border-radius:2px;background:#1b1916;color:#f4f1ec;font:500 15px "DM Sans",sans-serif;letter-spacing:.08em;box-shadow:none}
+.rs-ed{position:relative;width:min(76vw,320px);padding:12px;border-radius:16px;background:var(--rs-accent);color:color-mix(in oklab,var(--rs-accent-ink) 92%,transparent);box-shadow:0 40px 70px rgba(0,0,0,.55),inset 0 0 0 1px rgba(255,255,255,.25);rotate:2deg;text-align:center}
+.rs-ed-photo{position:relative;aspect-ratio:1/.82;border-radius:10px;background:radial-gradient(70% 60% at 50% 30%,color-mix(in oklab,var(--rs-lift) 70%,white) 0%,transparent 60%),linear-gradient(160deg,var(--rs-lift),var(--rs-base));background-size:cover;background-position:center;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
+.rs-ed-photo i{position:absolute;width:20px;height:20px;border-radius:50%;background:color-mix(in oklab,var(--rs-accent) 60%,#fff)}
+.rs-ed-photo i:first-child{left:12px;top:12px}.rs-ed-photo i:last-child{right:12px;bottom:12px}
+.rs-ed-meta{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;margin:14px 6px 4px;font:400 22px "Bodoni Moda",serif}
+.rs-ed-meta hr{border:0;border-top:1px solid currentColor;opacity:.6;margin:0}
+.rs-ed-meta small{display:block;font:500 9px "DM Sans",sans-serif;letter-spacing:.1em;text-align:right}
+.rs-ed-brand{margin:10px 0 0;font:500 13px "Bodoni Moda",serif;letter-spacing:.12em;text-transform:uppercase}
+.rs-ed-line{margin:2px 0 12px;font:400 clamp(28px,7vw,36px)/1.05 "Bodoni Moda",serif;letter-spacing:-.01em}
+.rs-ed-stub{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center;border-top:2px dotted color-mix(in oklab,currentColor 55%,transparent);padding:12px 6px 4px;text-align:left}
+.rs-ed-stub span{font:600 12px "DM Sans",sans-serif;letter-spacing:.06em;display:flex;gap:6px;align-items:center;white-space:nowrap}
+.rs-ed-stub b{width:8px;height:8px;border-radius:50%;background:currentColor}
+.rs-ed .rs-barcode{height:26px}
+
+/* Reveal: the opened box with coupons rising out */
+.rs-reveal{position:relative;width:min(86vw,420px)}
+.rs-reveal .rs-box{width:100%;margin-top:120px}
+.rs-tag{position:absolute;z-index:3;display:inline-block;padding:16px 22px;border-radius:12px;font:800 clamp(18px,4.6vw,26px)/1.05 "Bricolage Grotesque",sans-serif;letter-spacing:-.02em;color:#fff;background:linear-gradient(160deg,color-mix(in oklab,var(--rs-accent) 55%,#ff5a4a),color-mix(in oklab,var(--rs-accent) 40%,#d8243a));box-shadow:0 18px 30px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.35);-webkit-mask:radial-gradient(circle 7px at 100% 50%,transparent 98%,#000);mask:radial-gradient(circle 7px at 100% 50%,transparent 98%,#000);max-width:62%}
+.rs-tag-a{left:28%;top:-4px;rotate:-8deg;animation:rs-float 5s ease-in-out infinite}
+.rs-tag-b{left:auto;right:2%;top:40px;rotate:9deg;font-size:clamp(14px,3.6vw,18px);animation:rs-float 5s ease-in-out -2.5s infinite}
+@keyframes rs-float{50%{translate:0 -10px}}
+.rs-page[data-skin=reveal]{background:radial-gradient(45% 40% at 70% 45%,color-mix(in oklab,var(--rs-accent) 30%,transparent),transparent 70%),radial-gradient(90% 70% at 30% 0%,color-mix(in oklab,var(--rs-lift) 70%,transparent),transparent 70%),color-mix(in oklab,var(--rs-base) 85%,black)}
+.rs-page[data-skin=reveal] .rs-copy h1{font:700 clamp(40px,9vw,72px)/1 "Bricolage Grotesque",sans-serif;letter-spacing:-.035em}
+.rs-page[data-skin=reveal] .rs-cta{border-radius:999px}
+@media(prefers-reduced-motion:reduce){.rs-tag{animation:none}}
+.rs-box[data-open=true] .rs-bx-inside{fill:color-mix(in oklab,var(--rs-accent) 60%,#fff3c4);opacity:1;filter:blur(1.5px)}
+.rs-ed-meta span:first-child{font-size:16px}
+.rs-ed-mono{position:absolute;inset:0;width:100%;height:100%;color:color-mix(in oklab,var(--rs-accent) 80%,white);mix-blend-mode:screen;opacity:.9}
+.rs-ed-photo{overflow:hidden}
+.rs-neon-art{position:relative}
+.rs-neon-mono{position:absolute;inset:0 0 auto;width:100%;height:78%}
+.rs-neon-art>p,.rs-neon-art>strong{position:relative}

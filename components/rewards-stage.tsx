@@ -13,7 +13,7 @@ export type StagePage = {
   name: string;
   customer_page: {
     title: string; copy: string; type: string; options?: string[]; answers?: string[]; question?: string; weights?: number[];
-    color?: string; gradientEnd?: string; accent?: string; artwork?: string; reward?: string | number; days?: number;
+    skin?: string; color?: string; gradientEnd?: string; accent?: string; artwork?: string; reward?: string | number; days?: number;
     collect?: string[]; fields?: string[]; phoneRequired?: boolean; eligibility?: string; redeemNote?: string; whatsapp?: string;
   };
 };
@@ -157,6 +157,98 @@ function Wheel({ prizes, weights, initial, rotation, phase, winner }: { prizes: 
   );
 }
 
+const LINE_ICONS: Record<string, string> = {
+  gift: "M-6 -1h12v8h-12zM-7 -4h14v3h-14zM0 -4v11M0 -4c-3-4-6-2-3.5 0M0 -4c3-4 6-2 3.5 0",
+  "%": "M-5 5 5 -5M-4 -3.5a1.6 1.6 0 1 0 .1 0M4 3.5a1.6 1.6 0 1 0 .1 0",
+  "₦": "M-4 6v-12l8 12v-12M-6 -1h12M-6 2h12",
+  star: "M0-6 1.8-1.9 6.2-1.8 2.7 1 3.9 5.4 0 2.8-3.9 5.4-2.7 1-6.2-1.8-1.8-1.9Z",
+};
+
+function splitLabel(p: string, max = 13) {
+  if (p.length <= max || !p.includes(" ")) return [p];
+  const words = p.split(" "); let best = [p], gap = 1e9;
+  for (let k = 1; k < words.length; k++) { const a = words.slice(0, k).join(" "), b = words.slice(k).join(" "), g = Math.abs(a.length - b.length); if (g < gap) { gap = g; best = [a, b]; } }
+  return best;
+}
+
+/** Flat, crafted wheels: Velvet (leather and gold inlay) and Pop (cream, bold numbers, hot jackpot). */
+function FlatWheel({ prizes, weights, rotation, phase, winner, skin }: { prizes: string[]; weights?: number[]; rotation: number; phase: "idle" | "spinning" | "won"; winner: number; skin: "velvet" | "pop" }) {
+  const n = Math.max(prizes.length, 2), R = 100, pop = skin === "pop";
+  const w = weights && weights.length === prizes.length ? weights : null;
+  const jackpot = w && new Set(w).size > 1 ? w.indexOf(Math.min(...w)) : -1;
+  const pt = (r: number, a: number) => `${(r * Math.cos(a)).toFixed(2)} ${(r * Math.sin(a)).toFixed(2)}`;
+  const cream = pop ? "color-mix(in oklab, var(--rs-accent) 10%, #fff8ee)" : "color-mix(in oklab, var(--rs-accent) 28%, #f6e9dc)";
+  const creamAlt = "color-mix(in oklab, var(--rs-accent) 24%, #ffeedd)";
+  const deep = "color-mix(in oklab, var(--rs-base) 86%, #7a0f1d)";
+  const gold = pop ? "color-mix(in oklab, var(--rs-accent) 70%, #b86a1a)" : "color-mix(in oklab, var(--rs-accent) 50%, #c99a4a)";
+  const brown = "color-mix(in oklab, var(--rs-base) 65%, #6b3a1f)";
+  const ink = (i: number) => (i === jackpot ? (pop ? "#fff" : "color-mix(in oklab, var(--rs-base) 80%, black)") : pop ? brown : i % 2 ? cream : "var(--rs-base)");
+  const segFill = (i: number) => (i === jackpot ? (pop ? `url(#rs-${skin}-hot)` : `url(#rs-velvet-gold)`) : pop ? (i % 2 ? creamAlt : cream) : i % 2 ? deep : cream);
+  const arcPath = (i: number) => { const a0 = (i / n) * 2 * Math.PI - Math.PI / 2, a1 = ((i + 1) / n) * 2 * Math.PI - Math.PI / 2; return `M0 0L${pt(R, a0)}A${R} ${R} 0 0 1 ${pt(R, a1)}Z`; };
+  return (
+    <div className="rs-wheel rs-flat" data-skin={skin} data-phase={phase} role="img" aria-label={`Prize wheel: ${prizes.join(", ")}`}>
+      <svg className="rs-disc" viewBox="-130 -128 260 268" style={{ transform: `rotate(${rotation}deg)` }} aria-hidden="true">
+        <defs>
+          <linearGradient id={`rs-${skin}-hot`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="color-mix(in oklab, var(--rs-accent) 45%, #ff3b2f)" /><stop offset="1" stopColor="color-mix(in oklab, var(--rs-accent) 35%, #ff2f9a)" /></linearGradient>
+          <filter id={`rs-${skin}-emboss`}><feDropShadow dx="0" dy=".5" stdDeviation=".35" floodColor="#000" floodOpacity=".3" /></filter>
+          <linearGradient id="rs-velvet-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="color-mix(in oklab, var(--rs-accent) 70%, #fff6dc)" /><stop offset=".5" stopColor="color-mix(in oklab, var(--rs-accent) 60%, #c99a4a)" /><stop offset="1" stopColor="color-mix(in oklab, var(--rs-accent) 55%, #8a5a1a)" /></linearGradient>
+          <pattern id="rs-velvet-grain" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".35" fill="#000" opacity=".09" /><circle cx="3.6" cy="3.2" r=".3" fill="#fff" opacity=".08" /></pattern>
+          <radialGradient id={`rs-${skin}-vignette`} cx="0" cy="0" r={R} gradientUnits="userSpaceOnUse"><stop offset=".7" stopColor="#000" stopOpacity="0" /><stop offset="1" stopColor="#000" stopOpacity={pop ? 0.06 : 0.18} /></radialGradient>
+        </defs>
+        {prizes.map((_, i) => <path key={i} d={arcPath(i)} fill={segFill(i)} />)}
+        {!pop && prizes.map((_, i) => <path key={"g" + i} d={arcPath(i)} fill="url(#rs-velvet-grain)" />)}
+        <circle r={R} fill={`url(#rs-${skin}-vignette)`} />
+        {prizes.map((p, i) => {
+          const a0 = (i / n) * 2 * Math.PI - Math.PI / 2, a1 = ((i + 1) / n) * 2 * Math.PI - Math.PI / 2, deg = (((a0 + a1) / 2) * 180) / Math.PI;
+          const m = pop ? p.match(/^(\d+)\s*%\s*(.*)$/) : null;
+          const lines = m ? [] : splitLabel(p, pop ? 13 : 9);
+          const longest = Math.max(1, ...lines.map((l) => l.length));
+          const size = pop ? Math.min(12.5, 92 / longest) : Math.min(13, 90 / longest);
+          const up = Math.sin(((a0 + a1) / 2)) > 0.05;
+          const c = ink(i), icon = glyph(p);
+          return (
+            <g key={"t" + i} transform={`rotate(${deg}) translate(${pop ? 62 : 60} 0) rotate(${up ? -90 : 90})`} fill={c} filter={`url(#rs-${skin}-emboss)`}>
+              {!pop && <path d={LINE_ICONS[icon]} transform={`translate(0 ${-lines.length * size * 0.56 - 11}) scale(1.35)`} fill="none" stroke={c} strokeWidth="1" strokeLinecap="round" strokeLinejoin="round" />}
+              {m ? <>
+                <text textAnchor="middle" y="0" fontFamily="'Archivo Black', 'Bricolage Grotesque', sans-serif" fontSize="24" letterSpacing="-.5">{m[1]}<tspan fontSize="12" dy="-9">%</tspan></text>
+                <text textAnchor="middle" y="13" fontFamily="'Archivo Black', 'Bricolage Grotesque', sans-serif" fontSize="9.5" letterSpacing=".8">{(m[2] || "off").toUpperCase()}</text>
+              </> : lines.map((l, k) => <text key={k} textAnchor="middle" dominantBaseline="middle" y={(k - (lines.length - 1) / 2) * size * 1.12} fontFamily={pop ? "'Archivo Black', 'Bricolage Grotesque', sans-serif" : "'Cormorant Garamond', Georgia, serif"} fontWeight={pop ? 400 : 700} fontSize={size} letterSpacing={pop ? ".4" : ".15"}>{pop ? l.toUpperCase() : l}</text>)}
+            </g>
+          );
+        })}
+        {prizes.map((_, i) => { const a = (i / n) * 2 * Math.PI - Math.PI / 2; return <line key={"d" + i} x1="0" y1="0" x2={(R * Math.cos(a)).toFixed(2)} y2={(R * Math.sin(a)).toFixed(2)} stroke={gold} strokeWidth={pop ? 0.7 : 1.3} opacity={pop ? 0.55 : 1} />; })}
+        {phase === "won" && winner >= 0 && winner < n && <path className="rs-win-seg" d={arcPath(winner)} fill="#fff" />}
+      </svg>
+      <svg className="rs-top" viewBox="-130 -128 260 268" aria-hidden="true">
+        <defs>
+          <radialGradient id={`rs-${skin}-knob`} cx=".35" cy=".3" r=".9"><stop offset="0" stopColor="#fff7df" /><stop offset=".45" stopColor={gold} /><stop offset="1" stopColor="color-mix(in oklab, var(--rs-accent) 35%, #3a2208)" /></radialGradient>
+          <filter id={`rs-${skin}-soft`} x="-40%" y="-40%" width="180%" height="180%"><feDropShadow dx="0" dy="6" stdDeviation="7" floodColor="#000" floodOpacity=".4" /></filter>
+        </defs>
+        {pop ? <>
+          <circle r={R + 7} fill="none" stroke={cream} strokeWidth="13" />
+          <circle r={R + 1} fill="none" stroke={gold} strokeWidth="2.2" />
+          <circle r={R + 13.2} fill="none" stroke={brown} strokeWidth="1" opacity=".4" />
+          {prizes.map((_, i) => { const a = (i / n) * 2 * Math.PI - Math.PI / 2, x = (R + 7) * Math.cos(a), y = (R + 7) * Math.sin(a); return <g key={i} filter={`url(#rs-${skin}-soft)`}><circle cx={x} cy={y} r="5.6" fill="#fff" /><circle cx={x} cy={y} r="4.3" fill="color-mix(in oklab, var(--rs-accent) 70%, #ff8a00)" /><circle cx={x - 1.3} cy={y - 1.4} r="1.4" fill="#fff" opacity=".85" /></g>; })}
+        </> : <>
+          <circle r={R + 1.2} fill="none" stroke={gold} strokeWidth="2.6" />
+          <circle r={R + 5.2} fill="none" stroke="color-mix(in oklab, var(--rs-base) 70%, black)" strokeWidth="5.4" />
+          <circle r={R + 8.6} fill="none" stroke={gold} strokeWidth="1.4" />
+        </>}
+        <g filter={`url(#rs-${skin}-soft)`}>
+          {pop ? <><circle r="25" fill="color-mix(in oklab, var(--rs-accent) 55%, #ffe1a6)" /><circle r="22" fill={`url(#rs-pop-hub)`} /></>
+            : <><circle r="21" fill={cream} /><circle r="20" fill="none" stroke={gold} strokeWidth="1" /><circle r="12.5" fill={`url(#rs-${skin}-knob)`} /><circle cx="-3.6" cy="-4.2" r="3" fill="#fff" opacity=".65" /></>}
+        </g>
+        {pop && <defs><radialGradient id="rs-pop-hub" cx=".4" cy=".3" r=".9"><stop offset="0" stopColor="color-mix(in oklab, var(--rs-base) 50%, #8a4a22)" /><stop offset="1" stopColor="color-mix(in oklab, var(--rs-base) 65%, #2a1306)" /></radialGradient></defs>}
+        {pop && <text textAnchor="middle" dominantBaseline="central" fill="#fff" fontFamily="'Archivo Black', sans-serif" fontSize="10.5" letterSpacing=".6">SPIN</text>}
+        <g transform={`translate(0 ${pop ? -118 : -112})`} filter={`url(#rs-${skin}-soft)`}>
+          {pop ? <><path d="M0 22 L-12 6 A14 14 0 1 1 12 6 Z" fill="color-mix(in oklab, var(--rs-base) 62%, #3b1d0b)" stroke={cream} strokeWidth="1.6" /><circle cy="-2" r="4.4" fill="#fff" opacity=".3" /></>
+            : <><path d="M0 18 L-8.5 1 A9.5 9.5 0 1 1 8.5 1Z" fill={`url(#rs-${skin}-knob)`} /><circle cy="-2.5" r="2.4" fill="color-mix(in oklab, var(--rs-base) 70%, black)" /></>}
+        </g>
+      </svg>
+    </div>
+  );
+}
+
 function GiftBox({ open }: { open: boolean }) {
   const metal = (k: number) => `color-mix(in oklab, var(--rs-accent) ${100 - Math.abs(k)}%, ${k > 0 ? "white" : "black"})`;
   return (
@@ -176,7 +268,7 @@ function GiftBox({ open }: { open: boolean }) {
           <path d="M-78 -12 L52 -12 L52 94 L-78 94 Z" fill="url(#rs-bx-front)" />
           <path d="M52 -12 L82 -30 L82 76 L52 94 Z" fill="url(#rs-bx-side)" />
           <path d="M-78 -12 L52 -12 L82 -30 L-48 -30 Z" fill="color-mix(in oklab, var(--rs-lift) 30%, black)" />
-          <path d="M-70 -14 L48 -14 L72 -28 L-46 -28 Z" fill="#000" opacity=".35" />
+          <path className="rs-bx-inside" d="M-70 -14 L48 -14 L72 -28 L-46 -28 Z" fill="#000" opacity=".35" />
           <path d="M-22 -12 L-4 -12 L-4 94 L-22 94 Z" fill="url(#rs-bx-rib)" />
           <path d="M62 -18 L72 -24 L72 82 L62 88 Z" fill="url(#rs-bx-rib)" opacity=".75" />
           <path d="M-78 -12 L52 -12" stroke="#000" strokeOpacity=".25" strokeWidth="2" />
@@ -219,6 +311,38 @@ function GoldenTicket({ name, line, kind }: { name: string; line: string; kind: 
   );
 }
 
+function SkinTicket({ skin, name, line, kind, art }: { skin: string; name: string; line: string; kind: string; art?: string }) {
+  const serial = name.replace(/[^A-Za-z]/g, "").slice(0, 3).toUpperCase().padEnd(3, "X") + String(Math.abs([...line].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)) % 100000).padStart(5, "0");
+  const bars: React.ReactNode[] = []; let x = 0;
+  for (let i = 0; i < 42; i++) { const w = 1 + ((serial.charCodeAt(i % serial.length) * (i + 3)) % 3); if (i % 2 === 0) bars.push(<rect key={i} x={x} y="0" width={w} height="28" />); x += w + 0.8; }
+  const barcode = <svg className="rs-barcode" viewBox={`0 0 ${x.toFixed(1)} 28`} preserveAspectRatio="none" aria-hidden="true">{bars}</svg>;
+  if (skin === "editorial") return (
+    <div className="rs-ed" aria-hidden="true">
+      <div className="rs-ed-photo" style={art ? { backgroundImage: `url(${art})` } : undefined}>{!art && <svg className="rs-ed-mono" viewBox="0 0 200 164" aria-hidden="true"><g fill="none" stroke="currentColor" strokeWidth=".5" opacity=".35">{Array.from({ length: 9 }, (_, k) => <path key={k} d={`M${-20 + k * 30} 170 Q100 ${40 - k * 4} ${220 - k * 30} 170`} />)}</g><text x="100" y="118" textAnchor="middle" fontFamily="'Bodoni Moda', Didot, serif" fontSize="120" fill="currentColor">{name.trim()[0]?.toUpperCase()}</text></svg>}<i /><i /></div>
+      <div className="rs-ed-meta"><span>No.</span><hr /><span>{serial.slice(3)}<small>Admit one</small></span></div>
+      <p className="rs-ed-brand">{name}</p>
+      <p className="rs-ed-line">{line}</p>
+      <div className="rs-ed-stub"><span><b /> {kind}</span>{barcode}</div>
+    </div>
+  );
+  if (skin === "neon") return (
+    <div className="rs-neon" aria-hidden="true">
+      <div className="rs-neon-art" style={art ? { backgroundImage: `linear-gradient(180deg,transparent 40%,rgba(0,0,0,.55)),url(${art})` } : undefined}>{!art && <svg className="rs-neon-mono" viewBox="0 0 200 200" aria-hidden="true"><defs><filter id="rs-neon-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter></defs><g fill="none" stroke="#fff" filter="url(#rs-neon-glow)">{[70, 52, 34].map((r, k) => <circle key={r} cx="100" cy="92" r={r} strokeWidth={k === 0 ? 1.2 : .7} opacity={0.9 - k * 0.25} strokeDasharray={k === 1 ? "4 6" : undefined} />)}</g><text x="100" y="92" textAnchor="middle" dominantBaseline="central" fontFamily="'Bricolage Grotesque', sans-serif" fontWeight="800" fontSize="62" fill="#fff" filter="url(#rs-neon-glow)">{name.trim()[0]?.toUpperCase()}</text></svg>}<p>{name}</p><strong>{line}</strong></div>
+      <div className="rs-neon-stub"><dl><div><dt>Pass</dt><dd>{kind}</dd></div><div><dt>Number</dt><dd>{serial}</dd></div></dl>{barcode}</div>
+    </div>
+  );
+  if (skin === "velvet") return (
+    <div className="rs-vel" aria-hidden="true"><div className="rs-vel-in"><p className="rs-vel-brand">{name}</p><span className="rs-vel-rule" /><p className="rs-vel-line">{line}</p><span className="rs-vel-rule" /><p className="rs-vel-kind">{kind}</p></div></div>
+  );
+  if (skin === "reveal") return (
+    <div className="rs-reveal" aria-hidden="true">
+      <span className="rs-tag rs-tag-a">{line}</span><span className="rs-tag rs-tag-b">{kind}</span>
+      <GiftBox open />
+    </div>
+  );
+  return <GoldenTicket name={name} line={line} kind={kind} />;
+}
+
 function confetti(colours: string[]) {
   if (typeof window === "undefined" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const c = document.createElement("canvas"); c.className = "rs-confetti"; document.body.append(c);
@@ -235,6 +359,7 @@ function confetti(colours: string[]) {
 
 export function RewardsStage({ page, submit, demo }: { page: StagePage; submit: (body: Record<string, unknown>) => Promise<Result>; demo?: boolean }) {
   const d = page.customer_page;
+  const skin = ["velvet", "pop", "neon", "editorial", "reveal"].includes(d.skin || "") ? (d.skin as string) : "showcase";
   const base = hex(d.color, "#252044"), lift = hex(d.gradientEnd, ""), accent = hex(d.accent, "#ffd701");
   const ink = light(base) ? "#1d1712" : "#fff8ee";
   const style = { "--rs-base": base, "--rs-lift": lift || `color-mix(in oklab, ${base} 70%, ${light(base) ? "black" : "white"} 18%)`, "--rs-accent": accent, "--rs-ink": ink, "--rs-accent-ink": light(accent) ? "#1d1712" : "#fff" } as React.CSSProperties;
@@ -290,7 +415,10 @@ export function RewardsStage({ page, submit, demo }: { page: StagePage; submit: 
     finally { setBusy(false); }
   }
 
-  const centre = d.type === "Spin wheel" ? <Wheel prizes={options} weights={d.weights} initial={initial} rotation={rotation} phase={phase} winner={winner} />
+  const passKind = ({ Waitlist: "Early access pass", Event: "Guest pass", Offer: "Offer voucher", Feedback: "Thank-you voucher", Referral: "Reward voucher", Loyalty: "Loyalty card", Advocates: "Advocate pass" } as Record<string, string>)[d.type] ?? "Reward pass";
+  const passLine = d.reward ? String(d.reward) : d.type === "Event" ? "Your seat is waiting" : d.type === "Waitlist" ? "First in line" : "Something good inside";
+  const centre = d.type === "Spin wheel" ? (skin === "velvet" || skin === "pop" ? <FlatWheel skin={skin} prizes={options} weights={d.weights} rotation={rotation} phase={phase} winner={winner} /> : <Wheel prizes={options} weights={d.weights} initial={initial} rotation={rotation} phase={phase} winner={winner} />)
+    : skin !== "showcase" && d.type !== "Mystery box" ? <SkinTicket skin={skin} name={page.name} art={d.artwork} kind={["Quiz", "Reward menu"].includes(d.type) ? (d.type === "Quiz" ? "Your match awaits" : "Pick your treat") : passKind} line={["Quiz", "Reward menu"].includes(d.type) ? d.question || d.title : passLine} />
     : d.type === "Mystery box" ? <GiftBox open={boxOpen} />
     : d.artwork ? <img className="rs-art" src={d.artwork} alt="" />
     : ["Quiz", "Reward menu"].includes(d.type) ? <GoldenTicket name={page.name} kind={d.type === "Quiz" ? "Your match awaits" : "Pick your treat"} line={d.question || d.title} />
@@ -323,7 +451,7 @@ export function RewardsStage({ page, submit, demo }: { page: StagePage; submit: 
   );
 
   return (
-    <div className="rs-page" style={style} data-light={light(base) || undefined}>
+    <div className="rs-page" style={style} data-skin={skin} data-light={light(base) || undefined}>
       <div className="rs-grid">
         <p className="rs-brand">{page.name}{demo ? <span className="rs-demo">Sample preview</span> : null}</p>
         <div className="rs-copy"><h1>{d.title}</h1><p>{d.copy}</p></div>

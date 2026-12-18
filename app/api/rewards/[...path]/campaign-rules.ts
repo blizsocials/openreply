@@ -32,7 +32,7 @@ export function config(input:Record<string,unknown>) {
  let whatsapp=String(input.whatsapp??"").replace(/\D/g,"");if(whatsapp.startsWith("0")&&whatsapp.length===11)whatsapp="234"+whatsapp.slice(1);if(whatsapp&&!/^[0-9]{10,15}$/.test(whatsapp))return null;
  const countries=Array.isArray(input.countries)?[...new Set(input.countries.map(x=>String(x).replace(/\D/g,"")).filter(x=>/^[1-9][0-9]{0,2}$/.test(x)))].slice(0,5):[];
  const design:Record<string,string|number|boolean>={};
- for(const [field,allowed] of Object.entries({layout:["split","banner","poster","action","quiet"],finish:["paper","night","soft","clean"],alignment:["left","center"],density:["compact","balanced","spacious"],artFocus:["top","center","bottom"]})){
+ for(const [field,allowed] of Object.entries({layout:["split","banner","poster","action","quiet"],finish:["paper","night","soft","clean"],alignment:["left","center"],density:["compact","balanced","spacious"],artFocus:["top","center","bottom"],skin:["classic","showcase","velvet","pop","neon","editorial","reveal"]})){
    const value=trimmed(input[field],32);if(allowed.includes(value))design[field]=value;
  }
  for(const field of ["headingFont","bodyFont"]){const value=trimmed(input[field],50);if(/^[a-zA-Z0-9 -]+$/.test(value))design[field]=value}

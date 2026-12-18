@@ -168,3 +168,4 @@
 .reward-skeleton div{height:220px;border-radius:24px;background:linear-gradient(90deg,#ebe7df 0%,#f6f3ee 50%,#ebe7df 100%);background-size:200% 100%;animation:rewardShimmer 1.2s infinite}
 .reward-skeleton div:nth-child(2){height:64px}.reward-skeleton div:nth-child(3){height:300px}
 @keyframes rewardShimmer{to{background-position:-200% 0}}
+.reward-preview{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;object-position:top;background:#111}
