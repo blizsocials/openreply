@@ -14,12 +14,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Install PostgreSQL 17 client
+      - name: Install PostgreSQL 18 client
         run: |
           sudo install -d /usr/share/postgresql-common/pgdg
           sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
           echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
-          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-17
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-18
       - name: Dump and encrypt
         env:
           AUTOMATIONS: ${{ secrets.AUTOMATIONS_DATABASE_URL }}
@@ -33,7 +33,7 @@ jobs:
           for name in AUTOMATIONS ACADEMY; do
             url="${!name}"
             [ -n "$url" ] || { echo "Skipping $name: secret not set"; continue; }
-            /usr/lib/postgresql/17/bin/pg_dump "$url" --format=custom --no-owner --no-privileges -f "$name.dump"
+            /usr/lib/postgresql/18/bin/pg_dump "$url" --format=custom --no-owner --no-privileges -f "$name.dump"
             gpg --batch --yes --pinentry-mode loopback --passphrase "$PASS" --symmetric --cipher-algo AES256 -o "out/$name-$day.dump.gpg" "$name.dump"
             rm "$name.dump"
           done
