@@ -28,6 +28,7 @@ const goals=[["Get leads","Collect names and WhatsApp numbers"],["Drive sales","
 type CampaignPage = {name:string;revision?:number;customer_page:CampaignDesign & {title:string;copy:string;type:string;question?:string;options?:string[];answers?:string[];reward?:string|number;days?:number;collect?:string[];fields?:string[];phoneRequired?:boolean;eligibility?:string;redeem?:string;redeemNote?:string;perPerson?:number;whatsapp?:string;color?:string;accent?:string;gradientEnd?:string;sampleId?:string;artwork?:string}};
 type Mode = {mode:"staff"} | {mode:"review"|"customer";linkKey:string};
 const api="/api/rewards";
+const inDays=(n:number)=>new Date(Date.now()+n*86400000);
 const card="rounded-2xl border bg-white p-6";
 const field="mb-4 mt-1 block w-full rounded-lg border p-3";
 const button="my-2 mr-2 rounded-lg bg-amber-300 px-4 py-3 font-semibold text-black disabled:opacity-50";
@@ -70,6 +71,7 @@ function Staff(){
  const [gradient,setGradient]=useState("");
  const [artwork,setArtwork]=useState("");
  const [artReading,setArtReading]=useState(false);
+ const [error,setError]=useState("");
  function uploadArtwork(file:File|undefined){
   if(!file)return;
   if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>500000){setError("Choose a PNG, JPG or WebP under 500 KB.");return}
@@ -86,7 +88,6 @@ function Staff(){
  const [formKey,setFormKey]=useState(0);
  const [coupon,setCoupon]=useState<{code:string;result:Record<string,unknown>}|null>(null);
  useEffect(()=>{void Promise.resolve().then(()=>setStats(null));if(view==="Report"&&campaignId)void request<Stats>("/staff/"+campaignId+"/stats").then(setStats).catch(e=>setError(message(e)))},[view,campaignId]);
- const [error,setError]=useState("");
  const [brandName,setBrandName]=useState("");const [badge,setBadge]=useState("");const [logo,setLogo]=useState("");const [art2,setArt2]=useState("");const [art3,setArt3]=useState("");
  function readImage(file:File|undefined,max:number,done:(v:string)=>void){if(!file)return;if(!["image/png","image/jpeg","image/webp","image/svg+xml"].includes(file.type)||file.size>max){setError(`Choose a PNG, JPG, WebP${max<300000?" or SVG":""} under ${Math.round(max/1000)} KB.`);return}const r=new FileReader();r.onload=()=>done(String(r.result));r.readAsDataURL(file)}
  function applySample(sample:typeof samples[number]){const raw="skin" in sample&&typeof sample.skin==="string"?sample.skin:"showcase";setSelectedSample(sample);setSkin(raw);setKind(sample.type);setLook(defaultsFor(sample.id.replace(/-classic$/,"")));setColour(sample.color);setAccent(sample.accent);setGradient(sample.gradientEnd);setArtwork("");setArt2("");setArt3("");setLogo("");setBrandName("");setBadge("badge" in sample&&typeof sample.badge==="string"?sample.badge:"");setView("Setup")}
@@ -95,7 +96,7 @@ function Staff(){
  const refresh=()=>request<Portfolio>("/staff").then(setPortfolio);
  useEffect(()=>{
   const id=new URLSearchParams(window.location.search).get("campaign");
-  if(id){setCampaignId(id);setShowQa(true);setView("Customer page")}
+  if(id)void Promise.resolve().then(()=>{setCampaignId(id);setShowQa(true);setView("Customer page")});
  },[]);
  useEffect(()=>{void request<Portfolio>("/staff").then(setPortfolio).catch(e=>setError(message(e)))},[]);
  async function run(work:()=>Promise<void>){
@@ -342,7 +343,7 @@ function External({mode,linkKey,sampleDemo}:{mode:"review"|"customer";linkKey:st
   {error&&<p role="alert">{error}</p>}
   {mode==="customer"&&design?.type==="Spin wheel"&&<PrizeWheel prizes={design.options||[]} rotation={rotation} spinning={spinning} winner={winner}/>}
   {mode==="customer"&&design?.type==="Mystery box"&&<div className="reward-box" data-open={boxOpen}><div className="reward-box-object" aria-hidden="true"><div className="reward-box-lid"/></div><p>{boxOpen?"Reward revealed":"Sealed mystery box"}</p></div>}
-  {done&&mode==="customer"&&winCode?<div role="status" className="reward-win"><p className="reward-win-kicker">You won</p><p className="reward-win-prize">{winCode.reward}</p><button type="button" className="reward-win-code" onClick={()=>{void navigator.clipboard?.writeText(winCode.code);setCopiedCode(true)}} aria-label="Copy claim code">{winCode.code}<small>{copiedCode?"Copied":"Tap to copy"}</small></button>{design?.days&&<p className="reward-win-meta">Valid until {new Date(Date.now()+Number(design.days)*86400000).toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric"})}. Screenshot this screen to keep your code.</p>}</div>:done&&<p role="status" className="reward-receipt">{done}</p>}
+  {done&&mode==="customer"&&winCode?<div role="status" className="reward-win"><p className="reward-win-kicker">You won</p><p className="reward-win-prize">{winCode.reward}</p><button type="button" className="reward-win-code" onClick={()=>{void navigator.clipboard?.writeText(winCode.code);setCopiedCode(true)}} aria-label="Copy claim code">{winCode.code}<small>{copiedCode?"Copied":"Tap to copy"}</small></button>{design?.days&&<p className="reward-win-meta">Valid until {inDays(Number(design.days)).toLocaleDateString("en-GB",{day:"numeric",month:"long",year:"numeric"})}. Screenshot this screen to keep your code.</p>}</div>:done&&<p role="status" className="reward-receipt">{done}</p>}
   {done&&mode==="customer"&&design?.redeemNote&&!refLink&&<p className="reward-receipt">{design.redeemNote}</p>}
   {done&&mode==="customer"&&!refLink&&typeof navigator!=="undefined"&&<button type="button" className="reward-share" onClick={()=>{const url=window.location.origin+window.location.pathname;const text=(design?.title||"")+" from "+(page?.name||"");if(navigator.share)void navigator.share({title:text,url}).catch(()=>undefined);else window.open("https://wa.me/?text="+encodeURIComponent(text+" "+url),"_blank")}}>Tell a friend about this</button>}
   {done&&mode==="customer"&&design?.whatsapp&&winCode&&<a className={button} target="_blank" rel="noopener" href={"https://wa.me/"+design.whatsapp+"?text="+encodeURIComponent("Hi "+(page?.name||"")+", I just won "+winCode.reward+" in your "+(design.title||"")+" campaign. My claim code is "+winCode.code+".")}>Claim on WhatsApp</a>}

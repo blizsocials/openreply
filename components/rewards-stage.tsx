@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./rewards-stage.css";
 import { PremiumStage, PREMIUM_SKINS } from "./rewards-premium";
+const inDays = (n: number) => new Date(Date.now() + n * 86400000);
 
 export type StagePage = {
   name: string;
@@ -413,7 +414,7 @@ function ClassicStage({ page, submit, demo }: { page: StagePage; submit: (body: 
         setBoxOpen(true);
         if (!reduce) await new Promise((res) => setTimeout(res, 1100));
       }
-      if (d.days) setValidUntil(new Date(Date.now() + Number(d.days) * 86400000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }));
+      if (d.days) setValidUntil(inDays(Number(d.days)).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }));
       setResult({ ...r, name: String(f.get("name") || "").split(" ")[0] });
       if (r.code) confetti([accent, ink, "#ffffff"]);
     } catch (err) { setError(err instanceof Error ? err.message : "Something went wrong. Try again."); }

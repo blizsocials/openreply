@@ -54,6 +54,7 @@ export function CampaignArtwork({ uploaded, index, className="" }: {uploaded?:st
   return <div aria-hidden="true" className={"reward-art reward-art-sample "+className} data-art={index}/>;
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- samples and live campaigns share this loose shape
 export function TemplateArtwork({ campaign }: {campaign:any}){
  if(campaign.artwork||campaign.artIndex!=null)return <CampaignArtwork uploaded={campaign.artwork} index={campaign.artIndex}/>;
  if(!campaign.visual)return null;
