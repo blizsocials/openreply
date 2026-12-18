@@ -6,6 +6,7 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
+import { EMAIL_TEMPLATES } from "@/lib/growth/email-templates";
 import { api, Box, ClientSelect, Ghost, Msg, Stat, Tabs, useClients, useLoad, when, Yellow } from "@/components/growth/ui";
 import { type Block, renderEmail } from "@/lib/growth/email-render";
 
@@ -194,6 +195,10 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
 
           <Box className="space-y-2">
             <p className="text-sm font-semibold">Content</p>
+            {draft && <div className="rounded-xl border border-border bg-[#FFF8D6] p-3">
+              <p className="text-xs font-semibold">Start from a ready-made email</p>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">{EMAIL_TEMPLATES.map((t) => <button key={t.id} type="button" className="rounded-lg border border-border bg-white p-3 text-left text-xs hover:border-black" onClick={() => { if (c.blocks.length && !window.confirm(`Replace this draft with the "${t.name}" template?`)) return; set({ subject: t.subject, preheader: t.preheader, blocks: t.blocks.map((b) => ({ ...b })) }); setNote(`"${t.name}" loaded. Change every part in [square brackets], then send yourself a test.`); }}><b className="block text-sm">{t.name}</b><span className="text-muted">{t.use}</span></button>)}</div>
+            </div>}
             {draft && <label className="grid gap-1 rounded-xl border border-border bg-[#F4F2EC] p-3 text-xs font-semibold">Upload an HTML design
               <input className="w-full font-normal" type="file" accept=".html,.htm,text/html" disabled={importing} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void importDesign(file); }} />
               <span className="font-normal text-muted">Use an email template with inline styles and HTTPS image links. The upload replaces this draft’s content.</span>
