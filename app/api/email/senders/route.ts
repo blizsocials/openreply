@@ -10,6 +10,7 @@ const PRESETS: Record<string, { host: string; port: number; limit: number }> = {
   brevo: { host: "smtp-relay.brevo.com", port: 587, limit: 300 },
   gmail: { host: "smtp.gmail.com", port: 465, limit: 450 },
   zoho: { host: "smtp.zoho.com", port: 465, limit: 200 },
+  mailjet: { host: "in-v3.mailjet.com", port: 587, limit: 200 },
   ses: { host: "email-smtp.us-east-1.amazonaws.com", port: 465, limit: 2000 },
 };
 

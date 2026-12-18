@@ -316,10 +316,13 @@ const PRESETS = [
   ["brevo", "Brevo (free: 300 a day)", "Create a free account at brevo.com, verify your domain under Senders, then copy the SMTP login and key from SMTP and API."],
   ["gmail", "Gmail / Google Workspace (free: about 500 a day)", "Use an app password from myaccount.google.com/apppasswords. Best for small lists only."],
   ["zoho", "Zoho Mail (free plan)", "Use your Zoho address and an app-specific password."],
+  ["mailjet", "Mailjet (free: 200 a day)", "Create a free account at mailjet.com, verify your domain, then use the API key as username and the secret key as password."],
   ["ses", "Amazon SES (cheapest at scale: $0.10 per 1,000)", "Create SMTP credentials in the SES console. Needs an AWS account and production access."],
   ["resend", "Resend (free: 100 a day)", "Paste an API key from resend.com/api-keys."],
   ["custom", "Other SMTP server", "Any provider's SMTP host, port, username and password."],
 ] as const;
+
+const POOL_TIP = "Tip: add several free senders that use the same from address (for example a Brevo, a Mailjet and a Resend account all sending as hello@yourdomain.com). When one reaches its daily limit, the next carries on, so a big list still goes out today.";
 
 function Senders() {
   const { data, error, reload } = useLoad<Sender[]>("/api/email/senders");
@@ -332,6 +335,7 @@ function Senders() {
   const inp = "h-9 rounded-lg border border-border px-2 text-sm";
   return (
     <div className="space-y-3">
+      <p className="rounded-xl border border-border bg-[#FFF8D6] p-3 text-xs">{POOL_TIP}</p>
       <Box>
         <p className="text-sm font-semibold">Cheapest way to send</p>
         <p className="mt-1 text-sm text-muted">Start every client on a free Brevo account: 300 emails a day each, and the tool spreads bigger lists over several days by itself. When a client grows past that, switch them to Amazon SES at about ₦160 per 1,000 emails. Each client sends from their own domain, so their reputation stays theirs.</p>

@@ -61,15 +61,24 @@ export async function processEmailQueue() {
   let sentNow = 0;
   for (const c of due) {
     if (c.status === "SCHEDULED") await prisma.emailCampaign.update({ where: { id: c.id }, data: { status: "SENDING" } });
-    const sender = c.senderId ? await prisma.emailSender.findUnique({ where: { id: c.senderId } }) : null;
-    if (!sender) {
+    const chosen = c.senderId ? await prisma.emailSender.findUnique({ where: { id: c.senderId } }) : null;
+    if (!chosen) {
       await prisma.emailCampaign.update({ where: { id: c.id }, data: { status: "FAILED" } });
       continue;
     }
     const day = today();
+    const roomOf = (x: { sentDay: string | null; sentToday: number; dailyLimit: number }) => Math.max(0, x.dailyLimit - (x.sentDay === day ? x.sentToday : 0));
+    // Free senders share the load: when the chosen one is out of today's quota, any other
+    // sender in this workspace with the same from address carries on (several free accounts
+    // sending as one address), so a big list goes out today instead of over several days.
+    let sender = chosen;
+    if (!roomOf(chosen)) {
+      const pool = await prisma.emailSender.findMany({ where: { workspaceId: c.workspaceId, fromEmail: chosen.fromEmail, id: { not: chosen.id } }, orderBy: { createdAt: "asc" } });
+      sender = pool.find((x) => roomOf(x) > 0) ?? chosen;
+    }
     const usedToday = sender.sentDay === day ? sender.sentToday : 0;
-    const room = Math.max(0, sender.dailyLimit - usedToday);
-    if (!room) continue; // daily limit reached; carries on tomorrow
+    const room = roomOf(sender);
+    if (!room) continue; // every sender for this address is at its daily limit; carries on tomorrow
     const batch = await prisma.emailSend.findMany({ where: { campaignId: c.id, status: "QUEUED" }, take: Math.min(room, 40) });
     if (!batch.length) {
       await prisma.emailCampaign.update({ where: { id: c.id }, data: { status: "SENT", sentAt: c.sentAt ?? new Date() } });
