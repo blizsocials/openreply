@@ -42,3 +42,18 @@ describe("rewards growth rules", () => {
     expect(contact(page, {})).toBeNull();
   });
 });
+
+describe("premium designs", () => {
+  it("keeps premium skin, tiers, badge and brand name, and lets optional questions be skipped", () => {
+    const page = config({ type: "Waitlist", title: "Be a founding parent", copy: "Join the list", skin: "pass", badge: "Launching soon", brandName: "Schoolhub", tiers: ["Guest | Seat", "VIP | Front"], collect: ["name", "phone"], fields: ["Child's class (optional)", "City"] });
+    expect(page?.skin).toBe("pass");
+    expect(page?.badge).toBe("Launching soon");
+    expect(page?.brandName).toBe("Schoolhub");
+    expect(page?.tiers).toBe("Guest | Seat\nVIP | Front");
+    expect(contact(page!, { name: "Ada", phone: "08031234567", answers: { City: "Lagos" } })?.answers).toEqual({ City: "Lagos" });
+    expect(contact(page!, { name: "Ada", phone: "08031234567", answers: {} })).toBeNull();
+  });
+  it("rejects a logo that is not an image", () => {
+    expect(config({ type: "Waitlist", title: "T", copy: "C", logo: "data:text/html;base64,PGI+" })).toBeNull();
+  });
+});

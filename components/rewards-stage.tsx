@@ -8,6 +8,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./rewards-stage.css";
+import { PremiumStage, PREMIUM_SKINS } from "./rewards-premium";
 
 export type StagePage = {
   name: string;
@@ -357,7 +358,11 @@ function confetti(colours: string[]) {
   })();
 }
 
-export function RewardsStage({ page, submit, demo }: { page: StagePage; submit: (body: Record<string, unknown>) => Promise<Result>; demo?: boolean }) {
+export function RewardsStage(props: { page: StagePage; submit: (body: Record<string, unknown>) => Promise<Result>; demo?: boolean }) {
+  return PREMIUM_SKINS.includes(props.page.customer_page.skin || "") ? <PremiumStage {...props} /> : <ClassicStage {...props} />;
+}
+
+function ClassicStage({ page, submit, demo }: { page: StagePage; submit: (body: Record<string, unknown>) => Promise<Result>; demo?: boolean }) {
   const d = page.customer_page;
   const skin = ["velvet", "pop", "neon", "editorial", "reveal"].includes(d.skin || "") ? (d.skin as string) : "showcase";
   const base = hex(d.color, "#252044"), lift = hex(d.gradientEnd, ""), accent = hex(d.accent, "#ffd701");

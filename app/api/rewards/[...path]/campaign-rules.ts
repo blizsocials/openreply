@@ -32,13 +32,20 @@ export function config(input:Record<string,unknown>) {
  let whatsapp=String(input.whatsapp??"").replace(/\D/g,"");if(whatsapp.startsWith("0")&&whatsapp.length===11)whatsapp="234"+whatsapp.slice(1);if(whatsapp&&!/^[0-9]{10,15}$/.test(whatsapp))return null;
  const countries=Array.isArray(input.countries)?[...new Set(input.countries.map(x=>String(x).replace(/\D/g,"")).filter(x=>/^[1-9][0-9]{0,2}$/.test(x)))].slice(0,5):[];
  const design:Record<string,string|number|boolean>={};
- for(const [field,allowed] of Object.entries({layout:["split","banner","poster","action","quiet"],finish:["paper","night","soft","clean"],alignment:["left","center"],density:["compact","balanced","spacious"],artFocus:["top","center","bottom"],skin:["classic","showcase","velvet","pop","neon","editorial","reveal"]})){
+ for(const [field,allowed] of Object.entries({layout:["split","banner","poster","action","quiet"],finish:["paper","night","soft","clean"],alignment:["left","center"],density:["compact","balanced","spacious"],artFocus:["top","center","bottom"],skin:["classic","showcase","velvet","pop","neon","editorial","reveal","chest","gala","movewheel","service","pass","saas","cinema","gift","eventhero"]})){
    const value=trimmed(input[field],32);if(allowed.includes(value))design[field]=value;
  }
  for(const field of ["headingFont","bodyFont"]){const value=trimmed(input[field],50);if(/^[a-zA-Z0-9 -]+$/.test(value))design[field]=value}
  for(const [field,min,max] of [["headingSize",26,76],["bodySize",14,24]] as const){const value=Number(input[field]);if(Number.isInteger(value)&&value>=min&&value<=max)design[field]=value}
  for(const field of ["color","accent","gradientEnd"]){const value=trimmed(input[field],7);if(/^#[0-9a-f]{6}$/i.test(value))design[field]=value}
  for(const field of ["hideArtwork","hideBrandLabel"])if(typeof input[field]==="boolean")design[field]=input[field];
+ const tiers=Array.isArray(input.tiers)?input.tiers.map(x=>trimmed(x,160)).filter(Boolean).slice(0,6):[];
+ if(tiers.length)design.tiers=tiers.join("\n");
+ const brandName=trimmed(input.brandName,60);if(brandName)design.brandName=brandName;
+ const badge=trimmed(input.badge,30);if(badge)design.badge=badge;
+ const logo=trimmed(input.logo,280000);
+ if(logo){const m=logo.match(/^data:image\/(png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/);if(!m||logo.length>270000)return null;design.logo=logo}
+ for(const slot of ["art2","art3"]){const v=trimmed(input[slot],700000);if(!v)continue;const m=v.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/);if(!m||Buffer.from(m[2],"base64").length>500000)return null;design[slot]=v}
  const art=trimmed(input.artwork,700000);
  if(art){
    const match=art.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/);
@@ -66,7 +73,7 @@ export function contact(page:NonNullable<ReturnType<typeof config>>,input:Record
  if(page.collect.includes("name")&&!name)return null;
  const raw=input.answers&&typeof input.answers==="object"&&!Array.isArray(input.answers)?input.answers as Record<string,unknown>:{};
  const answers:Record<string,string>={};
- for(const label of page.fields){const value=trimmed(raw[label],300);if(!value)return null;answers[label]=value}
+ for(const label of page.fields){const value=trimmed(raw[label],300);if(!value&&!/\(optional\)\s*$/i.test(label))return null;if(value)answers[label]=value}
  return {name,company,phone,answers};
 }
 export function pick(options:string[],weights:number[],available:boolean[]){

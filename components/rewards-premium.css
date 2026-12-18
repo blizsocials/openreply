@@ -1,0 +1,248 @@
+/* Premium Rewards designs: full-skin customer pages. Canvas is 524x655 and scales to fit. */
+.pm-wrap{min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:24px 12px 40px;background:#0c0b10;font:400 13px/1.45 "DM Sans",sans-serif}
+.pm-wrap[data-light]{background:#efece6}
+.pm-scale{width:524px;transform-origin:top left}
+.pm{position:relative;width:524px;height:655px;color:#141414;text-align:left}
+.pm *{box-sizing:border-box}
+.pm .c{width:524px;height:655px;aspect-ratio:auto}
+.pm input,.pm select{all:unset;box-sizing:border-box;width:100%;font:inherit;color:inherit;display:block}
+.pm input::placeholder{color:inherit;opacity:.55}
+.pm button{font:inherit;cursor:pointer;border:0}
+.pm .pm-logo{height:22px;width:auto;max-width:110px;object-fit:contain;display:inline-block;vertical-align:middle}
+.pm-res{position:absolute;left:16px;right:16px;bottom:16px;z-index:20;background:#fff;color:#141414;border-radius:18px;padding:16px 16px 14px;box-shadow:0 30px 60px -20px #000c;animation:pmUp .5s cubic-bezier(.2,.9,.3,1.2)}
+.pm-res small{display:block;font:600 11px "DM Sans";letter-spacing:.12em;text-transform:uppercase;color:#7a7468}
+.pm-res b.big{display:block;font:800 26px/1.05 "Bricolage Grotesque";letter-spacing:-.02em;margin:4px 0 10px}
+.pm-res .code{display:flex;justify-content:space-between;align-items:center;border:2px dashed #d8d2c6;border-radius:12px;padding:10px 12px;font:700 20px "Bricolage Grotesque";letter-spacing:.06em;width:100%;background:#faf8f3;color:#141414}
+.pm-res .code span{font:600 11px "DM Sans";letter-spacing:0;color:#7a7468}
+.pm-res p{margin:8px 0 10px;font-size:12px;color:#5d5850}
+.pm-res .acts{display:flex;gap:8px}.pm-res .acts a,.pm-res .acts button{flex:1;text-align:center;border-radius:10px;padding:10px;font:700 13px "DM Sans";text-decoration:none}
+.pm-res .wa{background:#1fae5b;color:#fff}.pm-res .gh{background:#f1eee8;color:#141414}
+.pm-err{position:absolute;left:20px;right:20px;top:12px;z-index:30;background:#c8283c;color:#fff;border-radius:10px;padding:8px 12px;font:600 12px "DM Sans"}
+.pm-foot{margin-top:18px;text-align:center;color:#8a867d;font-size:12px;max-width:524px}.pm-foot a{color:inherit}
+.pm-demo{position:absolute;top:-10px;left:50%;transform:translateX(-50%);z-index:30;background:#ffd701;color:#000;font:700 10px "DM Sans";border-radius:999px;padding:3px 10px}
+.pm .spin-g{transition:transform 5.4s cubic-bezier(.12,.72,.08,1);transform-origin:0 0}
+.pm .tk,.pm .tr{cursor:pointer}
+.pm .chestimg{transition:opacity .5s}
+@keyframes pmUp{from{transform:translateY(30px);opacity:0}to{transform:none;opacity:1}}
+@keyframes pmGlow{50%{filter:drop-shadow(0 0 30px #5ef0ff)}}
+.pm .opening{animation:pmGlow 1s ease 2}
+@media (prefers-reduced-motion:reduce){.pm .spin-g{transition:none}.pm-res{animation:none}}
+.pm .c{position:relative;aspect-ratio:4/5;border-radius:22px;overflow:hidden;box-shadow:0 34px 60px -30px rgba(0,0,0,.6)}
+.pm .in{border-radius:10px;padding:10px 12px;font-size:12px}
+.pm .lbl{font:600 10px "DM Sans",sans-serif;letter-spacing:.06em;margin:0 0 5px;opacity:.75}
+.pm /* 1 Trivo */
+.t1{background:radial-gradient(90% 60% at 50% 48%,#12606b 0,#08283a 50%,#040b14 100%);color:#fff}
+.pm .t1 .top{position:absolute;top:22px;left:24px;right:24px;display:flex;justify-content:space-between;align-items:center}
+.pm .t1 .brand{font:800 15px "Bricolage Grotesque",sans-serif;letter-spacing:.06em}
+.pm .t1 .brand i{display:inline-block;width:9px;height:9px;border-radius:50%;background:#5ef0ff;box-shadow:0 0 10px #5ef0ff;margin-right:7px}
+.pm .t1 .timer{display:flex;gap:4px}
+.pm .t1 .timer b{background:#ffffff14;border:1px solid #ffffff22;border-radius:7px;padding:4px 7px;font:700 13px "Bricolage Grotesque",sans-serif}
+.pm .t1 h3{position:absolute;top:62px;left:0;right:0;text-align:center;margin:0;font:400 38px/1 "Archivo Black",sans-serif;background:linear-gradient(#fff 30%,#8ff0ff);-webkit-background-clip:text;color:transparent;filter:drop-shadow(0 0 18px rgba(80,220,255,.45))}
+.pm .t1 .s{position:absolute;top:108px;left:0;right:0;text-align:center;color:#9fdce6;font-size:13px}
+.pm .t1 .chest{position:absolute;left:50%;top:50%;width:350px;transform:translate(-50%,-50%)}
+.pm .t1 .ring{position:absolute;left:50%;top:63%;width:380px;height:70px;transform:translate(-50%,-50%);border-radius:50%;border:2px solid #4fe0ff66;box-shadow:0 0 30px #4fe0ff55,inset 0 0 20px #4fe0ff44}
+.pm .t1 .prizes{position:absolute;left:22px;right:22px;bottom:78px;display:flex;gap:8px}
+.pm .t1 .prizes div{flex:1;background:#ffffff0d;border:1px solid #ffffff1c;border-radius:12px;padding:9px 10px}
+.pm .t1 .prizes b{display:block;font:700 13px "Bricolage Grotesque",sans-serif}
+.pm .t1 .prizes span{color:#8fc9d4;font-size:11px}
+.pm .t1 .f{position:absolute;left:22px;right:22px;bottom:22px;display:flex;gap:8px}
+.pm .t1 .f .in{flex:1;background:#ffffff10;border:1px solid #ffffff26;color:#9fc6cf}
+.pm .t1 .f .go{flex:none;background:linear-gradient(#ffe08a,#e3a024);color:#3a2200;font:700 13px "DM Sans",sans-serif;border-radius:10px;padding:10px 18px;box-shadow:0 8px 24px rgba(255,180,40,.35)}
+.pm /* 2 NHEA tickets */
+.t2{background:radial-gradient(80% 50% at 50% 0,#163a8a,#0a1a44 55%,#050c22);color:#fff;padding:24px 22px}
+.pm .t2 .top{text-align:center;font:600 10px "DM Sans",sans-serif;letter-spacing:.24em;color:#b9c9ff}
+.pm .t2 h3{text-align:center;font:400 27px/1.08 "Bodoni Moda",serif;margin:8px 0 4px;color:#fff}
+.pm .t2 h3 em{font:italic 500 30px "Cormorant Garamond",serif;color:#e8c66a}
+.pm .t2 .meta{text-align:center;color:#9fb0e0;font-size:11.5px;margin-bottom:16px}
+.pm .t2 .row{display:flex;gap:9px}
+.pm .tk{flex:1;background:#f3eee2;color:#14203f;border-radius:10px;overflow:hidden;position:relative;box-shadow:0 16px 26px -12px #000}
+.pm .tk img{display:block;width:100%;height:232px;object-fit:cover}
+.pm .tk .bd{padding:9px 9px 10px}
+.pm .tk .no{display:flex;justify-content:space-between;font:400 9px "Bodoni Moda",serif;color:#6a7290}
+.pm .tk b{display:block;font:400 16px "Bodoni Moda",serif;margin-top:3px}
+.pm .tk ul{margin:6px 0 8px;padding:0;list-style:none;font-size:10px;color:#4a5272}
+.pm .tk li:before{content:"✓ ";color:#c09a3a}
+.pm .tk .bc{height:20px;background:repeating-linear-gradient(90deg,#14203f 0 1px,transparent 1px 3px,#14203f 3px 5px,transparent 5px 6px)}
+.pm .tk.on{outline:2px solid #e8c66a;transform:translateY(-8px)}
+.pm .tk.on:after{content:"Selected";position:absolute;top:8px;right:8px;background:#e8c66a;color:#14203f;font:700 9px "DM Sans",sans-serif;border-radius:999px;padding:3px 7px}
+.pm .t2 .cta{margin-top:16px;display:flex;gap:8px}
+.pm .t2 .cta .in{flex:1;background:#ffffff10;border:1px solid #ffffff25;color:#9fb0e0}
+.pm .t2 .cta b{background:#e8c66a;color:#14203f;border-radius:10px;padding:10px 16px;font:700 13px "DM Sans",sans-serif}
+.pm /* 3 Ezee */
+.t3{background:radial-gradient(80% 60% at 50% 45%,#2d66e8,#1239a8 55%,#0a1f63);color:#fff}
+.pm .t3 .hd{position:absolute;top:24px;left:24px;right:24px;display:flex;justify-content:space-between}
+.pm .t3 .hd b{font:800 16px "Bricolage Grotesque",sans-serif;letter-spacing:.02em}
+.pm .t3 .hd span{background:#fff;color:#1239a8;font:700 11px "DM Sans",sans-serif;border-radius:999px;padding:5px 11px}
+.pm .t3 h3{position:absolute;top:56px;left:24px;margin:0;font:700 28px/1.04 "Bricolage Grotesque",sans-serif;letter-spacing:-.03em;width:400px}
+.pm .t3 svg.w{position:absolute;left:50%;top:55%;transform:translate(-50%,-50%)}
+.pm .t3 .van{position:absolute;right:-58px;bottom:88px;width:180px;filter:drop-shadow(0 18px 16px rgba(0,0,30,.5))}
+.pm .t3 .box{position:absolute;left:-26px;bottom:90px;width:150px;filter:drop-shadow(0 18px 16px rgba(0,0,30,.5))}
+.pm .t3 .f{position:absolute;left:20px;right:20px;bottom:20px;background:#fff;border-radius:16px;padding:10px;display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:6px;color:#0a1f63;box-shadow:0 20px 40px -14px #0008}
+.pm .t3 .f div{background:#eef2fd;border-radius:9px;padding:6px 9px;font-size:11px}
+.pm .t3 .f div i{display:block;font-style:normal;font:600 9px "DM Sans",sans-serif;color:#5a6ca8}
+.pm .t3 .f b{background:#ff8a1e;color:#fff;border-radius:9px;padding:0 14px;display:grid;place-items:center;font:700 13px "DM Sans",sans-serif}
+.pm /* 4 Bliz */
+.t4{background:radial-gradient(90% 70% at 50% 50%,#1f5a47,#0a221a 70%);color:#e8f3ec}
+.pm .t4 .h{position:absolute;top:22px;left:0;right:0;text-align:center;font:italic 500 32px/1 "Cormorant Garamond",serif;color:#f4e6c2}
+.pm .t4 .h small{display:block;font:600 10px "DM Sans",sans-serif;letter-spacing:.28em;color:#9cc9b2;font-style:normal;margin-top:8px}
+.pm .t4 .wh{position:absolute;left:50%;top:50%;width:470px;height:470px;transform:translate(-50%,-50%)}
+.pm .t4 .ic{position:absolute;width:52px;height:52px;object-fit:contain;filter:drop-shadow(0 6px 6px rgba(0,0,0,.45))}
+.pm .t4 .foot{position:absolute;left:22px;right:22px;bottom:20px;display:flex;justify-content:space-between;align-items:center}
+.pm .t4 .foot span{color:#9cc9b2;font-size:11.5px;width:200px}
+.pm .t4 .foot b{background:linear-gradient(#f2d58a,#c59a3c);color:#1a2a20;border-radius:999px;padding:11px 22px;font:700 13px "DM Sans",sans-serif}
+.pm /* 5 Schoolhub */
+.t5{background:linear-gradient(160deg,#f3f1ff,#d6d2fb 55%,#b4a9f6)}
+.pm .t5 .side{position:absolute;left:24px}
+.pm .t5 .side .k{font:600 10px "DM Sans",sans-serif;letter-spacing:.2em;color:#5b3df0}
+.pm .t5 .side h3{font:700 28px/1.02 "Bricolage Grotesque",sans-serif;letter-spacing:-.03em;color:#1a1640;margin:8px 0 10px}
+.pm .t5 .side p{color:#4c4874;font-size:12.5px;margin:0 0 14px}
+.pm .t5 .ticks div{font-size:12px;color:#1a1640;margin-bottom:6px}
+.pm .t5 .ticks div:before{content:"";display:inline-block;width:14px;height:14px;border-radius:50%;background:#5b3df0;margin-right:7px;vertical-align:-2px;box-shadow:inset 0 0 0 4px #d6d2fb}
+.pm .t5 .bag{position:absolute;filter:drop-shadow(0 24px 24px rgba(60,40,140,.35))}
+.pm .t5 .ph{position:absolute;border-radius:36px;background:#0d0d14;padding:9px;box-shadow:0 40px 60px -20px rgba(40,30,120,.6),inset 0 0 0 2px #333}
+.pm .t5 .sc{height:100%;border-radius:28px;background:linear-gradient(170deg,#3b2fd6,#7b3ff2 55%,#ff7ab8);color:#fff;position:relative;overflow:hidden;padding:36px 15px 15px}
+.pm .t5 .nt{position:absolute;top:8px;left:50%;width:62px;height:18px;border-radius:10px;background:#0d0d14;transform:translateX(-50%)}
+.pm .t5 .pass{background:#fff;color:#1a1640;border-radius:16px;padding:13px;margin-top:12px;position:relative}
+.pm .t5 .pass:before,.pm .t5 .pass:after{content:"";position:absolute;top:104px;width:14px;height:14px;border-radius:50%;background:#7a42ee}
+.pm .t5 .pass:before{left:-7px}
+.pm .t5 .pass:after{right:-7px}
+.pm /* 6 Lumi */
+.t6{background:linear-gradient(180deg,#fff8f1,#ffe9d4);color:#2a1606;padding:24px}
+.pm .t6 .nav{display:flex;justify-content:space-between;align-items:center}
+.pm .t6 .lg{display:flex;gap:7px;align-items:center;font:800 16px "Bricolage Grotesque",sans-serif}
+.pm .t6 .lg b{width:20px;height:20px;border-radius:6px;background:linear-gradient(135deg,#ffb46a,#ff6a1a)}
+.pm .t6 .nav span{font-size:11px;color:#8a5a30;background:#fff;border-radius:999px;padding:5px 10px;box-shadow:0 2px 8px #ff8a3a22}
+.pm .t6 h3{font:700 32px/1.02 "Bricolage Grotesque",sans-serif;letter-spacing:-.035em;margin:20px 0 8px;width:300px}
+.pm .t6 h3 em{font:italic 500 34px "Cormorant Garamond",serif;color:#e0600a}
+.pm .t6 .p{color:#7a5434;font-size:12.5px;width:260px;margin:0 0 14px}
+.pm .t6 .f{display:flex;background:#fff;border-radius:12px;padding:5px;width:300px;box-shadow:0 10px 24px -10px #ff7a1a55}
+.pm .t6 .f span{flex:1;padding:9px 10px;color:#b08a6a}
+.pm .t6 .f b{background:#ff6a1a;color:#fff;border-radius:9px;padding:9px 14px;font:700 12px "DM Sans",sans-serif}
+.pm .t6 .feats{display:flex;gap:14px;margin-top:12px;font-size:11.5px;color:#7a5434}
+.pm .t6 .feats span:before{content:"● ";color:#ff6a1a;font-size:9px}
+.pm .t6 .dash{position:absolute;right:-60px;top:250px;width:450px;filter:drop-shadow(0 30px 30px rgba(140,70,10,.25))}
+.pm .t6 .q{position:absolute;left:24px;bottom:22px;width:230px;background:#fff;border-radius:14px;padding:4px 12px;box-shadow:0 10px 24px -12px #a0602a55}
+.pm .t6 .q div{padding:9px 0;border-bottom:1px solid #f3e4d4;display:flex;justify-content:space-between;font-size:12px}
+.pm .t6 .q div:last-child{border:0}
+.pm /* 7 Infobliz */
+.t7{background:#0d0b0c;color:#fff;padding:22px 20px}
+.pm .t7 .hd{display:flex;justify-content:space-between;align-items:end;margin-bottom:12px}
+.pm .t7 h3{font:italic 500 32px/1 "Cormorant Garamond",serif;margin:0;color:#f2e2c4}
+.pm .t7 .s{color:#8d8a93;font-size:11.5px;margin-top:4px}
+.pm .t7 .date{text-align:center;border:1px solid #3a3330;border-radius:10px;padding:5px 10px;font:700 18px/1 "Bricolage Grotesque",sans-serif;color:#e9c27a}
+.pm .t7 .date small{display:block;font:600 9px "DM Sans",sans-serif;color:#8d8a93;letter-spacing:.1em}
+.pm .tr{display:flex;gap:12px;align-items:center;background:#18161a;border:1px solid #29252a;border-radius:14px;padding:8px;margin-bottom:9px}
+.pm .tr img{width:110px;height:96px;border-radius:9px;object-fit:cover;flex:none}
+.pm .tr div b{display:block;font:600 16px "DM Sans",sans-serif}
+.pm .tr div span{color:#8d8a93;font-size:11.5px}
+.pm .tr .pr{margin-left:auto;text-align:right;font:700 15px "Bricolage Grotesque",sans-serif;padding-right:4px}
+.pm .tr .pr small{display:block;font:400 10.5px "DM Sans",sans-serif;color:#8d8a93}
+.pm .tr.on{border-color:#e9c27a;background:linear-gradient(90deg,#2a2114,#18161a)}
+.pm .t7 .qty{display:flex;justify-content:space-between;align-items:center;margin:4px 2px 10px;color:#b8b4bc;font-size:12px}
+.pm .t7 .qty b{border:1px solid #3a3330;border-radius:8px;padding:3px 10px;color:#fff}
+.pm .t7 .go{background:#e9c27a;color:#1d1406;text-align:center;border-radius:12px;padding:12px;font:700 14px "DM Sans",sans-serif}
+.pm /* 8 Grace */
+.t8{background:radial-gradient(70% 55% at 72% 60%,#8a2c72,#2c0f30 60%,#14071a);color:#fff;padding:28px 26px}
+.pm .t8 .tag{display:inline-block;border:1px solid #ffffff40;border-radius:999px;padding:5px 12px;font:600 10px "DM Sans",sans-serif;letter-spacing:.14em;color:#f1c6e6}
+.pm .t8 h3{font:700 40px/.96 "Bricolage Grotesque",sans-serif;letter-spacing:-.045em;margin:14px 0 10px;width:240px}
+.pm .t8 .p{color:#d7b6cf;font-size:12.5px;width:210px}
+.pm .t8 .steps{margin-top:14px;width:210px}
+.pm .t8 .steps div{display:flex;gap:9px;align-items:center;font-size:12px;color:#ecd4e6;margin-bottom:7px}
+.pm .t8 .steps i{font-style:normal;width:20px;height:20px;border-radius:50%;background:#ffffff1c;display:grid;place-items:center;font:700 10px "DM Sans",sans-serif}
+.pm .t8 .b{display:inline-block;margin-top:10px;background:#fff;color:#2a0f2e;border-radius:999px;padding:11px 20px;font:700 13px "DM Sans",sans-serif}
+.pm .t8 .gift{position:absolute;right:-30px;bottom:56px;width:330px;filter:drop-shadow(0 30px 30px rgba(0,0,0,.5))}
+.pm .t8 .cp{position:absolute;right:20px;top:96px;width:180px;transform:rotate(-12deg);filter:drop-shadow(0 14px 14px rgba(0,0,0,.4))}
+.pm .t8 .cpt{position:absolute;right:30px;top:134px;transform:rotate(-12deg);text-align:center;width:170px}
+.pm .t8 .cpt b{display:block;font:400 22px/1 "Archivo Black",sans-serif}
+.pm .t8 .cpt span{font:700 9px "DM Sans",sans-serif;letter-spacing:.18em;color:#ffe0e4}
+.pm .t8 .foot{position:absolute;left:26px;right:26px;bottom:20px;display:flex;justify-content:space-between;font-size:11.5px;color:#d7b6cf;border-top:1px solid #ffffff1c;padding-top:10px}
+.pm /* 9 Event hero (Tixvent style) */
+.t9{color:#fff}
+.pm .t9 .bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pm .t9:before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,10,36,.55),rgba(4,10,36,.2) 35%,rgba(4,10,36,.9) 80%);z-index:1}
+.pm .t9 > *:not(.bg){position:relative;z-index:2}
+.pm .t9 .nav{display:flex;justify-content:space-between;align-items:center;padding:20px 22px}
+.pm .t9 .nav b{font:800 15px "Bricolage Grotesque",sans-serif;letter-spacing:.04em}
+.pm .t9 .nav span{background:#fff;color:#0a1a44;border-radius:999px;padding:6px 12px;font:700 11px "DM Sans",sans-serif}
+.pm .t9 h3{font:700 32px/1.02 "Bricolage Grotesque",sans-serif;letter-spacing:-.03em;margin:6px 22px 6px;width:340px}
+.pm .t9 .p{margin:0 22px;color:#c9d4f5;font-size:12.5px;width:300px}
+.pm .t9 .form{position:absolute;left:22px;right:22px;bottom:22px;background:#fff;color:#0a1a44;border-radius:18px;padding:14px;box-shadow:0 30px 50px -20px #000}
+.pm .t9 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pm .t9 .fld{background:#f1f4fb;border-radius:10px;padding:8px 10px;font-size:12px;display:flex;justify-content:space-between}
+.pm .t9 .fld i{font-style:normal;display:block;font:600 9.5px "DM Sans",sans-serif;color:#6a78a8;margin-bottom:2px}
+.pm .t9 .go{margin-top:10px;display:flex;gap:10px;align-items:center}
+.pm .t9 .go b{flex:1;background:#1f4fd8;color:#fff;border-radius:10px;padding:11px;text-align:center;font:700 13px "DM Sans",sans-serif}
+.pm .t9 .qr{width:58px;height:58px;border-radius:8px;background:#fff;border:1px solid #dde3f2;padding:5px;flex:none}
+.pm .t9 .qrt{font-size:10.5px;color:#6a78a8;width:90px}
+.pm .t5 .blob{position:absolute;border-radius:50%;filter:blur(2px)}
+.pm .t5 .b1{width:260px;height:260px;right:-60px;top:-50px;background:radial-gradient(#ffffff 0,#ffffff00 70%)}
+.pm .t5 .b2{width:220px;height:220px;left:-50px;bottom:90px;background:radial-gradient(#ff9ad0aa,#ff9ad000 70%)}
+.pm .t5 .side{top:26px;width:230px}
+.pm .t5 .side h3{font-size:30px}
+.pm .t5 .bag{left:-34px;bottom:112px;width:230px;transform:rotate(-8deg)}
+.pm .t5 .ph{right:26px;top:24px;transform:rotate(5deg);height:404px;width:200px}
+.pm .t5 .form5{position:absolute;left:18px;right:18px;bottom:18px;background:#fff;border-radius:16px;padding:9px;box-shadow:0 20px 40px -16px rgba(60,40,160,.45);display:grid;gap:6px}
+.pm .t5 .form5 .r{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pm .t5 .form5 span{background:#f2f0ff;border-radius:9px;padding:6px 9px;font-size:11.5px;color:#1a1640}
+.pm .t5 .form5 i{display:block;font-style:normal;font:600 9px "DM Sans",sans-serif;color:#7a74a8}
+.pm .t5 .form5 b{background:linear-gradient(135deg,#5b3df0,#a64ff0);color:#fff;border-radius:9px;display:grid;place-items:center;font:700 13px "DM Sans",sans-serif}
+.pm .t5 .paper{position:absolute;inset:0;background-image:linear-gradient(#5b3df010 1px,transparent 1px),linear-gradient(90deg,#5b3df010 1px,transparent 1px);background-size:22px 22px;mask:linear-gradient(180deg,#000,transparent 75%)}
+.pm .t5 .k{display:flex;align-items:center;gap:7px}
+.pm .t5 .sl{width:16px;height:16px;border-radius:5px;background:linear-gradient(135deg,#5b3df0,#ff7ab8)}
+.pm .t5 .hl{background:linear-gradient(transparent 62%,#ffd1ea 62%);padding:0 2px}
+.pm .t5 .ticks div{font-size:11.5px}
+.pm .t5 .spots{display:flex;align-items:center;gap:3px;margin-top:12px}
+.pm .t5 .spots span{width:22px;height:5px;border-radius:3px;background:#5b3df0}
+.pm .t5 .spots span:nth-child(4){background:#5b3df033}
+.pm .t5 .spots b{margin-left:7px;font:600 10.5px "DM Sans",sans-serif;color:#5b3df0}
+.pm .t5 .stk{position:absolute;display:grid;place-items:center;font:800 15px "Bricolage Grotesque",sans-serif;border-radius:50%;box-shadow:0 8px 16px -6px #5b3df077}
+.pm .t5 .s1{left:196px;top:282px;width:40px;height:40px;background:#ffd23f;color:#7a4a00;transform:rotate(-12deg);border:3px solid #fff}
+.pm .t5 .s2{left:30px;top:308px;width:30px;height:30px;background:#ff7ab8;color:#fff;transform:rotate(10deg);border:3px solid #fff;font-size:13px}
+.pm .t5 .bagsh{position:absolute;left:10px;bottom:118px;width:180px;height:18px;border-radius:50%;background:#3a2a9a33;filter:blur(6px)}
+.pm .t5 .phsh{position:absolute;right:22px;top:420px;width:200px;height:24px;border-radius:50%;background:#2a1a8a44;filter:blur(10px)}
+.pm .t5 .sb{display:flex;justify-content:space-between;font:600 9px "DM Sans",sans-serif;margin-top:-22px;padding:0 6px}
+.pm .t5 .ico{display:flex;gap:2px;align-items:end}
+.pm .t5 .ico i{width:3px;background:#fff;border-radius:1px}
+.pm .t5 .ico i:nth-child(1){height:4px}
+.pm .t5 .ico i:nth-child(2){height:6px}
+.pm .t5 .ico i:nth-child(3){height:8px}
+.pm .t5 .ico em{width:14px;height:7px;border:1px solid #fff;border-radius:2px;margin-left:3px;background:linear-gradient(90deg,#fff 70%,transparent 70%)}
+.pm .t5 .apph{display:flex;align-items:center;gap:6px;margin-top:16px;font:700 11px "DM Sans",sans-serif}
+.pm .t5 .al{width:18px;height:18px;border-radius:6px;background:#fff3;box-shadow:inset 0 0 0 1px #fff6}
+.pm .t5 .bell{margin-left:auto;width:16px;height:16px;border-radius:50%;background:#fff3}
+.pm .t5 .pass{padding:11px 12px}
+.pm .t5 .chip{background:#e9fbf0;color:#18794a;font:700 8.5px "DM Sans",sans-serif;border-radius:999px;padding:2px 6px}
+.pm .t5 .av{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#ffd1ea,#c9b8ff);display:grid;place-items:center;font:700 10px "DM Sans",sans-serif;color:#5b3df0}
+.pm .t5 .meta{display:flex;justify-content:space-between;font-size:9.5px;color:#6a6690}
+.pm .t5 .meta b{display:block;color:#1a1640;font:700 12.5px "Bricolage Grotesque",sans-serif}
+.pm .t5 .perf{border-top:2px dashed #ddd;margin:10px -12px 9px}
+.pm .t5 .pass:before,.pm .t5 .pass:after{top:118px}
+.pm .t5 .qr{width:44px;height:44px;flex:none}
+.pm .t5 .wal{margin-top:9px;background:#0b0b10;border-radius:11px;padding:8px;font:600 11px "DM Sans",sans-serif;text-align:center;display:flex;justify-content:center;gap:6px;align-items:center}
+.pm .t5 .wi{width:14px;height:10px;border-radius:2px;background:linear-gradient(#ff5a5a 33%,#ffc93a 33% 66%,#3ad07a 66%)}
+.pm .t5 .toast{position:absolute;left:150px;top:392px;background:#fff;border-radius:14px;padding:8px 12px 8px 8px;display:flex;gap:8px;align-items:center;box-shadow:0 16px 30px -12px rgba(40,30,120,.5);z-index:3}
+.pm .t5 .toast .ti{width:24px;height:24px;border-radius:50%;background:#18b56a;color:#fff;display:grid;place-items:center;font:700 12px "DM Sans",sans-serif}
+.pm .t5 .toast b{display:block;font:700 11.5px "DM Sans",sans-serif;color:#1a1640}
+.pm .t5 .toast small{font-size:9.5px;color:#6a6690}
+.pm .t5 .form5 i em{font-style:normal;background:#e6e1ff;color:#5b3df0;border-radius:4px;padding:0 4px;margin-left:3px}
+.pm .t5 .fine{font-size:9.5px;color:#7a74a8;text-align:center;padding-top:2px}
+.pm .t5 .bag{bottom:124px!important;width:210px!important}
+/* Live form controls inside each design */
+.pm .t1 .f input.in{flex:1;min-width:0}.pm .t1 .f .go{flex:none}
+.pm .t2 .cta input.in{flex:1;min-width:0}.pm .t2 .pm-go{background:#e8c66a;color:#14203f;border-radius:10px;padding:10px 16px;font:700 13px "DM Sans"}
+.pm .t3 .f div input{font-size:11.5px;padding:1px 0}.pm .t3 .f input[type=date]{font-size:11px}
+.pm .t3 .pm-go{background:#ff8a1e;color:#fff;border-radius:9px;padding:0 14px;font:700 13px "DM Sans"}
+.pm .t4 .pm-in-dark input{background:#ffffff12;border:1px solid #ffffff2a;border-radius:999px;padding:10px 14px;color:#e8f3ec;font-size:12.5px}
+.pm .t4 .pm-go{background:linear-gradient(#f2d58a,#c59a3c);color:#1a2a20;border-radius:999px;padding:11px 22px;font:700 13px "DM Sans";white-space:nowrap}
+.pm .t5 .form5 span input{font-size:12.5px;padding-top:1px}
+.pm .t5 .pm-go{background:linear-gradient(135deg,#5b3df0,#a64ff0);color:#fff;border-radius:9px;font:700 13px "DM Sans"}
+.pm .t6 .f input{flex:1;padding:9px 10px;color:#2a1606}.pm .t6 .pm-go{background:#ff6a1a;color:#fff;border-radius:9px;padding:9px 14px;font:700 12px "DM Sans";white-space:nowrap}
+.pm .t7 .pm-q{background:transparent;color:#fff;border:1px solid #3a3330;border-radius:8px;padding:2px 10px;font:600 13px "DM Sans"}
+.pm .t7 .pm-row{display:flex;gap:8px;margin-bottom:10px}.pm .t7 .pm-dk{flex:1;min-width:0;background:#18161a;border:1px solid #29252a;border-radius:10px;padding:10px 12px;color:#fff;font-size:12.5px}
+.pm .t7 .go{width:100%;display:block}
+.pm .t8 .pm-gf{display:grid;gap:6px;width:215px;margin-top:12px}.pm .t8 .pm-gf input{background:#ffffff14;border:1px solid #ffffff30;border-radius:10px;padding:9px 12px;color:#fff;font-size:12.5px}
+.pm .t8 .b{display:inline-block}
+.pm .t9 .fld span{flex:1;min-width:0}.pm .t9 .fld input,.pm .t9 .fld select{font-size:12px;color:#0a1a44}
+.pm .t9 .pm-go{flex:1;background:#1f4fd8;color:#fff;border-radius:10px;padding:11px;text-align:center;font:700 13px "DM Sans"}
+.pm button:disabled{opacity:.75;cursor:default}
+.pm .tk:focus-visible,.pm .tr:focus-visible,.pm button:focus-visible,.pm input:focus-visible,.pm select:focus-visible{outline:2px solid #ffd701;outline-offset:2px}
