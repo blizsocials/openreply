@@ -8,7 +8,8 @@ import { decryptToken, encryptToken } from "@/lib/meta/oauth";
  * Organic Page results only: paid LinkedIn ads are never mixed into these numbers.
  */
 
-export const LINKEDIN_SCOPES = ["r_organization_admin", "r_organization_social", "w_organization_social", "rw_organization_admin"];
+// r_organization_admin is not enabled on this app; rw_organization_admin already covers reading admin data.
+export const LINKEDIN_SCOPES = ["r_organization_social", "w_organization_social", "rw_organization_admin"];
 const VERSION = "202511";
 const REST = "https://api.linkedin.com/rest";
 
