@@ -203,3 +203,5 @@
  .rt-grid{grid-template-columns:1fr 1fr;gap:12px}
 }
 @media (max-width:820px){.rt-card,.rt-grid .rt-card,.rt-bento .rt-card{aspect-ratio:auto}.rt-card>img{height:auto;aspect-ratio:4/5}.rt-cap{bottom:52px}}
+@media (max-width:820px){.rt-card>img{max-height:520px;object-fit:cover;object-position:50% 25%}.rt-bento .rt-card:not(.big)>img{max-height:360px}}
+@media (max-width:1100px) and (min-width:821px){.rt-bento{grid-template-rows:260px 260px}}
