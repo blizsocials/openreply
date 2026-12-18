@@ -58,3 +58,15 @@ describe("premium designs", () => {
     expect(config({ type: "Waitlist", title: "T", copy: "C", logo: "data:text/html;base64,PGI+" })).toBeNull();
   });
 });
+
+describe("ambassador and creator designs", () => {
+  it("keeps the target campaign, facts and perks, and drops a malformed target", () => {
+    const amb = config({ type: "Advocates", title: "Become an Ambassador", copy: "Bring people", reward: "N1000 per ticket", skin: "ambassador", target: "3f2b8c1e-1111-4a2b-9c3d-123456789abc", points: ["Your own link"] }) as unknown as Record<string, unknown>;
+    expect(amb.skin).toBe("ambassador");
+    expect(amb.target).toBe("3f2b8c1e-1111-4a2b-9c3d-123456789abc");
+    expect(amb.points).toBe("Your own link");
+    const ugc = config({ type: "Waitlist", title: "Create for Lumi", copy: "Paid brief", skin: "ugc", facts: ["Pay | N25,000", "Spots | 8"], target: "not-a-uuid" }) as unknown as Record<string, unknown>;
+    expect(ugc.facts).toBe("Pay | N25,000\nSpots | 8");
+    expect(ugc.target).toBeUndefined();
+  });
+});

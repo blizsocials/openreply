@@ -12,6 +12,10 @@ export const dynamic = "force-dynamic";
 type RouteContext = { params: Promise<{ path: string[] }> };
 const mint=()=>randomBytes(18).toString("base64url");
 const refMint=()=>randomBytes(6).toString("base64url");
+const slugify=(t:string)=>t.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,30)||"link";
+const shortId=()=>Array.from(randomBytes(5),b=>"abcdefghjkmnpqrstuvwxyz23456789"[b%31]).join("");
+const SOLD=["confirmed","redeemed","checked_in"];
+const firstAndInitial=(n:string|null)=>{const w=String(n||"Ambassador").trim().split(/\s+/);return w.length>1?`${w[0]} ${w[w.length-1][0].toUpperCase()}.`:w[0]};
 const csvCell=(v:unknown)=>{const t=v===null||v===undefined?"":typeof v==="object"?JSON.stringify(v):String(v);return /[",\n]/.test(t)||/^[=+\-@]/.test(t)?'"'+(/^[=+\-@]/.test(t)?"'":"")+t.replaceAll('"','""')+'"':t};
 type State = { revision: number; state: string; customer_page: unknown; client_note: string | null };
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -78,6 +82,42 @@ async function workspace() {
 export async function GET(_request: Request, context: RouteContext) {
   if (!enabled()) return unavailable();
   const [area, key, extra] = await context.params.then(p => p.path);
+  if (area === "ambassador" && key && /^[A-Za-z0-9_-]{6,16}$/.test(key) && !extra) {
+    const [me] = await prisma.$queryRaw<{id:string;label:string;slug:string;workspace_id:string;source_campaign_id:string|null;client:string|null;payout_per_sale:number}[]>`
+      SELECT l.id,l.label,l.slug,l.workspace_id,l.source_campaign_id,cl.name AS client,l.payout_per_sale FROM rewards.links l LEFT JOIN rewards.clients cl ON cl.id=l.client_id
+      WHERE l.ref_code=${key} AND NOT l.archived`;
+    if (!me) return unavailable();
+    const [s] = await prisma.$queryRaw<{clicks:number;week_clicks:number;signups:number;week_signups:number;sales:number;week_sales:number}[]>`SELECT
+      (SELECT coalesce(sum(n),0) FROM rewards.link_clicks WHERE link_id=${me.id}::uuid)::int AS clicks,
+      (SELECT coalesce(sum(n),0) FROM rewards.link_clicks WHERE link_id=${me.id}::uuid AND day>(now() AT TIME ZONE 'Africa/Lagos')::date-7)::int AS week_clicks,
+      (SELECT count(*) FROM rewards.entries e JOIN rewards.campaigns c ON c.id=e.campaign_id WHERE c.workspace_id=${me.workspace_id} AND e.referred_by=${key})::int AS signups,
+      (SELECT count(*) FROM rewards.entries e JOIN rewards.campaigns c ON c.id=e.campaign_id WHERE c.workspace_id=${me.workspace_id} AND e.referred_by=${key} AND e.created_at>now()-interval '7 days')::int AS week_signups,
+      (SELECT count(*) FROM rewards.entries e JOIN rewards.campaigns c ON c.id=e.campaign_id WHERE c.workspace_id=${me.workspace_id} AND e.referred_by=${key} AND e.state = ANY(${SOLD}))::int AS sales,
+      (SELECT count(*) FROM rewards.entries e JOIN rewards.campaigns c ON c.id=e.campaign_id WHERE c.workspace_id=${me.workspace_id} AND e.referred_by=${key} AND e.state = ANY(${SOLD}) AND e.created_at>now()-interval '7 days')::int AS week_sales`;
+    const board = me.source_campaign_id ? await prisma.$queryRaw<{label:string;ref_code:string;n:number}[]>`SELECT l.label,l.ref_code,
+      (SELECT count(*) FROM rewards.entries e WHERE e.referred_by=l.ref_code)::int AS n FROM rewards.links l
+      WHERE l.source_campaign_id=${me.source_campaign_id}::uuid AND NOT l.archived ORDER BY n DESC, l.created_at LIMIT 50` : [];
+    const [src] = me.source_campaign_id ? await prisma.$queryRaw<{customer_page:Record<string,unknown>;title:string}[]>`SELECT r.customer_page,c.title FROM rewards.revisions r JOIN rewards.campaigns c ON c.id=r.campaign_id
+      WHERE r.campaign_id=${me.source_campaign_id}::uuid ORDER BY r.revision DESC LIMIT 1` : [];
+    type Row={label:string;ref_code:string;n:number};
+    const rank = (board as Row[]).findIndex((b:Row)=>b.ref_code===key)+1;
+    return reply(200, { name: me.label, client: me.client, program: src?.title||"", design: src?.customer_page||{}, link: "/go/"+me.slug, stats: s, rank,
+      leaderboard: (board as Row[]).slice(0,5).map((b:Row,i:number)=>({ rank:i+1, name: b.ref_code===key?"You":firstAndInitial(b.label), n:b.n, me:b.ref_code===key })), payout: me.payout_per_sale });
+  }
+  if (area === "staff" && key === "links" && !extra) {
+    const access = await workspace();
+    if (!access) return reply(403, { error: "Rewards staff access required." });
+    const links = await prisma.$queryRaw<Record<string,unknown>[]>`SELECT l.id,l.slug,l.label,l.channel,l.target,l.client_id,cl.name AS client,l.payout_per_sale,l.paid_total,l.created_at,
+      (SELECT coalesce(sum(n),0) FROM rewards.link_clicks WHERE link_id=l.id)::int AS clicks,
+      (SELECT count(*) FROM rewards.entries e WHERE e.referred_by=coalesce(l.ref_code,l.slug))::int AS signups,
+      (SELECT count(*) FROM rewards.entries e WHERE e.referred_by=coalesce(l.ref_code,l.slug) AND e.state = ANY(${SOLD}))::int AS sales,
+      (SELECT coalesce(sum(e.purchase_total),0) FROM rewards.entries e WHERE e.referred_by=coalesce(l.ref_code,l.slug) AND e.state = ANY(${SOLD}))::text AS revenue
+      FROM rewards.links l LEFT JOIN rewards.clients cl ON cl.id=l.client_id WHERE l.workspace_id=${access.id} AND NOT l.archived ORDER BY l.created_at DESC LIMIT 500`;
+    const days = await prisma.$queryRaw<{day:string;n:number}[]>`SELECT to_char(d,'YYYY-MM-DD') AS day,
+      coalesce((SELECT sum(k.n) FROM rewards.link_clicks k JOIN rewards.links l ON l.id=k.link_id WHERE l.workspace_id=${access.id} AND k.day=d::date),0)::int AS n
+      FROM generate_series((now() AT TIME ZONE 'Africa/Lagos')::date-13,(now() AT TIME ZONE 'Africa/Lagos')::date,interval '1 day') d ORDER BY d`;
+    return reply(200, { links, days });
+  }
   if (area === "staff" && key && uuid.test(key) && (extra === "stats" || extra === "export" || extra === "page")) {
     const access = await workspace();
     if (!access) return reply(403, { error: "Rewards staff access required." });
@@ -179,6 +219,32 @@ export async function POST(request: Request, context: RouteContext) {
     const [result] = await prisma.$queryRaw<{ ok: boolean }[]>`SELECT rewards.decide(${hash(key)},${approve},${note}) AS ok`;
     return result?.ok ? reply(200,{ approved:approve }) : unavailable();
   }
+  if (area === "staff" && key === "links" && !action && writeAccess) {
+    if (input.id) {
+      if (!uuid.test(String(input.id))) return reply(400,{error:"Unknown link."});
+      if (input.archive) { await prisma.$executeRaw`UPDATE rewards.links SET archived=true WHERE id=${String(input.id)}::uuid AND workspace_id=${writeAccess.id}`; return reply(200,{archived:true}); }
+      const amount=Math.max(0,Math.min(100000000,Math.round(Number(input.paid)||0)));
+      await prisma.$executeRaw`UPDATE rewards.links SET paid_total=paid_total+${amount} WHERE id=${String(input.id)}::uuid AND workspace_id=${writeAccess.id}`;
+      return reply(200,{paid:amount});
+    }
+    const label=clean(input.label,80), channel=clean(input.channel,40)||"Other";
+    if (!label) return reply(400,{error:"Give the link a name, like the person or the post."});
+    const clientId=clean(input.clientId,36), campaignKey=clean(input.campaignKey,36), url=clean(input.url,600);
+    let target="", campaignId:string|null=null;
+    if (campaignKey && uuid.test(campaignKey)) {
+      const [pub]=await prisma.$queryRaw<{campaign_id:string}[]>`SELECT p.campaign_id FROM rewards.publications p JOIN rewards.campaigns c ON c.id=p.campaign_id WHERE p.public_key=${campaignKey}::uuid AND c.workspace_id=${writeAccess.id}`;
+      if (!pub) return reply(400,{error:"That campaign is not published yet."});
+      campaignId=pub.campaign_id;
+    } else if (/^https:\/\/[^\s]{4,590}$/.test(url)) target=url;
+    else return reply(400,{error:"Choose a published campaign or paste a link that starts with https://"});
+    if (clientId && !uuid.test(clientId)) return reply(400,{error:"Unknown client."});
+    const slug=slugify(clean(input.slug,30)||label)+"-"+shortId();
+    if (campaignId) target="/rewards-campaign/"+campaignKey+"?ref="+slug;
+    const payout=Math.max(0,Math.min(100000000,Math.round(Number(input.payout)||0)));
+    await prisma.$executeRaw`INSERT INTO rewards.links(workspace_id,client_id,slug,label,channel,target,campaign_id,payout_per_sale)
+      VALUES(${writeAccess.id},${clientId||null}::uuid,${slug},${label},${channel},${target},${campaignId}::uuid,${payout})`;
+    return reply(201,{slug,path:"/go/"+slug});
+  }
   if (area === "customer" && key && uuid.test(key) && !action) {
     let email = clean(input.email,254).toLowerCase();
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return reply(400,{error:"Enter a valid email address."});
@@ -206,8 +272,10 @@ export async function POST(request: Request, context: RouteContext) {
         if(rules.eligibility==="new"&&history.n>0)return reply(403,{error:"This offer is for new customers only."});
         if(rules.eligibility==="returning"&&history.n===0)return reply(403,{error:"This offer is for our returning customers. Use the number or email you used with us before."});
       }
-      const ref=clean(input.ref,16);
+      const ref=clean(input.ref,48);
       const referred=rules.type==="Advocates"&&!!ref;
+      let attributed:string|null=null;
+      if(ref&&!referred){const [link]=await tx.$queryRaw<{code:string}[]>`SELECT coalesce(ref_code,slug) AS code FROM rewards.links WHERE workspace_id=${page.workspace_id} AND (ref_code=${ref} OR slug=${ref}) AND NOT archived LIMIT 1`;attributed=link?.code||null}
       if(referred){
         const [advocate]=await tx.$queryRaw<{email:string}[]>`SELECT email FROM rewards.entries WHERE campaign_id=${page.campaign_id}::uuid AND ref_code=${ref} AND state='advocate'`;
         if(!advocate)return reply(400,{error:"This referral link is no longer valid."});
@@ -229,13 +297,23 @@ export async function POST(request: Request, context: RouteContext) {
       const inserted=await tx.$queryRaw<{id:string}[]>`
         INSERT INTO rewards.entries(campaign_id,revision,email,dedupe_key,proof,feedback,purchase_total,state,reward,code_hash,expires_at,name,phone,company,answers,ref_code,referred_by)
         VALUES(${page.campaign_id}::uuid,${page.revision},${email},${dedupe},${result.proof||null},${result.feedback||null},${result.total},${state},${reward||null},${code?hash(code):null},${code?new Date(Date.now()+rules.days*86400000):null},
-          ${person.name||null},${person.phone||null},${person.company||null},${Object.keys(person.answers).length?JSON.stringify(person.answers):null}::jsonb,${refCode},${referred?ref:null})
+          ${person.name||null},${person.phone||null},${person.company||null},${Object.keys(person.answers).length?JSON.stringify(person.answers):null}::jsonb,${refCode},${referred?ref:attributed})
         ON CONFLICT DO NOTHING RETURNING id`;
       if(!inserted.length)return conflict();
+      let ambassadorPath:string|undefined;
+      if(refCode){
+        const targetKey=typeof (rules as Record<string,unknown>).target==="string"?String((rules as Record<string,unknown>).target):key;
+        const [tgt]=await tx.$queryRaw<{campaign_id:string}[]>`SELECT campaign_id FROM rewards.publications WHERE public_key=${targetKey}::uuid`;
+        const payout=Number(String(rules.reward||"").replace(/[^0-9]/g,"").slice(0,9))||0;
+        await tx.$executeRaw`INSERT INTO rewards.links(workspace_id,client_id,slug,label,channel,target,campaign_id,ref_code,source_campaign_id,payout_per_sale)
+          VALUES(${page.workspace_id},${page.client_id}::uuid,${slugify(person.name||"ambassador")+"-"+shortId()},${(person.name||"Ambassador").slice(0,80)},'Ambassador',
+          ${"/rewards-campaign/"+targetKey+"?ref="+refCode},${tgt?.campaign_id||page.campaign_id}::uuid,${refCode},${page.campaign_id}::uuid,${payout})`;
+        ambassadorPath="/rewards-ambassador/"+refCode;
+      }
       if(page.client_id!==TEST_CLIENT)await upsertContact({workspaceId:page.workspace_id,instagramAccountId:page.instagram_account_id,name:person.name,
         email:email.startsWith("tel:")?null:email,phone:person.phone||null,tags:["rewards",page.title.slice(0,40)],source:"rewards",whatsappOptIn:!!person.phone,
         activity:{kind:"rewards",summary:`${page.title}: ${state==="issued"?"won "+reward:state}`}}).catch(()=>undefined);
-      return reply(200,{joined:true,state,...(code?{code,reward}:{}),...(refCode?{refCode}:{})});
+      return reply(200,{joined:true,state,...(code?{code,reward}:{}),...(refCode?{refCode,ambassadorPath}:{})});
     });
   }
   if (area !== "staff") return unavailable();

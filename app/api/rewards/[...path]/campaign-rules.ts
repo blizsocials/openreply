@@ -32,7 +32,7 @@ export function config(input:Record<string,unknown>) {
  let whatsapp=String(input.whatsapp??"").replace(/\D/g,"");if(whatsapp.startsWith("0")&&whatsapp.length===11)whatsapp="234"+whatsapp.slice(1);if(whatsapp&&!/^[0-9]{10,15}$/.test(whatsapp))return null;
  const countries=Array.isArray(input.countries)?[...new Set(input.countries.map(x=>String(x).replace(/\D/g,"")).filter(x=>/^[1-9][0-9]{0,2}$/.test(x)))].slice(0,5):[];
  const design:Record<string,string|number|boolean>={};
- for(const [field,allowed] of Object.entries({layout:["split","banner","poster","action","quiet"],finish:["paper","night","soft","clean"],alignment:["left","center"],density:["compact","balanced","spacious"],artFocus:["top","center","bottom"],skin:["classic","showcase","velvet","pop","neon","editorial","reveal","chest","gala","movewheel","service","pass","saas","cinema","gift","eventhero"]})){
+ for(const [field,allowed] of Object.entries({layout:["split","banner","poster","action","quiet"],finish:["paper","night","soft","clean"],alignment:["left","center"],density:["compact","balanced","spacious"],artFocus:["top","center","bottom"],skin:["classic","showcase","velvet","pop","neon","editorial","reveal","chest","gala","movewheel","service","pass","saas","cinema","gift","eventhero","ambassador","ugc"]})){
    const value=trimmed(input[field],32);if(allowed.includes(value))design[field]=value;
  }
  for(const field of ["headingFont","bodyFont"]){const value=trimmed(input[field],50);if(/^[a-zA-Z0-9 -]+$/.test(value))design[field]=value}
@@ -43,7 +43,8 @@ export function config(input:Record<string,unknown>) {
  if(tiers.length)design.tiers=tiers.join("\n");
  const brandName=trimmed(input.brandName,60);if(brandName)design.brandName=brandName;
  const badge=trimmed(input.badge,30);if(badge)design.badge=badge;
- for(const key of ["points","faq"]){const list=Array.isArray(input[key])?(input[key] as unknown[]).map(x=>trimmed(x,90)).filter(Boolean).slice(0,6):[];if(list.length)design[key]=list.join("\n")}
+ const target=trimmed(input.target,36);if(target&&/^[0-9a-f-]{36}$/i.test(target))design.target=target.toLowerCase();
+ for(const key of ["points","faq","facts"]){const list=Array.isArray(input[key])?(input[key] as unknown[]).map(x=>trimmed(x,90)).filter(Boolean).slice(0,6):[];if(list.length)design[key]=list.join("\n")}
  const logo=trimmed(input.logo,280000);
  if(logo){const m=logo.match(/^data:image\/(png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/);if(!m||logo.length>270000)return null;design.logo=logo}
  for(const slot of ["art2","art3"]){const v=trimmed(input[slot],700000);if(!v)continue;const m=v.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/);if(!m||Buffer.from(m[2],"base64").length>500000)return null;design[slot]=v}

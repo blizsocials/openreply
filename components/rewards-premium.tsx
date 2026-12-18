@@ -11,9 +11,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { StagePage } from "./rewards-stage";
 import "./rewards-premium.css";
 
-export const PREMIUM_SKINS = ["chest", "gala", "movewheel", "service", "pass", "saas", "cinema", "gift", "eventhero"];
-type Result = { code?: string; reward?: string; state?: string; refCode?: string };
-type Page = StagePage["customer_page"] & { points?: string; faq?: string; brandName?: string; logo?: string; badge?: string; tiers?: string; art2?: string; art3?: string; days?: number };
+export const PREMIUM_SKINS = ["chest", "gala", "movewheel", "service", "pass", "saas", "cinema", "gift", "eventhero", "ambassador", "ugc"];
+type Result = { code?: string; reward?: string; state?: string; refCode?: string; ambassadorPath?: string };
+type Page = StagePage["customer_page"] & { facts?: string; points?: string; faq?: string; brandName?: string; logo?: string; badge?: string; tiers?: string; art2?: string; art3?: string; days?: number };
 const A = "/rewards-art/";
 const W = 524;
 
@@ -136,7 +136,7 @@ export function PremiumStage({ page, submit, demo, compact }: { page: StagePage;
       {result.code ? <><small>{result.name ? `${result.name}, you won` : "You won"}</small><b className="big">{result.reward}</b>
         <button type="button" className="code" onClick={() => { void navigator.clipboard?.writeText(result.code!); setCopied(true); }}>{result.code}<span>{copied ? "Copied" : "Copy code"}</span></button>
         <p>{d.redeemNote || "Show this code to claim your prize."}{days ? ` Valid for ${days} days.` : ""} Take a screenshot to keep it.</p></>
-        : result.refCode ? <><small>You&apos;re an advocate</small><b className="big">Your link is ready</b><button type="button" className="code" onClick={() => { void navigator.clipboard?.writeText(`${share}?ref=${result.refCode}`); setCopied(true); }}>{result.refCode}<span>{copied ? "Copied" : "Copy link"}</span></button><p>Share it. We confirm each sale before the reward is sent.</p></>
+        : result.refCode ? <><small>You&apos;re an advocate</small><b className="big">Your link is ready</b><button type="button" className="code" onClick={() => { void navigator.clipboard?.writeText(`${share}?ref=${result.refCode}`); setCopied(true); }}>{result.refCode}<span>{copied ? "Copied" : "Copy link"}</span></button><p>Share it. We confirm each sale before the reward is sent.</p>{result.ambassadorPath && <a className="pm-amb-go" href={result.ambassadorPath}>Open my ambassador page</a>}</>
         : <><small>{result.name ? `Thank you, ${result.name}` : "Thank you"}</small><b className="big">{result.state === "registered" ? "Your spot is saved" : result.state === "pending" ? "We're checking it" : "You're on the list"}</b><p>{result.state === "registered" ? "We'll see you there. Keep an eye on WhatsApp for details." : `${brand} will be in touch first.`}</p></>}
       <div className="acts">
         {result.code && d.whatsapp && !demo && <a className="wa" target="_blank" rel="noopener" href={`https://wa.me/${d.whatsapp}?text=${encodeURIComponent(`Hi ${brand}, I just won ${result.reward} in your ${d.title} campaign. My claim code is ${result.code}.`)}`}>Claim on WhatsApp</a>}
@@ -315,6 +315,45 @@ export function PremiumStage({ page, submit, demo, compact }: { page: StagePage;
           <label className="fld"><span><i>{needEmail ? "Email" : "Phone"}</i>{contactIn()}</span></label>
         </div>
         <div className="go">{go("Find my seat", "pm-go", "Saving…")}<span className="qr"><svg viewBox="0 0 21 21" width="100%" height="100%" shapeRendering="crispEdges"><path fill="#0a1a44" d={QR} /></svg></span><span className="qrt">Scan to open on your phone</span></div>
+      </div>
+    </div>;
+  } else if (skin === "ambassador") {
+    const [a, b] = halves(d.title);
+    const tierRows = tiers.slice(0, 3);
+    body = <div className="c t10">
+      <div className="k">{d.logo ? brandMark() : (d.badge || brand).toUpperCase()}</div>
+      <div className="seal"><div><span><b>{brand.trim()[0]?.toUpperCase()}</b>AMBASSADOR</span></div></div>
+      <h3>{a}<br /><em>{b}</em></h3>
+      <p className="t">{d.copy}</p>
+      <div className="perks">{(d.points ? d.points.split("\n") : ["Your own tracking link", "Reward tiers to unlock", "Featured on our page"]).slice(0, 3).map((x, i) => <div key={i}><b>{["1", "3", "★"][i]}</b>{x}</div>)}</div>
+      {tierRows.length > 0 && <div className="tiers">{tierRows.map((t, i) => <div key={i} className={["t-b", "t-s", "t-g"][i]}><b>{t.name}</b>{t.detail}</div>)}</div>}
+      <div className="form"><h4>Apply in one minute</h4>
+        <div className="g2">
+          {d.collect?.includes("name") && <label className="f"><i>Full name</i>{inp("name", "Your name")}</label>}
+          <label className="f"><i>{needEmail ? "Email" : "WhatsApp"}</i>{contactIn()}</label>
+          {extraIn("", (q, el, k) => <label key={k} className="f"><i>{q.replace(/\s*\(optional\)\s*$/i, "")}</i>{el}</label>)}
+        </div>
+        {go("Apply to be an ambassador", "pm-go", "Sending…")}
+      </div>
+    </div>;
+  } else if (skin === "ugc") {
+    const words = d.title.split(" ");
+    const hi = words.findIndex((w) => w.toLowerCase().replace(/[^a-z]/g, "") === String(d.badge || "").toLowerCase().replace(/[^a-z]/g, ""));
+    const reels = [d.artwork, d.art2, d.art3];
+    const labels = (d.points ? d.points.split("\n") : ["Hook ideas", "Unboxing", "Day in my shop"]);
+    body = <div className="c t11">
+      <div className="top">{d.logo ? brandMark() : <span className="lg"><i>{brand.trim()[0]?.toUpperCase()}</i>{brand}</span>}<span className="pill">Paid brief</span></div>
+      <h3>{words.map((w, i) => <span key={i}>{i === hi ? <span className="hl">{w}</span> : w}{" "}</span>)}</h3>
+      <p className="t">{d.copy}</p>
+      <div className="reel">{[0, 1, 2].map((i) => <div key={i} style={reels[i] ? { backgroundImage: `url(${reels[i]})`, backgroundSize: "cover", backgroundPosition: "center" } : { background: ["radial-gradient(80% 60% at 50% 30%,#ff9a4a,#5a2408)", "radial-gradient(80% 60% at 50% 30%,#ffd36a,#6a4a08)", "radial-gradient(80% 60% at 50% 30%,#f06a3a,#3a1206)"][i] }}><span>{labels[i] || ""}</span></div>)}</div>
+      <div className="facts">{(d.facts ? d.facts.split("\n") : []).slice(0, 4).map((x, i) => { const [l, v = ""] = x.split("|").map((y) => y.trim()); return <div key={i}><i>{l}</i><b>{v}</b></div>; })}</div>
+      <div className="form"><h4>Apply as a creator</h4>
+        <div className="g2">
+          {d.collect?.includes("name") && <label className="f"><i>Full name</i>{inp("name", "Your name")}</label>}
+          <label className="f"><i>{needEmail ? "Email" : "WhatsApp"}</i>{contactIn()}</label>
+          {extraIn("", (q, el, k) => <label key={k} className="f"><i>{q.replace(/\s*\(optional\)\s*$/i, "")}</i>{el}</label>)}
+        </div>
+        {go("Send my application", "pm-go", "Sending…")}
       </div>
     </div>;
   }
