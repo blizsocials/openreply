@@ -46,10 +46,11 @@ describe("rewards growth rules", () => {
 describe("premium designs", () => {
   it("keeps premium skin, tiers, badge and brand name, and lets optional questions be skipped", () => {
     const page = config({ type: "Waitlist", title: "Be a founding parent", copy: "Join the list", skin: "pass", badge: "Launching soon", brandName: "Schoolhub", tiers: ["Guest | Seat", "VIP | Front"], collect: ["name", "phone"], fields: ["Child's class (optional)", "City"] });
-    expect(page?.skin).toBe("pass");
-    expect(page?.badge).toBe("Launching soon");
-    expect(page?.brandName).toBe("Schoolhub");
-    expect(page?.tiers).toBe("Guest | Seat\nVIP | Front");
+    const pg = page as unknown as Record<string, unknown>;
+    expect(pg?.skin).toBe("pass");
+    expect(pg?.badge).toBe("Launching soon");
+    expect(pg?.brandName).toBe("Schoolhub");
+    expect(pg?.tiers).toBe("Guest | Seat\nVIP | Front");
     expect(contact(page!, { name: "Ada", phone: "08031234567", answers: { City: "Lagos" } })?.answers).toEqual({ City: "Lagos" });
     expect(contact(page!, { name: "Ada", phone: "08031234567", answers: {} })).toBeNull();
   });

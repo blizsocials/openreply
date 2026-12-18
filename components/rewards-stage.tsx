@@ -358,7 +358,7 @@ function confetti(colours: string[]) {
   })();
 }
 
-export function RewardsStage(props: { page: StagePage; submit: (body: Record<string, unknown>) => Promise<Result>; demo?: boolean }) {
+export function RewardsStage(props: { page: StagePage; submit: (body: Record<string, unknown>) => Promise<Result>; demo?: boolean; compact?: boolean }) {
   return PREMIUM_SKINS.includes(props.page.customer_page.skin || "") ? <PremiumStage {...props} /> : <ClassicStage {...props} />;
 }
 

@@ -13,7 +13,7 @@ import "./rewards-premium.css";
 
 export const PREMIUM_SKINS = ["chest", "gala", "movewheel", "service", "pass", "saas", "cinema", "gift", "eventhero"];
 type Result = { code?: string; reward?: string; state?: string; refCode?: string };
-type Page = StagePage["customer_page"] & { brandName?: string; logo?: string; badge?: string; tiers?: string; art2?: string; art3?: string; days?: number };
+type Page = StagePage["customer_page"] & { points?: string; faq?: string; brandName?: string; logo?: string; badge?: string; tiers?: string; art2?: string; art3?: string; days?: number };
 const A = "/rewards-art/";
 const W = 524;
 
@@ -52,9 +52,13 @@ const MOVE_ICONS: [RegExp, string][] = [
 ];
 const SERVICE_ICONS: [RegExp, number][] = [[/seo|search/i, 0], [/ad|audit|chart|growth/i, 1], [/brand|eye/i, 2], [/web|site/i, 3], [/design|logo/i, 4], [/pr|press|launch/i, 5], [/content|copy|post/i, 6], [/./, 7]];
 
-function useScale() {
+function useScale(el: React.RefObject<HTMLDivElement | null>) {
   const [s, setS] = useState(1);
-  useEffect(() => { const f = () => setS(Math.min(1.15, (window.innerWidth - 24) / W)); f(); addEventListener("resize", f); return () => removeEventListener("resize", f); }, []);
+  useEffect(() => {
+    const node = el.current; if (!node) return;
+    const f = () => setS(Math.min(1.15, Math.max(0.4, (node.clientWidth - 24) / W)));
+    f(); const ro = new ResizeObserver(f); ro.observe(node); return () => ro.disconnect();
+  }, [el]);
   return s;
 }
 function useCountdown() {
@@ -66,7 +70,8 @@ function useCountdown() {
   return t;
 }
 
-export function PremiumStage({ page, submit, demo }: { page: StagePage; submit: (body: Record<string, unknown>) => Promise<Result>; demo?: boolean }) {
+export function PremiumStage({ page, submit, demo, compact }: { page: StagePage; submit: (body: Record<string, unknown>) => Promise<Result>; demo?: boolean; compact?: boolean }) {
+  const wrapRef = useRef<HTMLDivElement>(null);
   const d = page.customer_page as Page;
   const skin = d.skin as string;
   const brand = d.brandName || page.name;
@@ -74,7 +79,7 @@ export function PremiumStage({ page, submit, demo }: { page: StagePage; submit: 
   const tiers = tiersOf(d);
   const fields = d.fields ?? [];
   const extra = fields.filter((f) => !/^(ticket type|tickets)$/i.test(f));
-  const scale = useScale();
+  const scale = useScale(wrapRef);
   const timer = useCountdown();
   const [tier, setTier] = useState(Math.min(1, Math.max(0, tiers.length - 1)));
   const [qty, setQty] = useState(1);
@@ -235,7 +240,7 @@ export function PremiumStage({ page, submit, demo }: { page: StagePage; submit: 
       <div className="paper" /><div className="blob b1" /><div className="blob b2" />
       <div className="side"><div className="k">{d.logo ? brandMark() : <span className="sl" />}{brand.toUpperCase()}</div>
         <h3>{words.map((w, i) => <span key={i}>{i === long ? <span className="hl">{w}</span> : w}{" "}</span>)}</h3><p>{d.copy}</p>
-        <div className="ticks">{(d.redeemNote ? d.redeemNote.split(/[.;]\s*/).filter(Boolean).slice(0, 3) : ["Priority access before launch", "Founding price, kept for life", "Early updates from the team"]).map((t, i) => <div key={i}>{t}</div>)}</div>
+        <div className="ticks">{(d.points ? d.points.split("\n").slice(0, 3) : ["Priority access before launch", "Founding price, kept for life", "Early updates from the team"]).map((t, i) => <div key={i}>{t}</div>)}</div>
         <div className="spots"><span /><span /><span /><span /><b>{d.badge || "Founding spots are limited"}</b></div></div>
       <div className="stk s1">A+</div><div className="stk s2">★</div>
       <img className="bag" src={d.artwork || A + "schoolhub-kid.webp"} alt="" /><div className="bagsh" />
@@ -269,9 +274,9 @@ export function PremiumStage({ page, submit, demo }: { page: StagePage; submit: 
       <div className="p">{d.copy}</div>
       <div className="f">{contactIn()}{go("Join waitlist", "pm-go", "Joining…")}</div>
       {(d.collect?.includes("name") || extra.length > 0) && <div className="f" style={{ marginTop: 6 }}>{d.collect?.includes("name") && inp("name", "Your name")}{extraIn("")}</div>}
-      <div className="feats">{(options.length ? options : ["Sales", "Inventory", "Invoices"]).slice(0, 3).map((x) => <span key={x}>{x}</span>)}</div>
+      <div className="feats">{(d.points ? d.points.split("\n") : options.length ? options : ["Sales", "Inventory", "Invoices"]).slice(0, 3).map((x) => <span key={x}>{x}</span>)}</div>
       <img className="dash" src={d.artwork || A + "lumi-dashboard.webp"} alt="" />
-      <div className="q">{(d.redeemNote ? d.redeemNote.split("?").filter((x) => x.trim()).map((x) => x.trim() + "?") : [`What does ${brand} do?`, "When do you launch?", "Is it really free?"]).slice(0, 3).map((x) => <div key={x}>{x}<span>+</span></div>)}</div>
+      <div className="q">{(d.faq ? d.faq.split("\n") : [`What does ${brand} do?`, "When do you launch?", "Is it really free?"]).slice(0, 3).map((x) => <div key={x}>{x}<span>+</span></div>)}</div>
     </div>;
   } else if (skin === "cinema") {
     const pics = [d.artwork || A + "infobliz-standard.webp", d.art2 || A + "infobliz-couple.webp", d.art3 || A + "infobliz-squad.webp"];
@@ -315,7 +320,7 @@ export function PremiumStage({ page, submit, demo }: { page: StagePage; submit: 
   }
 
   return (
-    <div className="pm-wrap">
+    <div className="pm-wrap" ref={wrapRef} style={compact ? { minHeight: 0, padding: "14px 12px", borderRadius: 18 } : undefined}>
       <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Bodoni+Moda:wght@400;700&family=Bricolage+Grotesque:wght@400;600;700;800&family=Cormorant+Garamond:ital,wght@0,600;1,500&family=DM+Sans:wght@400;600;700&display=swap" />
       <div style={{ width: W * scale, height: 655 * scale }}>
         <form ref={formRef} className="pm-scale" style={{ transform: `scale(${scale})` }} onSubmit={onSubmit}>
@@ -327,7 +332,7 @@ export function PremiumStage({ page, submit, demo }: { page: StagePage; submit: 
           </div>
         </form>
       </div>
-      <footer className="pm-foot"><span>Your details go only to {brand} and are never sold. </span><a href="https://blizsocials.com/discover?ref=rewards" target="_blank" rel="noopener">Campaign by Blizsocials</a></footer>
+      {!compact && <footer className="pm-foot"><span>Your details go only to {brand} and are never sold. </span><a href="https://blizsocials.com/discover?ref=rewards" target="_blank" rel="noopener">Campaign by Blizsocials</a></footer>}
     </div>
   );
 }

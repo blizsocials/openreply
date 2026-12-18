@@ -43,6 +43,7 @@ export function config(input:Record<string,unknown>) {
  if(tiers.length)design.tiers=tiers.join("\n");
  const brandName=trimmed(input.brandName,60);if(brandName)design.brandName=brandName;
  const badge=trimmed(input.badge,30);if(badge)design.badge=badge;
+ for(const key of ["points","faq"]){const list=Array.isArray(input[key])?(input[key] as unknown[]).map(x=>trimmed(x,90)).filter(Boolean).slice(0,6):[];if(list.length)design[key]=list.join("\n")}
  const logo=trimmed(input.logo,280000);
  if(logo){const m=logo.match(/^data:image\/(png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/);if(!m||logo.length>270000)return null;design.logo=logo}
  for(const slot of ["art2","art3"]){const v=trimmed(input[slot],700000);if(!v)continue;const m=v.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/);if(!m||Buffer.from(m[2],"base64").length>500000)return null;design[slot]=v}

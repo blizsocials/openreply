@@ -205,3 +205,26 @@
 @media (max-width:820px){.rt-card,.rt-grid .rt-card,.rt-bento .rt-card{aspect-ratio:auto}.rt-card>img{height:auto;aspect-ratio:4/5}.rt-cap{bottom:52px}}
 @media (max-width:820px){.rt-card>img{max-height:520px;object-fit:contain}.rt-bento .rt-card:not(.big)>img{max-height:360px}}
 @media (max-width:1100px) and (min-width:821px){.rt-bento{grid-template-rows:260px 260px}}
+/* Gallery must never be wider than the page */
+.rt-lib{min-width:0;max-width:100%}
+.rt-bento{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr)}
+.rt-cat{grid-template-columns:210px minmax(0,1fr)}
+@media (max-width:820px){.rt-bento{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.rt-cat{grid-template-columns:minmax(0,1fr)}.rt-rail{min-width:0}}
+/* Setup with live preview */
+.rs-setup{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:24px;align-items:start}
+.rs-fields{display:grid;gap:4px;min-width:0}
+.rs-prev{position:sticky;top:16px;background:#0c0b10;border-radius:20px;overflow:hidden;max-height:calc(100vh - 32px);overflow-y:auto}
+.rs-prev-head{display:flex;align-items:center;gap:8px;padding:12px 14px;color:#fff;border-bottom:1px solid #ffffff1a}.rs-prev-head span{color:#9a96a0;font-size:12px}.rs-close{display:none}
+.rs-bar{grid-column:1/-1;display:flex;gap:10px;justify-content:flex-end}.rs-pbtn{display:none}
+.rs-note{background:#fff7d6;border:1px solid #f1df92;color:#4a3d00;border-radius:12px;padding:10px 12px;font-size:14px;margin:6px 0}
+@media (max-width:1023px){
+ .rs-setup{grid-template-columns:minmax(0,1fr);gap:0;padding-bottom:84px}
+ .rs-setup input,.rs-setup select,.rs-setup textarea{font-size:16px;min-height:46px}
+ .rs-setup label{display:block;margin:10px 0}
+ .rs-prev{display:none;position:fixed;inset:0;z-index:80;border-radius:0;max-height:none}
+ .rs-prev[data-open=true]{display:block}
+ .rs-close{display:inline-block;margin-left:auto;background:#ffd701;color:#000;border-radius:999px;padding:8px 16px;font-weight:700}
+ .rs-bar{position:fixed;left:0;right:0;bottom:64px;z-index:70;background:rgba(255,255,255,.96);backdrop-filter:blur(10px);padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid #e4e0d8;box-shadow:0 -10px 24px -16px #0004}
+ .rs-pbtn{display:block;flex:1;border:1px solid #141414;border-radius:12px;padding:12px;font-weight:700;background:#fff;color:#141414}
+ .rs-create{flex:1.4;margin:0!important}
+}
