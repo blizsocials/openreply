@@ -21,7 +21,7 @@ export function importEmailHtml(html: string): Extract<Block, { type: "html" }> 
     allowProtocolRelative: false,
     allowedStyles: {
       "*": Object.fromEntries([
-        "background-color", "border", "border-color", "border-radius", "border-width", "color", "display",
+        "background-color", "border", "border-top", "border-bottom", "border-left", "border-right", "border-color", "border-radius", "border-width", "color", "display",
         "font", "font-family", "font-size", "font-style", "font-weight", "height", "letter-spacing", "line-height",
         "margin", "margin-bottom", "margin-left", "margin-right", "margin-top", "max-width", "min-width",
         "padding", "padding-bottom", "padding-left", "padding-right", "padding-top", "text-align",

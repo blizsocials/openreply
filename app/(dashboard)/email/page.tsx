@@ -12,7 +12,7 @@ import { type Block, renderEmail } from "@/lib/growth/email-render";
 
 type Campaign = { id: string; name: string; subject: string; preheader: string; status: string; instagramAccountId: string | null; senderId: string | null; audienceTags: string[]; blocks: Block[]; total: number; sent: number; failed: number; opens: number; clicks: number; unsubscribes: number; scheduledAt: string | null; sentAt: string | null; createdAt: string };
 type Sender = { id: string; label: string; fromName: string; fromEmail: string; provider: string; dailyLimit: number; sentToday: number; sentDay: string };
-const TABS = [["campaigns", "Campaigns"], ["senders", "Sending setup"], ["forms", "Signup forms"]] as const;
+const TABS = [["campaigns", "Campaigns"], ["templates", "Templates"], ["senders", "Sending setup"], ["forms", "Signup forms"]] as const;
 type Tab = (typeof TABS)[number][0];
 
 const STATUS: Record<string, [string, string]> = { DRAFT: ["Draft", "#A1A1AA"], SCHEDULED: ["Scheduled", "#2B4C9B"], SENDING: ["Sending", "#CA8A04"], SENT: ["Sent", "#16A34A"], PAUSED: ["Paused", "#EA580C"], FAILED: ["Failed", "#DC2626"] };
@@ -31,7 +31,66 @@ export default function EmailPage() {
   return (
     <div className="space-y-4">
       {!editing && <Tabs tabs={TABS} value={tab} onChange={setTab} />}
-      {editing ? <Editor id={editing} onBack={() => setEditing(null)} /> : tab === "campaigns" ? <Campaigns onOpen={setEditing} /> : tab === "senders" ? <Senders /> : <Forms />}
+      {editing ? <Editor id={editing} onBack={() => setEditing(null)} /> : tab === "campaigns" ? <Campaigns onOpen={setEditing} /> : tab === "templates" ? <Templates onOpen={setEditing} /> : tab === "senders" ? <Senders /> : <Forms />}
+    </div>
+  );
+}
+
+const DESIGNS: { id: string; name: string; kind: string; subject: string; preheader: string }[] = [
+  { id: "lookbook", name: "Lookbook", kind: "Lifestyle", subject: "The [season] edit is here, {{first_name}}", preheader: "New pieces made for slow mornings." },
+  { id: "ritual", name: "Beauty ritual", kind: "Lifestyle", subject: "Your evening ritual, {{first_name}}", preheader: "Three slow steps and a little gift inside." },
+  { id: "table", name: "Restaurant table", kind: "Lifestyle", subject: "Pull up a chair this weekend", preheader: "What's on the table from Friday to Sunday." },
+  { id: "bento", name: "Magazine bento", kind: "Newsletter", subject: "[Brand] issue [12]: [three big ideas]", preheader: "The stories, numbers and tips that matter this month." },
+  { id: "letter", name: "Founder's letter", kind: "Newsletter", subject: "A note from [Name]", preheader: "Something I learned this month." },
+  { id: "digest", name: "The weekly digest", kind: "Newsletter", subject: "The Weekly: four things worth knowing", preheader: "Five minutes, four things worth knowing." },
+  { id: "newsletter", name: "Editorial newsletter", kind: "Newsletter", subject: "The [month] letter from [Brand]", preheader: "What we learned, what we launched, one thing to use." },
+  { id: "sale", name: "Bold sale", kind: "Promotion", subject: "{{first_name}}, [20% off] ends [Sunday]", preheader: "Your code is inside." },
+  { id: "invitation", name: "Gala invitation", kind: "Event", subject: "You are invited: [Event name]", preheader: "Reserve your seat. Spaces are limited." },
+  { id: "launch", name: "Product launch", kind: "Promotion", subject: "Meet [Product name]", preheader: "[One line on what it does for them]." },
+  { id: "welcome", name: "Warm welcome", kind: "Welcome", subject: "Welcome in, {{first_name}}", preheader: "Here is what to expect, and the first step." },
+  { id: "greetings", name: "Season's greetings", kind: "Seasonal", subject: "[Season's greetings] from [Brand]", preheader: "A little gift to say thank you." },
+];
+
+function Templates({ onOpen }: { onOpen: (id: string) => void }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [kind, setKind] = useState("All");
+  const kinds = ["All", ...Array.from(new Set(DESIGNS.map((d) => d.kind))), "Ready-written"];
+  async function start(id: string, name: string, subject: string, preheader: string, blocks: () => Promise<Block[]>) {
+    setBusy(id); setErr(null);
+    try {
+      const b = await blocks();
+      const c = await api<Campaign>("/api/email/campaigns", {});
+      await api(`/api/email/campaigns/${c.id}`, { name, subject, preheader, senderId: c.senderId, instagramAccountId: c.instagramAccountId, audienceTags: c.audienceTags, blocks: b }, "PATCH");
+      onOpen(c.id);
+    } catch (e) { setErr(e instanceof Error ? e.message : "Could not start from this template."); } finally { setBusy(null); }
+  }
+  const design = (d: (typeof DESIGNS)[number]) => start(d.id, d.name, d.subject, d.preheader, async () => {
+    const html = await fetch(`/email-designs/${d.id}.html`).then((r) => r.text());
+    const r = await fetch("/api/email/template", { method: "POST", body: html }).then((x) => x.json());
+    if (!r.success) throw new Error(r.error || "Could not load the design.");
+    return [r.data as Block];
+  });
+  return (
+    <div className="space-y-4">
+      <div><p className="text-lg font-bold">Email templates</p><p className="text-sm text-muted">Pick a design, then change the words in [square brackets] and swap in the client&apos;s own photos. Each one opens as a new draft, so the template stays untouched. You can still upload your own HTML inside any draft.</p></div>
+      <div className="flex gap-2 overflow-x-auto pb-1">{kinds.map((k) => <button key={k} type="button" onClick={() => setKind(k)} className={"shrink-0 rounded-full border px-4 py-2 text-sm font-semibold " + (kind === k ? "border-black bg-black text-white" : "border-border bg-white")}>{k}</button>)}</div>
+      {err && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{err}</p>}
+      {kind !== "Ready-written" && <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4">
+        {DESIGNS.filter((d) => kind === "All" || d.kind === kind).map((d) => (
+          <div key={d.id} className="overflow-hidden rounded-2xl border border-border bg-white">
+            <div className="aspect-[4/5] overflow-hidden bg-[#F4F2EC]"><img src={`/email-designs/${d.id}.jpg`} alt={`${d.name} email design`} loading="lazy" className="h-full w-full object-cover object-top" /></div>
+            <div className="space-y-2 p-3">
+              <div><p className="text-sm font-bold">{d.name}</p><p className="text-xs text-muted">{d.kind}</p></div>
+              <div className="flex gap-2"><a href={`/email-designs/${d.id}.html`} target="_blank" rel="noopener" className="flex-1 rounded-lg border border-border px-2 py-2 text-center text-xs font-semibold">Preview</a><button type="button" disabled={!!busy} onClick={() => void design(d)} className="flex-[1.4] rounded-lg bg-[#FFD701] px-2 py-2 text-xs font-bold text-black">{busy === d.id ? "Opening…" : "Use this"}</button></div>
+            </div>
+          </div>
+        ))}
+      </div>}
+      {(kind === "All" || kind === "Ready-written") && <div className="space-y-2">
+        <p className="text-sm font-semibold">Ready-written emails <span className="font-normal text-muted">(simple layout, words already written)</span></p>
+        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">{EMAIL_TEMPLATES.map((t) => <button key={t.id} type="button" disabled={!!busy} onClick={() => void start(t.id, t.name, t.subject, t.preheader, async () => t.blocks.map((b) => ({ ...b })))} className="rounded-xl border border-border bg-white p-4 text-left hover:border-black"><b className="block text-sm">{busy === t.id ? "Opening…" : t.name}</b><span className="text-xs text-muted">{t.use}</span></button>)}</div>
+      </div>}
     </div>
   );
 }
@@ -53,6 +112,7 @@ function Campaigns({ onOpen }: { onOpen: (id: string) => void }) {
       <div className="flex items-center gap-2">
         <p className="text-sm font-semibold">Campaigns</p>
         <div className="flex-1" />
+        <a href="?tab=templates" className="rounded-lg border border-border px-3 py-2 text-sm font-semibold">Start from a template</a>
         <Yellow onClick={() => api<Campaign>("/api/email/campaigns", {}).then((c) => onOpen(c.id))}>New email</Yellow>
       </div>
       <div className="overflow-x-auto rounded-2xl border border-border bg-white">
