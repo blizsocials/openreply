@@ -11,7 +11,7 @@ const PLATFORMS = [
   { id: "youtube", name: "YouTube", note: "Choose your channel, then approve uploads.", ready: true },
   { id: "pinterest", name: "Pinterest", note: "Sign in to Pinterest, then approve read-only access for reports.", ready: true },
   { id: "tiktok", name: "TikTok", note: "Sign in to TikTok, then approve posting.", ready: true },
-  { id: "linkedin", name: "LinkedIn", note: "Coming soon", ready: false },
+  { id: "linkedin", name: "LinkedIn", note: "Sign in as an admin of your Company Page, then approve.", ready: true },
   { id: "threads", name: "Threads", note: "Coming soon", ready: false },
   { id: "snapchat", name: "Snapchat", note: "Coming soon", ready: false },
   { id: "x", name: "X", note: "Coming soon", ready: false },

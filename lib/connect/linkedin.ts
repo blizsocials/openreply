@@ -1,0 +1,117 @@
+import { prisma } from "@/lib/db/client";
+import { requireEnv } from "@/lib/env";
+import { decryptToken, encryptToken } from "@/lib/meta/oauth";
+
+/**
+ * Blizsocials LinkedIn connection (Community Management API). A client's
+ * Company Page admin signs in; we save one connection per Page they administer.
+ * Organic Page results only: paid LinkedIn ads are never mixed into these numbers.
+ */
+
+export const LINKEDIN_SCOPES = ["r_organization_admin", "r_organization_social", "w_organization_social", "rw_organization_admin"];
+const VERSION = "202511";
+const REST = "https://api.linkedin.com/rest";
+
+export function linkedinAuthUrl(redirectUri: string, state: string) {
+  const url = new URL("https://www.linkedin.com/oauth/v2/authorization");
+  url.searchParams.set("response_type", "code");
+  url.searchParams.set("client_id", requireEnv("LINKEDIN_CLIENT_ID"));
+  url.searchParams.set("redirect_uri", redirectUri);
+  url.searchParams.set("scope", LINKEDIN_SCOPES.join(" "));
+  url.searchParams.set("state", state);
+  return url.toString();
+}
+
+type Token = { access_token: string; expires_in: number; refresh_token?: string; refresh_token_expires_in?: number; error_description?: string };
+
+async function tokenRequest(params: Record<string, string>): Promise<Token> {
+  const res = await fetch("https://www.linkedin.com/oauth/v2/accessToken", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ ...params, client_id: requireEnv("LINKEDIN_CLIENT_ID"), client_secret: requireEnv("LINKEDIN_CLIENT_SECRET") }),
+  });
+  const data = (await res.json().catch(() => ({}))) as Token;
+  if (!res.ok || !data.access_token) throw new Error(`LinkedIn: ${data.error_description ?? res.status}`);
+  return data;
+}
+
+export function exchangeLinkedinCode(code: string, redirectUri: string) {
+  return tokenRequest({ grant_type: "authorization_code", code, redirect_uri: redirectUri });
+}
+
+export async function linkedinGet<T>(path: string, token: string): Promise<T> {
+  const res = await fetch(`${REST}${path}`, {
+    headers: { Authorization: `Bearer ${token}`, "LinkedIn-Version": VERSION, "X-Restli-Protocol-Version": "2.0.0" },
+  });
+  const data = (await res.json().catch(() => ({}))) as T & { message?: string };
+  if (!res.ok) throw new Error(`LinkedIn: ${(data as { message?: string }).message ?? res.status}`);
+  return data;
+}
+
+export type LinkedinPage = { id: string; name: string; vanity?: string; logo?: string };
+
+/** Company Pages the signed-in member administers. */
+export async function linkedinAdminPages(token: string): Promise<LinkedinPage[]> {
+  type Acl = { elements?: Array<{ organization?: string; state?: string }> };
+  const acl = await linkedinGet<Acl>("/organizationAcls?q=roleAssignee&role=ADMINISTRATOR&state=APPROVED", token);
+  const ids = [...new Set((acl.elements ?? []).map((e) => e.organization?.split(":").pop()).filter(Boolean) as string[])];
+  const pages: LinkedinPage[] = [];
+  for (const id of ids) {
+    const o = await linkedinGet<{ localizedName?: string; vanityName?: string }>(`/organizations/${id}`, token).catch(() => ({}) as { localizedName?: string; vanityName?: string });
+    pages.push({ id, name: o.localizedName ?? `LinkedIn Page ${id}`, vanity: o.vanityName });
+  }
+  return pages;
+}
+
+/** A valid access token for a saved connection, refreshing it when possible. */
+export async function linkedinAccessToken(connectionId: string): Promise<string> {
+  const c = await prisma.socialConnection.findUnique({ where: { id: connectionId } });
+  if (!c || c.platform !== "linkedin") throw new Error("LinkedIn Page is no longer connected");
+  if (!c.expiresAt || c.expiresAt.getTime() > Date.now() + 24 * 3600_000) return decryptToken(c.accessToken);
+  if (!c.refreshToken) throw new Error("LinkedIn connection expired; reconnect the Page");
+  const t = await tokenRequest({ grant_type: "refresh_token", refresh_token: decryptToken(c.refreshToken) });
+  await prisma.socialConnection.update({
+    where: { id: c.id },
+    data: {
+      accessToken: encryptToken(t.access_token),
+      ...(t.refresh_token ? { refreshToken: encryptToken(t.refresh_token) } : {}),
+      expiresAt: new Date(Date.now() + t.expires_in * 1000),
+    },
+  });
+  return t.access_token;
+}
+
+/** Publish a text (and optional link) post as the Page. Returns the post URN. */
+export async function linkedinPublish(token: string, pageId: string, text: string, link?: string): Promise<string> {
+  const body: Record<string, unknown> = {
+    author: `urn:li:organization:${pageId}`,
+    commentary: text,
+    visibility: "PUBLIC",
+    distribution: { feedDistribution: "MAIN_FEED", targetEntities: [], thirdPartyDistributionChannels: [] },
+    lifecycleState: "PUBLISHED",
+    isReshareDisabledByAuthor: false,
+  };
+  if (link) body.content = { article: { source: link, title: text.slice(0, 200) } };
+  const res = await fetch(`${REST}/posts`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "LinkedIn-Version": VERSION, "X-Restli-Protocol-Version": "2.0.0", "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`LinkedIn: ${((await res.json().catch(() => ({}))) as { message?: string }).message ?? res.status}`);
+  return res.headers.get("x-restli-id") ?? "";
+}
+
+export type LinkedinOrganic = { followers: number; impressions: number; clicks: number; reactions: number; comments: number; shares: number };
+
+/** Organic Page results for [sinceMs, untilMs]. */
+export async function linkedinOrganic(token: string, pageId: string, sinceMs: number, untilMs: number): Promise<LinkedinOrganic> {
+  const org = encodeURIComponent(`urn:li:organization:${pageId}`);
+  type Stats = { elements?: Array<{ totalShareStatistics?: Record<string, number> }> };
+  const s = await linkedinGet<Stats>(
+    `/organizationalEntityShareStatistics?q=organizationalEntity&organizationalEntity=${org}&timeIntervals=(timeRange:(start:${sinceMs},end:${untilMs}),timeGranularityType:DAY)`,
+    token,
+  );
+  const tot = (k: string) => (s.elements ?? []).reduce((t, e) => t + (Number(e.totalShareStatistics?.[k]) || 0), 0);
+  const f = await linkedinGet<{ firstDegreeSize?: number }>(`/networkSizes/${org}?edgeType=COMPANY_FOLLOWED_BY_MEMBER`, token).catch(() => ({ firstDegreeSize: 0 }));
+  return { followers: f.firstDegreeSize ?? 0, impressions: tot("impressionCount"), clicks: tot("clickCount"), reactions: tot("likeCount"), comments: tot("commentCount"), shares: tot("shareCount") };
+}

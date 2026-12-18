@@ -57,7 +57,7 @@ export default function ClientsPage() {
       .catch(() => {});
     load();
     const q = new URLSearchParams(window.location.search);
-    const yt = q.get("youtube") ?? q.get("tiktok") ?? q.get("pinterest");
+    const yt = q.get("youtube") ?? q.get("tiktok") ?? q.get("pinterest") ?? q.get("linkedin");
     if (yt) {
       const reason = q.get("reason");
       void Promise.resolve().then(() => setMessage(`${NOTICES[yt] ?? yt}${reason ? ` (${reason})` : ""}`));
@@ -153,6 +153,9 @@ export default function ClientsPage() {
           </a>
           <a href="/api/connect/pinterest/start" className="rounded-xl px-5 py-3 text-sm font-semibold border border-border bg-surface">
             Connect a Pinterest account myself
+          </a>
+          <a href="/api/connect/linkedin/start" className="rounded-xl px-5 py-3 text-sm font-semibold border border-border bg-surface">
+            Connect a LinkedIn account myself
           </a>
         </div>
         <p className="text-xs text-muted">Links stay valid for 7 days. The client signs in to each platform themselves.</p>
