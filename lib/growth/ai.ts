@@ -21,7 +21,7 @@ export async function generate(prompt: string, opts: { temperature?: number; jso
   for (const [i, m] of models.entries()) {
     if (i) await new Promise((res) => setTimeout(res, 1500));
     try { r = await call(m); } catch (e) { if (i === models.length - 1) throw new Error("The AI took too long to answer. Try again."); continue; }
-    if (r.status !== 503 && r.status !== 429) break;
+    if (![429, 500, 502, 503, 504].includes(r.status)) break;
   }
   const d = await r!.json().catch(() => ({}));
   if (!r!.ok) throw new Error(d.error?.message ?? `AI request failed (${r!.status})`);
