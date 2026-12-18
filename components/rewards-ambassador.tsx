@@ -30,7 +30,7 @@ export default function AmbassadorPage({ code }: { code: string }) {
   const first = d.name.split(" ")[0];
   return (
     <main className="ab" style={{ ["--ab-c" as string]: d.design.color || "#0a1a44", ["--ab-a" as string]: d.design.accent || "#e8c66a", ["--ab-g" as string]: d.design.gradientEnd || "#2a4fb0" }}>
-      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=DM+Sans:wght@400;600;700&display=swap" />
+      <link rel="stylesheet" precedence="default" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=DM+Sans:wght@400;600;700&display=swap" />
       <header className="ab-hello">
         <span className="ab-av">{first.slice(0, 2).toUpperCase()}</span>
         <div><b>Hi {first}</b><span>{brand ? `${brand} Ambassador` : "Ambassador"}</span></div>
