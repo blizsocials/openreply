@@ -192,7 +192,7 @@ export function PremiumStage({ page, submit, demo, compact }: { page: StagePage;
         <g className="spin-g" style={{ transform: `rotate(${rot}deg)` }}>
           {options.map((o, i) => { const col = i % 2 ? "#123ea8" : "#fff"; const am = -90 + (i + 0.5) * (360 / n); const ic = (MOVE_ICONS.find(([re]) => re.test(o)) || MOVE_ICONS[5])[1];
             return <g key={i}><path d={seg(i, n, 150)} fill={i % 2 ? "url(#pm-sw)" : "url(#pm-sb)"} />
-              <text fontFamily="Archivo Black" fontSize={o.length < 10 ? 12 : 10.5} fill={col} letterSpacing=".5"><textPath href={"#pm-a" + i} startOffset="50%" textAnchor="middle">{o.toUpperCase()}</textPath></text>
+              <text fontFamily="Archivo Black" fontSize={o.length < 10 ? 12 : o.length < 15 ? 10.5 : 9} fill={col} letterSpacing=".5"><textPath href={"#pm-a" + i} startOffset="50%" textAnchor="middle">{o.toUpperCase()}</textPath></text>
               <g transform={`translate(${(88 * Math.cos((am * Math.PI) / 180)).toFixed(1)} ${(88 * Math.sin((am * Math.PI) / 180)).toFixed(1)}) rotate(${am + 90}) scale(1.25)`} fill="none" stroke={col} strokeWidth="2" dangerouslySetInnerHTML={{ __html: ic }} /></g>; })}
           {options.map((_, i) => { const a = ((-90 + (i * 360) / n) * Math.PI) / 180; return <g key={"l" + i}><path d={`M0 0L${(150 * Math.cos(a)).toFixed(1)} ${(150 * Math.sin(a)).toFixed(1)}`} stroke="#9fb4ea" strokeWidth="1.2" opacity=".7" /><circle cx={(150 * Math.cos(a)).toFixed(1)} cy={(150 * Math.sin(a)).toFixed(1)} r="4" fill="#f2f6ff" stroke="#8aa0d8" /></g>; })}
         </g>
