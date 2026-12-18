@@ -203,6 +203,8 @@ export default function ReportsPage() {
 
           {platform === "paid" ? (
             <PaidAdsReport from={range.from} to={range.to} prevFrom={prev.from} prevTo={prev.to} rangeLabel={label(range)} />
+          ) : platform === "linkedin" ? (
+            <LinkedinReport client={client} range={range} prev={prev} rangeLabel={label(range)} prevLabel={label(prev)} />
           ) : !["instagram", "facebook", "youtube"].includes(platform) ? (
             <p className="rounded-xl border border-dashed border-border p-6 text-sm text-muted">This platform&apos;s report switches on as soon as its connection is approved for this client. Until then nothing is shown here, so no number is ever guessed.</p>
           ) : error ? (
@@ -505,6 +507,47 @@ function Heat({ posts }: { posts: Post[] }) {
           ...row.map((v, hi) => <span key={`${di}-${hi}`} title={`${names[di]} ${hi}:00 · ${v} engagements`} className="h-4 rounded-sm" style={{ background: v ? `rgba(255,215,1,${0.2 + (0.8 * v) / max})` : "#F4F2EC" }} />),
         ])}
       </div>
+    </div>
+  );
+}
+
+type LinkedinOrganic = { followers: number; impressions: number; clicks: number; reactions: number; comments: number; shares: number };
+
+function LinkedinReport({ client, range, prev, rangeLabel, prevLabel }: { client: string; range: Range; prev: Range; rangeLabel: string; prevLabel: string }) {
+  const [now, setNow] = useState<{ name: string; organic: LinkedinOrganic } | null>(null);
+  const [before, setBefore] = useState<LinkedinOrganic | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(true);
+  useEffect(() => {
+    if (!client) return;
+    let live = true;
+    const get = (r: Range) => fetch(`/api/linkedin/report?instagramAccountId=${client}&since=${r.from}&until=${r.to}`).then((x) => x.json());
+    void Promise.resolve().then(() => { setBusy(true); setErr(null); });
+    Promise.all([get(range), get(prev)])
+      .then(([a, b]) => {
+        if (!live) return;
+        if (!a.success) { setErr(a.error ?? "Could not load LinkedIn"); setNow(null); return; }
+        setNow(a.data);
+        setBefore(b.success ? b.data.organic : null);
+      })
+      .catch(() => live && setErr("Could not load LinkedIn"))
+      .finally(() => live && setBusy(false));
+    return () => { live = false; };
+  }, [client, range, prev]);
+  if (err) return <p className="rounded-xl border border-dashed border-border p-6 text-sm text-muted">{err}</p>;
+  if (busy || !now) return <p className="p-6 text-sm text-muted">Loading the LinkedIn report…</p>;
+  const o = now.organic;
+  return (
+    <div className="space-y-4">
+      <p className="rounded-xl bg-[#F0F6FF] p-3 text-xs text-[#1F4E8C]">LinkedIn Page: {now.name}. Organic results only; LinkedIn ads are never mixed into these numbers. {rangeLabel} compared with {prevLabel}.</p>
+      <Block title="LinkedIn organic">
+        <Metric label="Followers" value={o.followers} prev={before?.followers ?? null} />
+        <Metric label="Impressions" value={o.impressions} prev={before?.impressions ?? null} />
+        <Metric label="Clicks" value={o.clicks} prev={before?.clicks ?? null} />
+        <Metric label="Reactions" value={o.reactions} prev={before?.reactions ?? null} />
+        <Metric label="Comments" value={o.comments} prev={before?.comments ?? null} />
+        <Metric label="Shares" value={o.shares} prev={before?.shares ?? null} />
+      </Block>
     </div>
   );
 }

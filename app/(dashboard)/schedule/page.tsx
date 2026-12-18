@@ -129,7 +129,7 @@ export default function SchedulePage() {
   useEffect(() => {
     fetch("/api/connect-links")
       .then((r) => r.json())
-      .then((p) => p.success && setChannels(p.data.connections.filter((c: { platform: string }) => c.platform === "youtube" || c.platform === "tiktok")))
+      .then((p) => p.success && setChannels(p.data.connections.filter((c: { platform: string }) => c.platform === "youtube" || c.platform === "tiktok" || c.platform === "linkedin")))
       .catch(() => {});
   }, []);
 
@@ -214,10 +214,14 @@ export default function SchedulePage() {
     setError(null);
     setNotice(null);
     if (!accountId) return setError("Choose a client account");
-    if (kind === "IMAGE" && !uploads.length) return setError("Add at least one image");
+    const liOnly = !toInstagram && !toFacebook && chosenChannels.length > 0 && chosenChannels.every((id) => channels.find((c) => c.id === id)?.platform === "linkedin");
+    if (kind === "IMAGE" && !uploads.length && !(liOnly && caption.trim())) return setError(liOnly ? "Write the post text" : "Add at least one image");
     if (kind === "REEL" && !video) return setError("Upload a video first");
     const platforms = [toInstagram ? "instagram" : null, toFacebook ? "facebook" : null].filter(Boolean);
-    const socialConnectionIds = kind === "REEL" ? chosenChannels : [];
+    const socialConnectionIds = chosenChannels.filter((id) => {
+      const pl = channels.find((c) => c.id === id)?.platform;
+      return pl === "linkedin" ? kind !== "REEL" : kind === "REEL";
+    });
     if (!platforms.length && !socialConnectionIds.length) return setError("Choose where to post");
     const at = now ? new Date() : new Date(when);
     if (!now && at.getTime() < Date.now() - 60_000) return setError("Pick a time in the future");
@@ -280,10 +284,10 @@ export default function SchedulePage() {
                   .map((c) => (
                     <IconToggle
                       key={c.id}
-                      id={c.platform === "tiktok" ? "tiktok" : "youtube"}
-                      title={kind === "REEL" ? `${c.platform === "tiktok" ? "TikTok" : "YouTube"}: ${c.name}` : "Needs a video"}
-                      disabled={kind !== "REEL"}
-                      on={kind === "REEL" && chosenChannels.includes(c.id)}
+                      id={c.platform === "tiktok" ? "tiktok" : c.platform === "linkedin" ? "linkedin" : "youtube"}
+                      title={c.platform === "linkedin" ? (kind === "REEL" ? "LinkedIn posts text or images for now" : `LinkedIn: ${c.name}`) : kind === "REEL" ? `${c.platform === "tiktok" ? "TikTok" : "YouTube"}: ${c.name}` : "Needs a video"}
+                      disabled={c.platform === "linkedin" ? kind === "REEL" : kind !== "REEL"}
+                      on={(c.platform === "linkedin" ? kind !== "REEL" : kind === "REEL") && chosenChannels.includes(c.id)}
                       onClick={() => setChosenChannels((list) => (list.includes(c.id) ? list.filter((x) => x !== c.id) : [...list, c.id]))}
                     />
                   ))}
@@ -475,7 +479,7 @@ export default function SchedulePage() {
   );
 }
 
-function IconToggle({ id, title, on, onClick, disabled }: { id: "instagram" | "facebook" | "youtube" | "tiktok"; title: string; on: boolean; onClick: () => void; disabled?: boolean }) {
+function IconToggle({ id, title, on, onClick, disabled }: { id: "instagram" | "facebook" | "youtube" | "tiktok" | "linkedin"; title: string; on: boolean; onClick: () => void; disabled?: boolean }) {
   return (
     <button
       type="button"

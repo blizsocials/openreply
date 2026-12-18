@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
 
 const createSchema = z.object({
   instagramAccountId: z.string().min(1),
-  caption: z.string().max(2200).default(""),
+  caption: z.string().max(3000).default(""),
   mediaAssetIds: z.array(z.string().min(1)).max(10).default([]),
   mediaKind: z.enum(["IMAGE", "REEL"]).default("IMAGE"),
   videoUrl: z.string().url().optional().nullable(),
@@ -45,6 +45,7 @@ export async function POST(request: NextRequest) {
   if (input.platforms.length === 0 && input.socialConnectionIds.length === 0) {
     return NextResponse.json({ success: false, error: "Choose at least one place to post" }, { status: 400 });
   }
+  let linkedinOnly = false;
   if (input.socialConnectionIds.length) {
     const conns = await prisma.socialConnection.findMany({
       where: { id: { in: input.socialConnectionIds }, workspaceId },
@@ -53,16 +54,21 @@ export async function POST(request: NextRequest) {
     if (conns.length !== input.socialConnectionIds.length) {
       return NextResponse.json({ success: false, error: "Connected account not found" }, { status: 400 });
     }
-    if (conns.some((c) => c.platform === "youtube") && input.mediaKind !== "REEL") {
-      return NextResponse.json({ success: false, error: "YouTube needs a video" }, { status: 400 });
+    if (conns.some((c) => c.platform === "youtube" || c.platform === "tiktok") && input.mediaKind !== "REEL") {
+      return NextResponse.json({ success: false, error: "YouTube and TikTok need a video" }, { status: 400 });
     }
+    if (conns.some((c) => c.platform === "linkedin") && input.mediaKind === "REEL") {
+      return NextResponse.json({ success: false, error: "LinkedIn posts text or images for now; untick LinkedIn to post this video" }, { status: 400 });
+    }
+    // A LinkedIn-only post may be words alone.
+    linkedinOnly = input.platforms.length === 0 && conns.every((c) => c.platform === "linkedin");
   }
   if (input.mediaKind === "REEL") {
     if (!input.videoUrl || !new URL(input.videoUrl).hostname.endsWith(".blob.vercel-storage.com")) {
       return NextResponse.json({ success: false, error: "Upload a video first" }, { status: 400 });
     }
-  } else if (input.mediaAssetIds.length === 0) {
-    return NextResponse.json({ success: false, error: "Add at least one image" }, { status: 400 });
+  } else if (input.mediaAssetIds.length === 0 && !(linkedinOnly && input.caption.trim())) {
+    return NextResponse.json({ success: false, error: linkedinOnly ? "Write the post text" : "Add at least one image" }, { status: 400 });
   }
   const assetIds = [...input.mediaAssetIds, ...(input.coverAssetId ? [input.coverAssetId] : [])];
   const owned = await prisma.mediaAsset.count({ where: { id: { in: assetIds }, workspaceId } });

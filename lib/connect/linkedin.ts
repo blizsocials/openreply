@@ -82,8 +82,29 @@ export async function linkedinAccessToken(connectionId: string): Promise<string>
   return t.access_token;
 }
 
-/** Publish a text (and optional link) post as the Page. Returns the post URN. */
-export async function linkedinPublish(token: string, pageId: string, text: string, link?: string): Promise<string> {
+/** Upload one image for the Page and return its LinkedIn image URN. */
+export async function linkedinUploadImage(token: string, pageId: string, imageUrl: string): Promise<string> {
+  const headers = { Authorization: `Bearer ${token}`, "LinkedIn-Version": VERSION, "X-Restli-Protocol-Version": "2.0.0", "Content-Type": "application/json" };
+  const init = await fetch(`${REST}/images?action=initializeUpload`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ initializeUploadRequest: { owner: `urn:li:organization:${pageId}` } }),
+  });
+  const initData = (await init.json().catch(() => ({}))) as { value?: { uploadUrl?: string; image?: string }; message?: string };
+  if (!init.ok || !initData.value?.uploadUrl || !initData.value.image) throw new Error(`LinkedIn: ${initData.message ?? init.status}`);
+  const src = await fetch(imageUrl);
+  if (!src.ok) throw new Error("LinkedIn: could not read the image to upload");
+  const bytes = Buffer.from(await src.arrayBuffer());
+  const put = await fetch(initData.value.uploadUrl, { method: "PUT", headers: { Authorization: `Bearer ${token}` }, body: bytes });
+  if (!put.ok) throw new Error(`LinkedIn: image upload failed (${put.status})`);
+  return initData.value.image;
+}
+
+/**
+ * Publish a post as the Page: text, text with a link, or text with images.
+ * Returns the post URN.
+ */
+export async function linkedinPublish(token: string, pageId: string, text: string, opts: { link?: string; imageUrls?: string[] } = {}): Promise<string> {
   const body: Record<string, unknown> = {
     author: `urn:li:organization:${pageId}`,
     commentary: text,
@@ -92,7 +113,16 @@ export async function linkedinPublish(token: string, pageId: string, text: strin
     lifecycleState: "PUBLISHED",
     isReshareDisabledByAuthor: false,
   };
-  if (link) body.content = { article: { source: link, title: text.slice(0, 200) } };
+  const urls = (opts.imageUrls ?? []).slice(0, 9);
+  if (urls.length === 1) {
+    body.content = { media: { id: await linkedinUploadImage(token, pageId, urls[0]) } };
+  } else if (urls.length > 1) {
+    const ids: string[] = [];
+    for (const u of urls) ids.push(await linkedinUploadImage(token, pageId, u));
+    body.content = { multiImage: { images: ids.map((id) => ({ id, altText: "" })) } };
+  } else if (opts.link) {
+    body.content = { article: { source: opts.link, title: text.slice(0, 200) } };
+  }
   const res = await fetch(`${REST}/posts`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "LinkedIn-Version": VERSION, "X-Restli-Protocol-Version": "2.0.0", "Content-Type": "application/json" },
