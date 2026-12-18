@@ -78,12 +78,18 @@ async function workspace() {
 export async function GET(_request: Request, context: RouteContext) {
   if (!enabled()) return unavailable();
   const [area, key, extra] = await context.params.then(p => p.path);
-  if (area === "staff" && key && uuid.test(key) && (extra === "stats" || extra === "export")) {
+  if (area === "staff" && key && uuid.test(key) && (extra === "stats" || extra === "export" || extra === "page")) {
     const access = await workspace();
     if (!access) return reply(403, { error: "Rewards staff access required." });
     const [owned] = await prisma.$queryRaw<{title:string}[]>`SELECT title FROM rewards.campaigns WHERE id=${key}::uuid
       AND workspace_id=${access.id} AND rewards.can_manage(${access.id},${access.userId})`;
     if (!owned) return unavailable();
+    if (extra === "page") {
+      const [latest] = await prisma.$queryRaw<{ customer_page: unknown; name: string }[]>`SELECT r.customer_page, cl.name FROM rewards.revisions r
+        JOIN rewards.campaigns c ON c.id=r.campaign_id JOIN rewards.clients cl ON cl.id=c.client_id
+        WHERE r.campaign_id=${key}::uuid ORDER BY r.revision DESC LIMIT 1`;
+      return latest ? reply(200, { name: latest.name, customer_page: latest.customer_page }) : unavailable();
+    }
     if (extra === "export") {
       const rows = await prisma.$queryRaw<Record<string,unknown>[]>`SELECT created_at,name,CASE WHEN email LIKE 'tel:%' THEN '' ELSE email END AS email,phone,company,state,reward,proof AS order_ref,purchase_total::text AS amount,feedback,answers,ref_code,referred_by
         FROM rewards.entries WHERE campaign_id=${key}::uuid ORDER BY created_at`;

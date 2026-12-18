@@ -210,7 +210,7 @@ function Staff(){
    {visible.map(c=><button key={c.id} type="button" className="rounded-2xl border border-border bg-white p-5 text-left" onClick={()=>{setCampaignId(c.id);setView("Customer page")}}><strong>{c.title}</strong><p>{portfolio.clients.find(client=>client.id===c.client_id)?.name} · Revision {c.revision} · {c.state.replaceAll("_"," ")}</p></button>)}
   </div>}
   {(view==="Customer page"||view==="Activity")&&(picked?[picked]:[]).map(c=><article key={c.id} className="mt-4 border-t pt-4">
-    <h3 className="text-lg font-semibold">{c.title}</h3><p>Revision {c.revision} · {c.state.replaceAll("_"," ")}</p>
+    <h3 className="text-lg font-semibold">{c.title}</h3><p>Revision {c.revision} · {c.state.replaceAll("_"," ")}</p>{view==="Customer page"&&<DraftPreview key={c.id+":"+c.revision} id={c.id}/>}
     {c.client_note&&<p>Client feedback: {c.client_note}</p>}
     {view==="Customer page"&&["draft","in_review","changes_requested"].includes(c.state)&&<button disabled={busy} className={button} onClick={()=>void run(async()=>{
       const result=await request<{reviewPath:string}>("/staff/"+c.id+"/review",{revision:c.revision});
@@ -231,6 +231,15 @@ function Staff(){
     }}><label>Campaign title<input className={field} name="title" required maxLength={160} defaultValue={c.title}/></label><label>New customer description<textarea className={field} name="copy" required maxLength={700}/></label><button className={button} disabled={busy}>Save new revision</button></form></details>}
   </article>)}</section>}</>}
  </div>;
+}
+function DraftPreview({id}:{id:string}){
+ const [page,setPage]=useState<StagePage|null>(null);const [failed,setFailed]=useState(false);
+ useEffect(()=>{let live=true;void request<StagePage>("/staff/"+id+"/page").then(p=>{if(live)setPage(p)}).catch(()=>{if(live)setFailed(true)});return()=>{live=false}},[id]);
+ if(failed)return <p className="my-3 text-sm">The preview could not load. Refresh to try again.</p>;
+ if(!page)return <p className="my-3 text-sm">Loading the customer page…</p>;
+ const o=(page.customer_page.options||[]) as string[];const type=String(page.customer_page.type||"");
+ const fake=async()=>{await new Promise(r=>setTimeout(r,300));return ["Spin wheel","Mystery box","Reward menu","Quiz","Offer"].includes(type)?{code:"PREVIEW1",reward:type==="Offer"?String(page.customer_page.reward||"Your reward"):o[0]||"Your prize"}:{state:type==="Event"?"registered":"joined"}};
+ return <div className="my-4 max-w-[560px]"><p className="mb-2 text-sm font-semibold">This is exactly what customers will see. Entries here are a preview and are not saved.</p><RewardsStage page={page} submit={fake} demo compact/></div>
 }
 function TemplateCard({sample,big,onTry,onUse}:{sample:typeof samples[number];big?:boolean;onTry:()=>void;onUse:()=>void}){
  return <article className={"rt-card"+(big?" big":"")} style={{background:sample.color}}>
