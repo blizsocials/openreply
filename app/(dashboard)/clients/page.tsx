@@ -161,6 +161,30 @@ export default function ClientsPage() {
         <p className="text-xs text-muted">Links stay valid for 7 days. The client signs in to each platform themselves.</p>
       </section>
 
+      {links.filter((l) => l.clientName === "Review Test Client").map((l) => {
+        const token = l.url.split("/").pop();
+        const steps: Array<[string, string]> = [
+          ["Facebook and Instagram", "/api/facebook/connect"],
+          ["YouTube", `/api/connect/youtube/start?link=${token}`],
+          ["TikTok", `/api/connect/tiktok/start?link=${token}`],
+          ["Pinterest", `/api/connect/pinterest/start?link=${token}`],
+          ["LinkedIn", `/api/connect/linkedin/start?link=${token}`],
+        ];
+        return (
+          <section key={l.id} className="panel p-5 flex flex-col gap-3" style={{ borderColor: YELLOW }}>
+            <h2 className="text-lg font-semibold">Review Test Client</h2>
+            <p className="text-sm text-muted">This test client holds no real customer data. Connect each platform with the test account; you will see that platform&apos;s own permission screen, and the account then appears under Connected accounts below.</p>
+            <div className="flex flex-wrap gap-3">
+              {steps.map(([label, href]) => (
+                <a key={label} href={href} className="rounded-xl px-5 py-3 text-sm font-bold" style={{ background: BLACK, color: YELLOW }}>
+                  Connect {label}
+                </a>
+              ))}
+            </div>
+          </section>
+        );
+      })}
+
       <section className="panel p-5 flex flex-col gap-3">
         <h2 className="text-lg font-semibold">Connect links</h2>
         {links.length === 0 && <p className="text-sm text-muted">No links yet.</p>}
