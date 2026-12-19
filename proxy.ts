@@ -25,7 +25,10 @@ export function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  if (isLogin && isAuthenticated) {
+  // A stale cookie (session deleted or expired) must not bounce between
+  // /login and /dashboard forever: only skip the login page when the visitor
+  // did not just get sent here by the dashboard.
+  if (isLogin && isAuthenticated && !request.nextUrl.searchParams.has("callbackUrl") && request.headers.get("sec-fetch-site") !== "same-origin") {
     return NextResponse.redirect(new URL("/dashboard", request.url));
   }
 

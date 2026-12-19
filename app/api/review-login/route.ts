@@ -19,6 +19,25 @@ const same = (a: string, b: string) => {
 
 export async function POST(request: NextRequest) {
   const base = getBaseUrl();
+  try {
+    return await signInReviewer(request, base);
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    console.error("[review-login]", detail);
+    return NextResponse.redirect(`${base}/review-login?error=server&detail=${encodeURIComponent(detail.slice(0, 160))}`, 303);
+  }
+}
+
+/** Says whether this browser's session cookie belongs to a live session. No secrets are returned. */
+export async function GET(request: NextRequest) {
+  const names = ["__Secure-authjs.session-token", "authjs.session-token"];
+  const present = names.filter((n) => request.cookies.has(n));
+  const token = present.map((n) => request.cookies.get(n)?.value).find(Boolean);
+  const session = token ? await prisma.session.findUnique({ where: { sessionToken: token }, include: { user: { select: { email: true } } } }) : null;
+  return NextResponse.json({ cookies: present, sessionFound: Boolean(session), expired: session ? session.expires < new Date() : null, email: session?.user.email ?? null });
+}
+
+async function signInReviewer(request: NextRequest, base: string) {
   const email = (process.env.REVIEW_LOGIN_EMAIL ?? "").trim().toLowerCase();
   const password = process.env.REVIEW_LOGIN_PASSWORD ?? "";
   const form = await request.formData();
