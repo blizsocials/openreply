@@ -58,7 +58,9 @@ jobs:
           NAME: ${{ inputs.database }}
         run: |
           set -euo pipefail
+          TARGET=$(printf '%s' "$TARGET" | tr -d '[:space:]')
           test -n "$TARGET" || { echo "Add the RESTORE_TARGET_DATABASE_URL secret"; exit 1; }
+          case "$TARGET" in postgres://*|postgresql://*) ;; *) echo "The secret does not start with postgres:// (it starts with '${TARGET:0:8}')"; exit 1;; esac
           file=$(ls backup/$NAME-*.dump.gpg | sort | tail -1)
           echo "Restoring $file"
           gpg --batch --yes --pinentry-mode loopback --passphrase "$PASS" -d -o db.dump "$file"
