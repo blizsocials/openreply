@@ -1,0 +1,68 @@
+name: Restore database backup
+
+# One-click restore of an encrypted nightly backup into another database
+# (for example a spare Aiven or Neon database). Run it from the Actions tab:
+# choose "Restore database backup", then "Run workflow".
+# Secrets: RESTORE_TARGET_DATABASE_URL (the empty database to fill) and
+# BACKUP_PASSPHRASE (already set for the nightly backup).
+on:
+  workflow_dispatch:
+    inputs:
+      backup_run_id:
+        description: "Run ID of the nightly backup to restore (leave empty for the latest successful one)"
+        required: false
+      database:
+        description: "Which backup file to restore"
+        required: true
+        default: AUTOMATIONS
+        type: choice
+        options: [AUTOMATIONS, ACADEMY]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Find the backup run
+        id: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.backup_run_id }}
+        run: |
+          set -euo pipefail
+          if [ -z "$RUN_ID" ]; then
+            RUN_ID=$(gh api "repos/${{ github.repository }}/actions/workflows/backup.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].id')
+          fi
+          echo "Restoring from backup run $RUN_ID"
+          echo "id=$RUN_ID" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          name: blizsocials-db-backup
+          path: backup
+          run-id: ${{ steps.run.outputs.id }}
+          github-token: ${{ github.token }}
+      - name: Install PostgreSQL 18 client
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-18
+      - name: Decrypt and restore
+        env:
+          TARGET: ${{ secrets.RESTORE_TARGET_DATABASE_URL }}
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+          NAME: ${{ inputs.database }}
+        run: |
+          set -euo pipefail
+          test -n "$TARGET" || { echo "Add the RESTORE_TARGET_DATABASE_URL secret"; exit 1; }
+          file=$(ls backup/$NAME-*.dump.gpg | sort | tail -1)
+          echo "Restoring $file"
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$PASS" -d -o db.dump "$file"
+          # --no-owner/--no-privileges: the target has its own admin user.
+          /usr/lib/postgresql/18/bin/pg_restore --no-owner --no-privileges --exit-on-error -d "$TARGET" db.dump
+          rm db.dump
+          echo "Restore finished."
