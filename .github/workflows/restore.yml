@@ -60,7 +60,12 @@ jobs:
           set -euo pipefail
           TARGET=$(printf '%s' "$TARGET" | tr -d '[:space:]')
           test -n "$TARGET" || { echo "Add the RESTORE_TARGET_DATABASE_URL secret"; exit 1; }
-          case "$TARGET" in postgres://*|postgresql://*) ;; *) echo "The secret does not start with postgres:// (it starts with '${TARGET:0:8}')"; exit 1;; esac
+          # A bare Aiven password is accepted too: the rest of the link is not secret.
+          case "$TARGET" in
+            postgres://*|postgresql://*) ;;
+            AVNS_*) TARGET="postgres://avnadmin:${TARGET}@blizsocials-automations-blizsocials-automations.e.aivencloud.com:15058/defaultdb?sslmode=require" ;;
+            *) echo "The secret is neither a postgres:// link nor an Aiven password"; exit 1;;
+          esac
           file=$(ls backup/$NAME-*.dump.gpg | sort | tail -1)
           echo "Restoring $file"
           gpg --batch --yes --pinentry-mode loopback --passphrase "$PASS" -d -o db.dump "$file"
