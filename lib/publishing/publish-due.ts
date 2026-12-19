@@ -4,6 +4,7 @@ import { decryptToken } from "@/lib/meta/oauth";
 import { decodeFacebookLoginToken, metaFetch } from "@/lib/meta/facebook-login";
 import { uploadToYoutube, setYoutubeThumbnail } from "@/lib/connect/youtube";
 import { postToTiktok } from "@/lib/connect/tiktok";
+import { telegramToken, telegramPublish } from "@/lib/connect/telegram";
 import { linkedinAccessToken, linkedinPublish } from "@/lib/connect/linkedin";
 
 /**
@@ -119,6 +120,11 @@ async function publishOne(postId: string) {
       const imageUrls = post.mediaAssetIds.map((id: string) => `${getBaseUrl()}/api/media/${id}`);
       const liToken = await linkedinAccessToken(connection.id);
       done[connectionId] = await linkedinPublish(liToken, connection.externalId, post.caption, { imageUrls });
+    }
+    if (connection.platform === "telegram") {
+      if (post.mediaKind === "REEL") throw new Error("Telegram video posting is not switched on yet; post text or images");
+      const imageUrls = post.mediaAssetIds.map((id: string) => `${getBaseUrl()}/api/media/${id}`);
+      done[connectionId] = await telegramPublish(await telegramToken(connection.id), connection.externalId, post.caption, imageUrls);
     }
     await prisma.scheduledPost.update({ where: { id: post.id }, data: { externalPostIds: done } });
   }

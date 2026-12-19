@@ -1,5 +1,6 @@
 "use client";
 import ClientConnections from "@/components/client-connections";
+import TelegramConnect from "@/components/telegram-connect";
 import { PlatformIcon, PlatformStrip, PLATFORMS as LOGOS, type PlatformId } from "@/components/platform-icon";
 
 /**
@@ -17,7 +18,7 @@ type Connection = { id: string; clientName: string; instagramAccountId: string |
 
 const BLACK = "#0E0E0E";
 const YELLOW = "#FFD701";
-const PLATFORM_NAMES: Record<string, string> = { youtube: "YouTube", pinterest: "Pinterest", tiktok: "TikTok", linkedin: "LinkedIn" };
+const PLATFORM_NAMES: Record<string, string> = { youtube: "YouTube", pinterest: "Pinterest", tiktok: "TikTok", linkedin: "LinkedIn", telegram: "Telegram" };
 
 const NOTICES: Record<string, string> = {
   connected: "Account connected.",
@@ -184,6 +185,8 @@ export default function ClientsPage() {
           </section>
         );
       })}
+
+      <TelegramConnect accounts={accounts} onDone={load} />
 
       <section className="panel p-5 flex flex-col gap-3">
         <h2 className="text-lg font-semibold">Connect links</h2>

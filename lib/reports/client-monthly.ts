@@ -4,6 +4,7 @@ import { decryptToken } from "@/lib/meta/oauth";
 import { getAdsReport, listAdAccounts } from "@/lib/meta/ads";
 import { sendEmail, workspaceEmails } from "@/lib/notify/email";
 import { linkedinAccessToken, linkedinOrganic, type LinkedinOrganic } from "@/lib/connect/linkedin";
+import { telegramMembers, telegramToken } from "@/lib/connect/telegram";
 import { pinterestAccessToken, pinterestOrganic, pinterestPaid, type PinterestOrganic, type PinterestPaid } from "@/lib/connect/pinterest";
 
 /**
@@ -21,6 +22,7 @@ export type ClientMonth = {
   otherPlatforms: string;
   rewards: { campaign: string; views: number; entries: number; leads: number; rewards: number; redeemed: number; referredSales: number; revenue: number }[];
   pinterest: null | { account: string; organic: PinterestOrganic | null; paid: PinterestPaid[]; note: string | null };
+  telegram: null | { channel: string; members: number | null; note: string | null };
   linkedin: null | { page: string; organic: LinkedinOrganic | null; note: string | null };
   organic: {
     followersStart: number | null;
@@ -198,6 +200,20 @@ export async function clientReport(instagramAccountId: string, since: string, un
     }
     linkedin = { page: li.name, organic: o, note };
   }
+  let telegram: ClientMonth["telegram"] = null;
+  const tg = await prisma.socialConnection.findFirst({
+    where: { workspaceId: acct.workspaceId, platform: "telegram", OR: [{ instagramAccountId }, { clientName: acct.username }] },
+  });
+  if (tg) {
+    let members: number | null = null;
+    let note: string | null = null;
+    try {
+      members = await telegramMembers(await telegramToken(tg.id), tg.externalId);
+    } catch (e) {
+      note = e instanceof Error ? e.message : "Telegram could not be read";
+    }
+    telegram = { channel: tg.handle ?? tg.name, members, note };
+  }
   const otherPlatforms = `Facebook, TikTok, YouTube, X and Threads join this report as each platform's access is approved and connected.${pinterest ? "" : " Pinterest shows here once the client's Pinterest account is connected."}${linkedin ? "" : " LinkedIn shows here once the client's Company Page is connected."}`;
   const rewards = await prisma.$queryRaw<ClientMonth["rewards"]>`SELECT c.title AS campaign,
       coalesce((SELECT sum(v.n) FROM rewards.views v WHERE v.campaign_id=c.id AND v.day BETWEEN ${since}::date AND ${until}::date),0)::int AS views,
@@ -211,7 +227,7 @@ export async function clientReport(instagramAccountId: string, since: string, un
     LEFT JOIN rewards.entries e ON e.campaign_id=c.id AND (e.created_at AT TIME ZONE 'Africa/Lagos')::date BETWEEN ${since}::date AND ${until}::date
     WHERE cl.instagram_account_id=${instagramAccountId} AND c.title !~ '^QA( |$)'
     GROUP BY c.id, c.title HAVING count(e.id)>0 OR coalesce((SELECT sum(v.n) FROM rewards.views v WHERE v.campaign_id=c.id AND v.day BETWEEN ${since}::date AND ${until}::date),0)>0`.catch(() => [] as ClientMonth["rewards"]);
-  return { username: acct.username, month, since, until, email, otherPlatforms, pinterest, linkedin, organic, paid, paidNote, rewards };
+  return { username: acct.username, month, since, until, email, otherPlatforms, pinterest, linkedin, telegram, organic, paid, paidNote, rewards };
 }
 
 const n = (v: number | null | undefined) => (v == null ? "not available" : Math.round(v).toLocaleString("en-NG"));
@@ -269,6 +285,9 @@ export function clientMonthText(r: ClientMonth) {
       lines.push(`Followers: ${n(o.followers)}  Impressions: ${n(o.impressions)}  Clicks: ${n(o.clicks)}  Reactions: ${n(o.reactions)}  Comments: ${n(o.comments)}  Shares: ${n(o.shares)}`);
     } else lines.push(`Organic: not available${l.note ? ` (${l.note})` : ""}`);
     lines.push(`Paid: LinkedIn ads are not part of this report`);
+  }
+  if (r.telegram) {
+    lines.push(``, `TELEGRAM (${r.telegram.channel})`, r.telegram.members != null ? `Members today: ${n(r.telegram.members)}` : `Members: not available${r.telegram.note ? ` (${r.telegram.note})` : ""}`);
   }
   if (r.rewards?.length) {
     lines.push(``, `REWARDS CAMPAIGNS`);

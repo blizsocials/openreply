@@ -57,11 +57,11 @@ export async function POST(request: NextRequest) {
     if (conns.some((c) => c.platform === "youtube" || c.platform === "tiktok") && input.mediaKind !== "REEL") {
       return NextResponse.json({ success: false, error: "YouTube and TikTok need a video" }, { status: 400 });
     }
-    if (conns.some((c) => c.platform === "linkedin") && input.mediaKind === "REEL") {
-      return NextResponse.json({ success: false, error: "LinkedIn posts text or images for now; untick LinkedIn to post this video" }, { status: 400 });
+    if (conns.some((c) => c.platform === "linkedin" || c.platform === "telegram") && input.mediaKind === "REEL") {
+      return NextResponse.json({ success: false, error: "LinkedIn and Telegram post text or images for now; untick them to post this video" }, { status: 400 });
     }
     // A LinkedIn-only post may be words alone.
-    linkedinOnly = input.platforms.length === 0 && conns.every((c) => c.platform === "linkedin");
+    linkedinOnly = input.platforms.length === 0 && conns.every((c) => c.platform === "linkedin" || c.platform === "telegram");
   }
   if (input.mediaKind === "REEL") {
     if (!input.videoUrl || !new URL(input.videoUrl).hostname.endsWith(".blob.vercel-storage.com")) {

@@ -129,7 +129,7 @@ export default function SchedulePage() {
   useEffect(() => {
     fetch("/api/connect-links")
       .then((r) => r.json())
-      .then((p) => p.success && setChannels(p.data.connections.filter((c: { platform: string }) => c.platform === "youtube" || c.platform === "tiktok" || c.platform === "linkedin")))
+      .then((p) => p.success && setChannels(p.data.connections.filter((c: { platform: string }) => c.platform === "youtube" || c.platform === "tiktok" || c.platform === "linkedin" || c.platform === "telegram")))
       .catch(() => {});
   }, []);
 
@@ -214,13 +214,13 @@ export default function SchedulePage() {
     setError(null);
     setNotice(null);
     if (!accountId) return setError("Choose a client account");
-    const liOnly = !toInstagram && !toFacebook && chosenChannels.length > 0 && chosenChannels.every((id) => channels.find((c) => c.id === id)?.platform === "linkedin");
+    const liOnly = !toInstagram && !toFacebook && chosenChannels.length > 0 && chosenChannels.every((id) => ["linkedin", "telegram"].includes(channels.find((c) => c.id === id)?.platform ?? ""));
     if (kind === "IMAGE" && !uploads.length && !(liOnly && caption.trim())) return setError(liOnly ? "Write the post text" : "Add at least one image");
     if (kind === "REEL" && !video) return setError("Upload a video first");
     const platforms = [toInstagram ? "instagram" : null, toFacebook ? "facebook" : null].filter(Boolean);
     const socialConnectionIds = chosenChannels.filter((id) => {
       const pl = channels.find((c) => c.id === id)?.platform;
-      return pl === "linkedin" ? kind !== "REEL" : kind === "REEL";
+      return pl === "linkedin" || pl === "telegram" ? kind !== "REEL" : kind === "REEL";
     });
     if (!platforms.length && !socialConnectionIds.length) return setError("Choose where to post");
     const at = now ? new Date() : new Date(when);
@@ -284,10 +284,10 @@ export default function SchedulePage() {
                   .map((c) => (
                     <IconToggle
                       key={c.id}
-                      id={c.platform === "tiktok" ? "tiktok" : c.platform === "linkedin" ? "linkedin" : "youtube"}
-                      title={c.platform === "linkedin" ? (kind === "REEL" ? "LinkedIn posts text or images for now" : `LinkedIn: ${c.name}`) : kind === "REEL" ? `${c.platform === "tiktok" ? "TikTok" : "YouTube"}: ${c.name}` : "Needs a video"}
-                      disabled={c.platform === "linkedin" ? kind === "REEL" : kind !== "REEL"}
-                      on={(c.platform === "linkedin" ? kind !== "REEL" : kind === "REEL") && chosenChannels.includes(c.id)}
+                      id={c.platform === "tiktok" ? "tiktok" : c.platform === "linkedin" ? "linkedin" : c.platform === "telegram" ? "telegram" : "youtube"}
+                      title={c.platform === "linkedin" || c.platform === "telegram" ? (kind === "REEL" ? `${c.platform === "telegram" ? "Telegram" : "LinkedIn"} posts text or images for now` : `${c.platform === "telegram" ? "Telegram" : "LinkedIn"}: ${c.name}`) : kind === "REEL" ? `${c.platform === "tiktok" ? "TikTok" : "YouTube"}: ${c.name}` : "Needs a video"}
+                      disabled={c.platform === "linkedin" || c.platform === "telegram" ? kind === "REEL" : kind !== "REEL"}
+                      on={(c.platform === "linkedin" || c.platform === "telegram" ? kind !== "REEL" : kind === "REEL") && chosenChannels.includes(c.id)}
                       onClick={() => setChosenChannels((list) => (list.includes(c.id) ? list.filter((x) => x !== c.id) : [...list, c.id]))}
                     />
                   ))}
@@ -479,7 +479,7 @@ export default function SchedulePage() {
   );
 }
 
-function IconToggle({ id, title, on, onClick, disabled }: { id: "instagram" | "facebook" | "youtube" | "tiktok" | "linkedin"; title: string; on: boolean; onClick: () => void; disabled?: boolean }) {
+function IconToggle({ id, title, on, onClick, disabled }: { id: "instagram" | "facebook" | "youtube" | "tiktok" | "linkedin" | "telegram"; title: string; on: boolean; onClick: () => void; disabled?: boolean }) {
   return (
     <button
       type="button"
