@@ -3,7 +3,7 @@ name: Nightly database backup
 # 2am Lagos: dump the Automations and Academy databases, encrypt them with
 # BACKUP_PASSPHRASE and keep them for 30 days as a private workflow artifact.
 # Secrets to add in GitHub (Settings > Secrets and variables > Actions):
-#   AUTOMATIONS_DATABASE_URL, ACADEMY_DATABASE_URL, BACKUP_PASSPHRASE
+#   RESTORE_TARGET_DATABASE_URL (current Aiven Automations DB), ACADEMY_DATABASE_URL, BACKUP_PASSPHRASE
 on:
   schedule:
     - cron: "0 1 * * *"
@@ -22,7 +22,7 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client-18
       - name: Dump and encrypt
         env:
-          AUTOMATIONS: ${{ secrets.AUTOMATIONS_DATABASE_URL }}
+          AUTOMATIONS: ${{ secrets.RESTORE_TARGET_DATABASE_URL }}
           ACADEMY: ${{ secrets.ACADEMY_DATABASE_URL }}
           PASS: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
