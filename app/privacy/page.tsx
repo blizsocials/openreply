@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 
 const BLACK = "#0E0E0E";
 const YELLOW = "#FFD701";
-const UPDATED = "21 November 2026";
+const UPDATED = "23 December 2026";
 const CONTACT_FORM =
   "https://docs.google.com/forms/d/e/1FAIpQLScirZDGrKxPZ5nnHC6y1qzBSxX4L18PcvObgEsF1oKl2SdptQ/viewform";
 
@@ -138,6 +138,22 @@ export default function PrivacyPage() {
               their Google account permissions page
             </a>
             .
+          </p>
+        </Section>
+
+        <Section title="Blizsocials Academy calendar">
+          <p style={p}>
+            Blizsocials Academy, our private staff training and operations platform at blizsocials.com/creatoracademy,
+            connects to one Google Calendar only: the company&rsquo;s own calendar, blizsocials@gmail.com. We ask Google
+            for read-only access to events that calendar owns. When a signed-in team member opens the Today page, we read
+            the next 30 days of events and show that person only the meetings they are invited to: the title, start and
+            end time, and the Google Meet link. We never change, create or delete events, we do not store event details,
+            and we do not connect any team member&rsquo;s personal calendar.
+          </p>
+          <p style={p}>
+            This use of Google user data also follows the Google API Services User Data Policy and its Limited Use
+            requirements described above. The company can remove this access at any time from its Google account
+            permissions page.
           </p>
         </Section>
 
