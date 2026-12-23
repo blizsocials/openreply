@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db/client";
 import { aiReady } from "@/lib/growth/ai";
 import { bad, ok, withWorkspace } from "@/lib/growth/http";
 import {
-  HOOK_TYPES, PRINCIPLES, addFramework, addManualProof, analyseProof, collectInstagram, collectYoutube,
+  HOOK_TYPES, PRINCIPLES, USE_CASES, hookLibrary, templatize, addFramework, addManualProof, analyseProof, collectInstagram, collectYoutube,
   getSettings, listDrafts, listFrameworks, listProofs, saveDraft, saveSettings, writeHooks, writeScript,
   type Hook, type Script,
 } from "@/lib/growth/production";
@@ -28,7 +28,7 @@ async function voiceOf(ws: string, id: string) {
 export async function GET(req: NextRequest) {
   return withWorkspace(async (ws) => {
     const acc = await account(ws, req.nextUrl.searchParams.get("client") ?? "");
-    const base = { principles: PRINCIPLES, hookTypes: HOOK_TYPES, aiReady: aiReady(), frameworks: await listFrameworks(ws), creators: await listCreators(ws) };
+    const base = { principles: PRINCIPLES, hookTypes: HOOK_TYPES, useCases: USE_CASES, library: await hookLibrary(ws), aiReady: aiReady(), frameworks: await listFrameworks(ws), creators: await listCreators(ws) };
     if (!acc) return ok({ ...base, settings: null, proofs: [], drafts: [] });
     const [settings, proofs, drafts] = await Promise.all([getSettings(ws, acc.id), listProofs(ws, acc.id), listDrafts(ws, acc.id)]);
     return ok({ ...base, settings, proofs, drafts });
@@ -55,7 +55,8 @@ export async function POST(req: NextRequest) {
       }
       case "collect": {
         const [yt, ig] = await Promise.all([collectYoutube(ws, acc.id).catch((e) => ({ added: 0, note: e instanceof Error ? e.message : "YouTube search failed" })), collectInstagram(ws, acc.id).catch(() => ({ added: 0 }))]);
-        return ok({ youtube: yt, instagram: ig });
+        const templated = await templatize(ws).catch(() => 0);
+        return ok({ youtube: yt, instagram: ig, templated });
       }
       case "discover": {
         const st = await getSettings(ws, acc.id);
@@ -76,6 +77,8 @@ export async function POST(req: NextRequest) {
         if (!terms.length) return bad("Add the client's niche and keywords first.");
         return ok({ trends: await trendRadar(ws, terms, st.region) });
       }
+      case "templatize":
+        return ok({ templated: await templatize(ws) });
       case "analyse":
         await analyseProof(ws, text(b.id, 60));
         return ok({ done: true });
@@ -86,7 +89,7 @@ export async function POST(req: NextRequest) {
       case "script": {
         const topic = text(b.topic, 600);
         if (!topic) return bad("Say what the video is about.");
-        const input = { ws, account: acc.id, username: acc.username, topic, platform: text(b.platform, 30) || "Instagram Reel", lengthSeconds: Math.min(90, Math.max(7, Number(b.lengthSeconds) || 30)), facts: text(b.facts, 2000), voice: await voiceOf(ws, acc.id) };
+        const input = { ws, account: acc.id, username: acc.username, useCase: text(b.useCase, 40), topic, platform: text(b.platform, 30) || "Instagram Reel", lengthSeconds: Math.min(90, Math.max(7, Number(b.lengthSeconds) || 30)), facts: text(b.facts, 2000), voice: await voiceOf(ws, acc.id) };
         if (action === "hooks") return ok(await writeHooks(input));
         const hook = b.hook as Hook | undefined;
         if (!hook?.spoken) return bad("Pick a hook first.");

@@ -53,11 +53,39 @@ export const HOOK_TYPES: { id: string; name: string; meaning: string }[] = [
 ];
 const TYPE_IDS = HOOK_TYPES.map((t) => t.id);
 
+/**
+ * What the video is for. Each use case carries a structure the writer follows,
+ * the hook types that suit it and the formula it comes from.
+ */
+export type UseCase = { id: string; name: string; goal: string; structure: string; hooks: string[]; origin: string };
+export const USE_CASES: UseCase[] = [
+  { id: "educate", name: "Quick tip or how-to", goal: "Saves and follows", structure: "Hook with the outcome, then the steps shown on screen one by one, a re-hook before the last step, end with the result and a loop.", hooks: ["howto", "result", "list"], origin: "How-to promise, the most saved format" },
+  { id: "myth", name: "Myth buster", goal: "Shares and comments", structure: "State the common belief, BUT show why it is wrong with proof, THEREFORE give the better way, end on the reversal line.", hooks: ["contrarian", "mistake"], origin: "Contrarian structure" },
+  { id: "pas", name: "Problem and solution", goal: "Leads and enquiries", structure: "Problem the viewer feels, agitate what it costs them, then the solution shown working, end with one clear next step.", hooks: ["callout", "mistake", "question"], origin: "Problem, Agitate, Solve (classic direct-response copywriting formula)" },
+  { id: "bab", name: "Before and after", goal: "Proof and sales", structure: "Show the after first for a split second, go back to the before, reveal the bridge (what changed), land on the full after.", hooks: ["contrast", "result", "demo"], origin: "Before, After, Bridge (classic copywriting formula)" },
+  { id: "testimonial", name: "Customer story", goal: "Trust and sales", structure: "Open on the customer's moment of the result, rewind to their problem, the turning point with our product, their words, the outcome.", hooks: ["proof", "story"], origin: "Social proof" },
+  { id: "launch", name: "Product or service launch", goal: "Awareness and first sales", structure: "Tease the reveal, the problem it ends, the reveal, three proof points shown, how to get it and by when.", hooks: ["curiosity", "demo", "result"], origin: "Launch sequence: tease, reveal, proof, offer" },
+  { id: "offer", name: "Offer or promo", goal: "Sales this week", structure: "The offer value in the first line, who it is for, what they get shown, the deadline as the re-hook, how to claim.", hooks: ["callout", "result"], origin: "Offer-led direct response" },
+  { id: "event", name: "Event promo or countdown", goal: "Registrations and attendance", structure: "The moment people will not want to miss, why this year is different, what happens shown fast, the date and how to book.", hooks: ["curiosity", "story", "callout"], origin: "Fear of missing out, high-arousal anticipation" },
+  { id: "bts", name: "Behind the scenes", goal: "Trust and connection", structure: "Open mid-action, what nobody sees, the hard part, BUT how it gets done, the finished result as the peak.", hooks: ["story", "demo", "curiosity"], origin: "Show the process, the effort heuristic" },
+  { id: "founder", name: "Founder or personal story", goal: "Loyalty and authority", structure: "Open at the lowest or highest moment, the stakes, the turn (BUT), the lesson, a line people repeat.", hooks: ["story", "contrarian"], origin: "Narrative arc with stakes" },
+  { id: "faq", name: "Answer a real question", goal: "Trust and leads", structure: "Show the real question (comment or DM), answer in one line, prove it, one extra tip as a bonus, invite the next question.", hooks: ["question", "callout"], origin: "Reply-to-comment format" },
+  { id: "list", name: "List or countdown", goal: "Saves and watch time", structure: "Promise the number, deliver each item fast, save the best for last and say so early (open loop).", hooks: ["list", "curiosity"], origin: "Numbered list with the best last" },
+  { id: "comparison", name: "This or that", goal: "Comments", structure: "Two options side by side, test each, a surprise winner, ask which they pick.", hooks: ["contrast", "question"], origin: "Comparison format" },
+  { id: "dayinlife", name: "Day in the life", goal: "Connection and follows", structure: "Time-stamped moments, each a new mini reveal, the hardest moment, the win at the end.", hooks: ["story", "demo"], origin: "Day-in-the-life format" },
+  { id: "trend", name: "Jump on a trend", goal: "Reach to new people", structure: "Use the trend's recognisable first second, twist it into the client's world by beat two, payoff that only this brand could make.", hooks: ["demo", "curiosity"], origin: "Trend adaptation (original twist, never a copy)" },
+  { id: "challenge", name: "Start a challenge or series", goal: "Participation and repeat views", structure: "Name the challenge or series, show one round done, the rules in one line, invite people to try or come back for part 2.", hooks: ["curiosity", "callout", "demo"], origin: "Participation mechanic, recurring series" },
+  { id: "announcement", name: "Big news or award", goal: "Pride and shares", structure: "The news in the first line, why it matters to the viewer, the people behind it, what happens next.", hooks: ["result", "proof"], origin: "News-led announcement" },
+  { id: "ugc", name: "Creator-style review", goal: "Trust and sales", structure: "Unboxing or first use in hand, honest first reaction, the one thing that surprised them, the verdict.", hooks: ["demo", "proof", "story"], origin: "UGC review format" },
+  { id: "hiring", name: "Hiring or community call", goal: "Applications and sign-ups", structure: "Call out exactly who, what they get, what the work looks like shown, how to apply and the deadline.", hooks: ["callout"], origin: "Direct callout" },
+  { id: "explainer", name: "Explain something hard simply", goal: "Authority and saves", structure: "The confusing thing in one line, a simple everyday comparison, the real explanation shown, why it matters to them.", hooks: ["question", "curiosity"], origin: "Analogy-led explainer" },
+];
+
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
-export type Proof = { id: string; source: string; url: string; creator: string; title: string; hook_text: string; on_screen: string; visual: string; hook_type: string; mechanism: string; metric: string; value: number; baseline: number; multiple: number; published_at: Date | null; analysed: boolean };
+export type Proof = { template?: string } & { id: string; source: string; url: string; creator: string; title: string; hook_text: string; on_screen: string; visual: string; hook_type: string; mechanism: string; metric: string; value: number; baseline: number; multiple: number; published_at: Date | null; analysed: boolean };
 export type Framework = { id: string; name: string; pattern: string; example: string; source: string };
 export type Hook = { spoken: string; onScreen: string; visual: string; type: string; modelledOn?: string; framework?: string; why: string };
 export type Beat = { time: string; purpose: string; spoken: string; onScreen: string; visual: string; link: string; technique: string };
@@ -106,7 +134,7 @@ export async function saveSettings(ws: string, account: string, niche: string, k
     ON CONFLICT (workspace_id,instagram_account_id) DO UPDATE SET niche=EXCLUDED.niche, keywords=EXCLUDED.keywords, region=EXCLUDED.region, updated_at=now()`;
 }
 export async function listProofs(ws: string, account: string, limit = 60): Promise<Proof[]> {
-  return prisma.$queryRaw<Proof[]>`SELECT id, source, url, creator, title, hook_text, on_screen, visual, hook_type, mechanism, metric, value::float8 AS value, baseline::float8 AS baseline, multiple::float8 AS multiple, published_at, analysed
+  return prisma.$queryRaw<Proof[]>`SELECT id, source, url, creator, title, hook_text, on_screen, visual, hook_type, mechanism, template, metric, value::float8 AS value, baseline::float8 AS baseline, multiple::float8 AS multiple, published_at, analysed
     FROM growth.hook_proofs WHERE workspace_id=${ws} AND (instagram_account_id=${account} OR instagram_account_id IS NULL) ORDER BY multiple DESC, created_at DESC LIMIT ${limit}`;
 }
 export async function listFrameworks(ws: string): Promise<Framework[]> {
@@ -249,6 +277,7 @@ export async function refreshProductionLibraries() {
     await collectInstagram(r.workspace_id, r.instagram_account_id).catch(() => null);
     const todo = await prisma.$queryRaw<{ id: string }[]>`SELECT id FROM growth.hook_proofs WHERE workspace_id=${r.workspace_id} AND source='youtube' AND NOT analysed ORDER BY multiple DESC LIMIT 4`;
     for (const t of todo) await analyseProof(r.workspace_id, t.id).catch(() => null);
+    await templatize(r.workspace_id).catch(() => 0);
   }
 }
 
@@ -268,13 +297,15 @@ function proofText(proofs: Proof[]) {
   return proofs.map((p) => `[${p.id}] ${p.multiple}x normal ${p.metric} (${p.source}, ${p.creator}). Opening: "${p.hook_text || p.title}"${p.on_screen ? ` On screen: "${p.on_screen}".` : ""}${p.visual ? ` Visual: ${p.visual}.` : ""}${p.hook_type ? ` Type: ${p.hook_type}.` : ""}${p.mechanism ? ` Why: ${p.mechanism}` : ""}`).join("\n");
 }
 
-export type WriteInput = { ws: string; account: string; username: string; topic: string; platform: string; lengthSeconds: number; facts: string; voice: Record<string, unknown> | null };
+export type WriteInput = { ws: string; account: string; username: string; topic: string; platform: string; lengthSeconds: number; facts: string; voice: Record<string, unknown> | null; useCase?: string };
+const describeUseCase = (id?: string) => { const u = USE_CASES.find((x) => x.id === id); return u ? `Use case: ${u.name} (goal: ${u.goal}). Structure to follow: ${u.structure} Hook types that suit it: ${u.hooks.join(", ")}.` : ""; };
 
 export async function writeHooks(input: WriteInput): Promise<{ hooks: Array<Hook & { score: number; checks: Check[] }>; proofsUsed: Proof[] }> {
   const proofs = (await listProofs(input.ws, input.account, 40)).filter((p) => p.hook_text || p.title).slice(0, 14);
   const frameworks = await listFrameworks(input.ws);
   const raw = await generate(`You are the head writer of a short-form video studio. Write 5 different opening hooks for a ${input.platform} video for @${input.username}.
 Topic: ${input.topic}
+${describeUseCase(input.useCase)}
 Facts you may use (the ONLY numbers, prices, results or quotes allowed): ${input.facts || "none given, so use no numbers or claims"}
 Brand voice: ${input.voice ? JSON.stringify(input.voice).slice(0, 1500) : "not set; warm, human, Nigerian English where natural"}
 
@@ -283,6 +314,9 @@ ${proofs.length ? proofText(proofs) : "No proof collected yet for this niche; re
 
 PLAYBOOKS of creators whose TYPICAL video is huge (methods that repeat across their hits):
 ${await playbookText(input.ws)}
+
+TRUSTED TEMPLATES from the Hook Library (each proven by 3 or more outliers and still working in the last 60 days):
+${await trustedTemplatesText(input.ws)}
 
 FRAMEWORKS from our own research:
 ${frameworks.length ? frameworks.map((f) => `- ${f.name}: ${f.pattern}${f.example ? ` (e.g. ${f.example})` : ""}`).join("\n") : "none added yet"}
@@ -308,6 +342,7 @@ export async function writeScript(input: WriteInput & { hook: Hook }): Promise<{
   const raw = await generate(`Write the full ${input.lengthSeconds}-second ${input.platform} script for @${input.username}, starting with this approved hook.
 Hook: spoken "${input.hook.spoken}", on screen "${input.hook.onScreen}", visual: ${input.hook.visual}
 Topic: ${input.topic}
+${describeUseCase(input.useCase)}
 Facts you may use (the ONLY numbers, prices, results or quotes allowed): ${input.facts || "none, so use no numbers or claims"}
 Brand voice: ${input.voice ? JSON.stringify(input.voice).slice(0, 1500) : "warm, human, Nigerian English where natural"}
 
@@ -413,4 +448,63 @@ export async function saveDraft(ws: string, account: string, topic: string, plat
 }
 export async function listDrafts(ws: string, account: string) {
   return prisma.$queryRaw<{ id: string; topic: string; platform: string; hook: Hook; script: Script | null; score: number; created_at: Date }[]>`SELECT id, topic, platform, hook, script, score, created_at FROM growth.hook_drafts WHERE workspace_id=${ws} AND instagram_account_id=${account} ORDER BY created_at DESC LIMIT 20`;
+}
+
+// ---------------------------------------------------------------------------
+// Hook Library: proven openings grouped by type, trusted only when several
+// independent outliers used them and they are still working recently.
+// ---------------------------------------------------------------------------
+
+const TRUSTED_MIN = 3;
+const STILL_WORKING_DAYS = 60;
+
+/** Turns each proven opening into a reusable fill-in template and classifies it. */
+export async function templatize(ws: string) {
+  const rows = await prisma.$queryRaw<{ id: string; hook_text: string; on_screen: string; hook_type: string }[]>`SELECT id::text, hook_text, on_screen, hook_type FROM growth.hook_proofs
+    WHERE workspace_id=${ws} AND template='' AND hook_text<>'' ORDER BY multiple DESC LIMIT 25`;
+  if (!rows.length) return 0;
+  const raw = await generate(`Each line is the opening of a video that beat its creator's normal views by 3x or more. For each, write a reusable fill-in template that keeps the psychological pattern and replaces the specifics with [brackets], and classify its hook type as one of ${JSON.stringify(TYPE_IDS)}.
+${rows.map((r, i) => `${i}. "${r.hook_text}"${r.on_screen ? ` (on screen: "${r.on_screen}")` : ""}`).join("\n")}
+Reply with JSON only: {"items":[{"i":number,"template":string,"type":string}]}`, { json: true, temperature: 0.2, timeoutMs: 45000, deadlineMs: 50000, fast: true });
+  const items = parseJson<{ items?: { i: number; template: string; type: string }[] }>(raw).items ?? [];
+  let n = 0;
+  for (const it of items) {
+    const row = rows[it.i];
+    if (!row || !it.template) continue;
+    const type = row.hook_type || (TYPE_IDS.includes(it.type) ? it.type : "");
+    await prisma.$executeRaw`UPDATE growth.hook_proofs SET template=${it.template.slice(0, 300)}, hook_type=${type} WHERE id=${row.id}::uuid AND workspace_id=${ws}`;
+    n++;
+  }
+  return n;
+}
+
+export type LibraryEntry = { type: string; name: string; meaning: string; proven: number; medianMultiple: number; latest: string | null; stillWorking: boolean; trusted: boolean; templates: string[]; examples: { hook: string; creator: string; url: string; multiple: number; published: string | null; source: string }[] };
+
+export async function hookLibrary(ws: string): Promise<LibraryEntry[]> {
+  const rows = await prisma.$queryRaw<{ hook_type: string; hook_text: string; template: string; creator: string; url: string; multiple: number; published_at: Date | null; source: string }[]>`SELECT hook_type, hook_text, template, creator, url, multiple::float8 AS multiple, published_at, source
+    FROM growth.hook_proofs WHERE workspace_id=${ws} AND multiple >= 3 AND hook_type <> '' ORDER BY multiple DESC`;
+  const recent = Date.now() - STILL_WORKING_DAYS * 86400000;
+  return HOOK_TYPES.map((t) => {
+    const ex = rows.filter((r) => r.hook_type === t.id);
+    const dates = ex.map((r) => r.published_at?.getTime() ?? 0).filter(Boolean);
+    const latest = dates.length ? Math.max(...dates) : 0;
+    const creators = new Set(ex.map((r) => r.creator));
+    const stillWorking = latest >= recent;
+    return {
+      type: t.id, name: t.name, meaning: t.meaning, proven: ex.length,
+      medianMultiple: Math.round(median(ex.map((r) => r.multiple * 100)) ) / 100,
+      latest: latest ? new Date(latest).toISOString() : null,
+      stillWorking,
+      // Trusted: several outliers from different creators, and at least one recent.
+      trusted: ex.length >= TRUSTED_MIN && creators.size >= 2 && stillWorking,
+      templates: [...new Set(ex.map((r) => r.template).filter(Boolean))].slice(0, 6) as string[],
+      examples: ex.slice(0, 5).map((r) => ({ hook: r.hook_text, creator: r.creator, url: r.url, multiple: r.multiple, published: r.published_at ? r.published_at.toISOString() : null, source: r.source })),
+    };
+  }).sort((a, b) => Number(b.trusted) - Number(a.trusted) || b.proven - a.proven);
+}
+
+async function trustedTemplatesText(ws: string) {
+  const lib = (await hookLibrary(ws).catch(() => [])).filter((e) => e.trusted && e.templates.length);
+  if (!lib.length) return "none trusted yet";
+  return lib.map((e) => `- ${e.name} (${e.proven} outliers, median ${e.medianMultiple}x): ${e.templates.slice(0, 3).join(" | ")}`).join("\n");
 }

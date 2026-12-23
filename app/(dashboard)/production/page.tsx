@@ -21,13 +21,15 @@ type Script = { title: string; lengthSeconds: number; emotion: string; openLoop:
 type Playbook = { format?: string; repeatable?: string[]; hookPattern?: string; pacing?: string; retention?: string[]; ending?: string; series?: string; whyConsistent?: string; adapt?: string[]; avoid?: string; status?: string; error?: string };
 type Creator = { channel_id: string; name: string; handle: string; subscribers: number; median_views: number; hit_rate: number; videos_checked: number; cadence_days: number; playbook: Playbook | null; updated_at: string };
 type Trend = { id: string; url: string; title: string; channel: string; views: number; hours: number; perHour: number };
-type Data = { principles: Principle[]; hookTypes: { id: string; name: string; meaning: string }[]; aiReady: boolean; frameworks: Framework[]; creators: Creator[]; settings: { niche: string; keywords: string[]; region: string } | null; proofs: Proof[]; drafts: { id: string; topic: string; platform: string; hook: Hook; script: Script | null; score: number; created_at: string }[] };
+type UseCase = { id: string; name: string; goal: string; structure: string; hooks: string[]; origin: string };
+type LibraryEntry = { type: string; name: string; meaning: string; proven: number; medianMultiple: number; latest: string | null; stillWorking: boolean; trusted: boolean; templates: string[]; examples: { hook: string; creator: string; url: string; multiple: number; published: string | null; source: string }[] };
+type Data = { useCases: UseCase[]; library: LibraryEntry[]; principles: Principle[]; hookTypes: { id: string; name: string; meaning: string }[]; aiReady: boolean; frameworks: Framework[]; creators: Creator[]; settings: { niche: string; keywords: string[]; region: string } | null; proofs: Proof[]; drafts: { id: string; topic: string; platform: string; hook: Hook; script: Script | null; score: number; created_at: string }[] };
 
 const BLACK = "#0E0E0E";
 const YELLOW = "#FFD701";
 const fmt = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}K` : String(Math.round(n)));
 const field = "w-full rounded-xl border border-border bg-white px-3 py-2 text-sm outline-none focus:border-[#0E0E0E]";
-const TABS = [["write", "Write"], ["creators", "Viral creators"], ["trends", "Trend radar"], ["proof", "Proof library"], ["frameworks", "Frameworks"], ["science", "The science"]] as const;
+const TABS = [["write", "Write"], ["library", "Hook Library"], ["creators", "Viral creators"], ["trends", "Trend radar"], ["proof", "Proof library"], ["frameworks", "Frameworks"], ["science", "The science"]] as const;
 type Tab = (typeof TABS)[number][0];
 
 function Score({ value }: { value: number }) {
@@ -58,6 +60,7 @@ export default function ProductionSuite() {
 
   // Write
   const [topic, setTopic] = useState("");
+  const [useCase, setUseCase] = useState("educate");
   const [facts, setFacts] = useState("");
   const [platform, setPlatform] = useState("Instagram Reel");
   const [length, setLength] = useState(30);
@@ -85,12 +88,12 @@ export default function ProductionSuite() {
   }
 
   async function writeHooks() {
-    const r = await act<{ hooks: ScoredHook[]; proofsUsed: Proof[] }>("hooks", { topic, facts, platform, lengthSeconds: length });
+    const r = await act<{ hooks: ScoredHook[]; proofsUsed: Proof[] }>("hooks", { topic, facts, platform, lengthSeconds: length, useCase });
     if (r) { setHooks(r.hooks); setProofsUsed(r.proofsUsed); setChosen(null); setScript(null); }
   }
   async function writeScript(h: ScoredHook) {
     setChosen(h);
-    const r = await act<{ script: Script; score: number; checks: Check[] }>("script", { topic, facts, platform, lengthSeconds: length, hook: h });
+    const r = await act<{ script: Script; score: number; checks: Check[] }>("script", { topic, facts, platform, lengthSeconds: length, hook: h, useCase });
     if (r) setScript(r);
   }
   function copyScript() {
@@ -128,11 +131,20 @@ export default function ProductionSuite() {
       {note && <p className="rounded-xl bg-[#F4F2EC] p-3 text-sm">{note}</p>}
       {error && <Msg error={error} />}
       {data && !data.aiReady && <Msg error="Add GEMINI_API_KEY in Vercel to switch on the Production Suite's AI." />}
-      {!client && tab !== "science" && tab !== "frameworks" && <Msg text="Choose a client to start." />}
+      {!client && tab !== "science" && tab !== "frameworks" && tab !== "library" && <Msg text="Choose a client to start." />}
 
       {client && tab === "write" && (
         <>
           <Box className="grid gap-3">
+            <fieldset className="grid gap-2">
+              <legend className="text-sm font-semibold">What is this video for?</legend>
+              <div className="flex flex-wrap gap-1.5">
+                {(data?.useCases ?? []).map((u) => (
+                  <button key={u.id} type="button" aria-pressed={useCase === u.id} onClick={() => setUseCase(u.id)} className="rounded-full border px-3 py-1.5 text-xs font-semibold" style={useCase === u.id ? { background: BLACK, color: YELLOW, borderColor: BLACK } : { borderColor: "#D9D6CC", background: "#fff" }}>{u.name}</button>
+                ))}
+              </div>
+              {(() => { const u = data?.useCases.find((x) => x.id === useCase); return u ? <p className="text-xs text-muted"><b>{u.goal}.</b> {u.structure} <i>({u.origin})</i></p> : null; })()}
+            </fieldset>
             <label className="grid gap-1 text-sm font-semibold">What is the video about?<textarea className={field} rows={2} value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="e.g. why most small businesses lose deliveries on Fridays" /></label>
             <label className="grid gap-1 text-sm font-semibold">Facts we can use<span className="text-xs font-normal text-muted">Only numbers, prices, results or quotes written here can appear in the script.</span><textarea className={field} rows={2} value={facts} onChange={(e) => setFacts(e.target.value)} placeholder="e.g. same-day delivery across Lagos; 10% off first order this month" /></label>
             <div className="flex flex-wrap items-end gap-3">
@@ -210,6 +222,28 @@ export default function ProductionSuite() {
               </ul>
             </Box>
           )}
+        </>
+      )}
+
+      {tab === "library" && (
+        <>
+          <Box className="grid gap-2">
+            <p className="text-sm">Every hook here has proof: real videos and posts that did at least 3 times their creator&apos;s normal. A type is <b>Trusted</b> only when 3 or more outliers from different creators used it and at least one is from the last 60 days, so it is still working, not just worked once.</p>
+            {client && <div><Ghost disabled={!!busy} onClick={async () => { const r = await act<{ templated: number }>("templatize"); if (r) { setNote(`${r.templated} new proven openings turned into templates.`); reload(); } }}>{busy === "templatize" ? "Working…" : "Turn new proof into templates"}</Ghost></div>}
+          </Box>
+          {(data?.library ?? []).filter((e) => e.proven > 0).map((e) => (
+            <Box key={e.type} className="grid gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-lg font-bold">{e.name}</h3>
+                <span className="rounded-full px-2.5 py-0.5 text-xs font-bold" style={e.trusted ? { background: BLACK, color: YELLOW } : { background: "#F4F2EC" }}>{e.trusted ? "Trusted" : e.stillWorking ? "Emerging" : "Not recent"}</span>
+                <span className="text-sm text-muted">{e.proven} proven · median {e.medianMultiple}x normal{e.latest ? ` · latest ${new Date(e.latest).toLocaleDateString("en-GB")}` : ""}</span>
+              </div>
+              <p className="text-sm text-muted">{e.meaning}</p>
+              {!!e.templates.length && <div className="grid gap-1">{e.templates.map((t) => <button key={t} type="button" onClick={() => { void navigator.clipboard?.writeText(t); setNote("Template copied."); }} className="rounded-lg bg-[#FFFBE6] px-3 py-2 text-left text-sm font-semibold">{t}</button>)}</div>}
+              <ul className="grid gap-1 text-sm">{e.examples.map((x) => <li key={x.url}>“{x.hook}” · <a className="underline" href={x.url} target="_blank" rel="noopener noreferrer">{x.creator}</a> · {x.multiple}x · {x.source}</li>)}</ul>
+            </Box>
+          ))}
+          {data && !data.library.some((e) => e.proven > 0) && <Msg text="The library fills as proof is collected. Save each client's niche, then use Find new proof in the Proof library." />}
         </>
       )}
 
