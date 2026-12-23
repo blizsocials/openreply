@@ -15,11 +15,15 @@ interface HealthCheck {
   detail?: string;
 }
 
-async function checkDatabase(): Promise<HealthCheck & { connections?: { used: number; max: number } }> {
+async function checkDatabase(): Promise<HealthCheck & { connections?: { used: number; idle: number; max: number; reserved: number } }> {
   try {
     // Blizsocials: show how full the connection limit is, the free plan's tightest limit.
-    const [row] = await prisma.$queryRaw<{ used: number; max: number }[]>`SELECT (SELECT count(*) FROM pg_stat_activity)::int AS used, current_setting('max_connections')::int AS max`;
-    return { status: "ok", connections: row ? { used: row.used, max: row.max } : undefined };
+    const [row] = await prisma.$queryRaw<{ used: number; idle: number; max: number; reserved: number }[]>`SELECT
+      (SELECT count(*) FROM pg_stat_activity WHERE backend_type='client backend')::int AS used,
+      (SELECT count(*) FROM pg_stat_activity WHERE backend_type='client backend' AND state='idle')::int AS idle,
+      current_setting('max_connections')::int AS max,
+      current_setting('superuser_reserved_connections')::int AS reserved`;
+    return { status: "ok", connections: row ? { used: row.used, idle: row.idle, max: row.max, reserved: row.reserved } : undefined };
   } catch (error) {
     return {
       status: "error",
