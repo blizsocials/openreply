@@ -135,7 +135,7 @@ export async function saveSettings(ws: string, account: string, niche: string, k
 }
 export async function listProofs(ws: string, account: string, limit = 60): Promise<Proof[]> {
   return prisma.$queryRaw<Proof[]>`SELECT id, source, url, creator, title, hook_text, on_screen, visual, hook_type, mechanism, template, metric, value::float8 AS value, baseline::float8 AS baseline, multiple::float8 AS multiple, published_at, analysed
-    FROM growth.hook_proofs WHERE workspace_id=${ws} AND (instagram_account_id=${account} OR instagram_account_id IS NULL) ORDER BY multiple DESC, created_at DESC LIMIT ${limit}`;
+    FROM growth.hook_proofs WHERE workspace_id=${ws} AND instagram_account_id=${account} ORDER BY multiple DESC, created_at DESC LIMIT ${limit}`;
 }
 export async function listFrameworks(ws: string): Promise<Framework[]> {
   return prisma.$queryRaw<Framework[]>`SELECT id, name, pattern, example, source FROM growth.hook_frameworks WHERE workspace_id=${ws} ORDER BY created_at`;
@@ -144,11 +144,12 @@ export async function addFramework(ws: string, f: { name: string; pattern: strin
   await prisma.$executeRaw`INSERT INTO growth.hook_frameworks(workspace_id,name,pattern,example,source) VALUES(${ws},${f.name.slice(0, 120)},${f.pattern.slice(0, 1500)},${f.example.slice(0, 1000)},${f.source.slice(0, 300)})`;
 }
 
-async function saveProof(ws: string, account: string | null, p: { source: string; url: string; creator: string; title: string; hook_text: string; metric: string; value: number; baseline: number; published_at: Date | null; hook_type?: string }) {
+async function saveProof(ws: string, account: string | null, p: { source: string; url: string; creator: string; title: string; hook_text: string; metric: string; value: number; baseline: number; published_at: Date | null; hook_type?: string; niche?: string }) {
   const multiple = p.baseline > 0 ? Math.round((p.value / p.baseline) * 100) / 100 : 0;
-  await prisma.$executeRaw`INSERT INTO growth.hook_proofs(workspace_id,instagram_account_id,source,url,creator,title,hook_text,hook_type,metric,value,baseline,multiple,published_at)
-    VALUES(${ws},${account},${p.source},${p.url.slice(0, 600)},${p.creator.slice(0, 200)},${p.title.slice(0, 600)},${p.hook_text.slice(0, 600)},${p.hook_type ?? ""},${p.metric},${Math.round(p.value)},${Math.round(p.baseline)},${multiple},${p.published_at})
-    ON CONFLICT (workspace_id,url) DO UPDATE SET value=EXCLUDED.value, baseline=EXCLUDED.baseline, multiple=EXCLUDED.multiple`;
+  await prisma.$executeRaw`INSERT INTO growth.hook_proofs(workspace_id,instagram_account_id,source,url,creator,title,hook_text,hook_type,metric,value,baseline,multiple,published_at,niche)
+    VALUES(${ws},${account},${p.source},${p.url.slice(0, 600)},${p.creator.slice(0, 200)},${p.title.slice(0, 600)},${p.hook_text.slice(0, 600)},${p.hook_type ?? ""},${p.metric},${Math.round(p.value)},${Math.round(p.baseline)},${multiple},${p.published_at},${(p.niche ?? "").slice(0, 80)})
+    ON CONFLICT (workspace_id,url) DO UPDATE SET value=EXCLUDED.value, baseline=EXCLUDED.baseline, multiple=EXCLUDED.multiple,
+      niche=CASE WHEN growth.hook_proofs.niche='' THEN EXCLUDED.niche ELSE growth.hook_proofs.niche END`;
 }
 
 /** Proof the team found themselves (a TikTok, a Reel), with the numbers they saw. */
@@ -170,7 +171,11 @@ export async function collectYoutube(ws: string, account: string): Promise<{ add
   const s = await getSettings(ws, account);
   const terms = [s.niche, ...s.keywords].map((t) => t.trim()).filter(Boolean).slice(0, 3);
   if (!terms.length) return { added: 0, note: "Add the client's niche and a few keywords first." };
+  return collectYoutubeTerms(ws, account, terms, s.region || "NG", s.niche);
+}
 
+/** Shorts for any search terms that did 3x or more their channel's usual views. account null = the shared Hook Bank. */
+export async function collectYoutubeTerms(ws: string, account: string | null, terms: string[], region: string | null, niche: string): Promise<{ added: number; note?: string }> {
   let auth: { key?: string; bearer?: string } = {};
   if (process.env.YOUTUBE_API_KEY) auth = { key: process.env.YOUTUBE_API_KEY };
   else {
@@ -197,7 +202,7 @@ export async function collectYoutube(ws: string, account: string): Promise<{ add
   const since = new Date(Date.now() - 120 * 86400000).toISOString();
   const found = new Map<string, V>();
   for (const q of terms) {
-    const search = await get<{ items?: Array<{ id: { videoId?: string } }> }>("search", { part: "id", type: "video", videoDuration: "short", order: "viewCount", maxResults: "25", q, publishedAfter: since, regionCode: s.region || "NG", relevanceLanguage: "en" });
+    const search = await get<{ items?: Array<{ id: { videoId?: string } }> }>("search", { part: "id", type: "video", videoDuration: "short", order: "viewCount", maxResults: "25", q, publishedAfter: since, relevanceLanguage: "en", ...(region ? { regionCode: region } : {}) });
     const ids = (search.items ?? []).map((i) => i.id.videoId).filter(Boolean) as string[];
     if (!ids.length) continue;
     const vids = await get<{ items?: V[] }>("videos", { part: "snippet,statistics,contentDetails", id: ids.join(",") });
@@ -226,7 +231,7 @@ export async function collectYoutube(ws: string, account: string): Promise<{ add
     const views = Number(v.statistics?.viewCount ?? 0);
     const base = baseline.get(v.snippet.channelId) ?? 0;
     if (!base || views < 5000 || views / base < MIN_MULTIPLE) continue;
-    await saveProof(ws, account, { source: "youtube", url: `https://www.youtube.com/shorts/${v.id}`, creator: v.snippet.channelTitle, title: v.snippet.title, hook_text: "", metric: "views", value: views, baseline: base, published_at: new Date(v.snippet.publishedAt) });
+    await saveProof(ws, account, { source: "youtube", url: `https://www.youtube.com/shorts/${v.id}`, creator: v.snippet.channelTitle, title: v.snippet.title, hook_text: "", metric: "views", value: views, baseline: base, published_at: new Date(v.snippet.publishedAt), niche });
     added++;
   }
   return { added, note: added ? undefined : "No Short beat its channel's normal by 3x this time. The library only keeps real outliers." };
@@ -247,7 +252,7 @@ export async function collectInstagram(ws: string, account: string): Promise<{ a
       const likes = m.like_count ?? 0;
       if (likes < 50 || likes / base < MIN_MULTIPLE) continue;
       const firstLine = (m.caption ?? "").split(/\n/).map((l) => l.trim()).find(Boolean) ?? "";
-      await saveProof(ws, account, { source: "instagram", url: m.permalink, creator: `@${c.username}`, title: (m.caption ?? "").slice(0, 300), hook_text: firstLine.slice(0, 300), metric: "likes", value: likes, baseline: base, published_at: new Date(m.timestamp) });
+      await saveProof(ws, account, { source: "instagram", url: m.permalink, creator: `@${c.username}`, title: (m.caption ?? "").slice(0, 300), hook_text: firstLine.slice(0, 300), metric: "likes", value: likes, baseline: base, published_at: new Date(m.timestamp), niche: (await getSettings(ws, account)).niche });
       added++;
     }
   }
@@ -461,8 +466,9 @@ const STILL_WORKING_DAYS = 60;
 
 /** Turns each proven opening into a reusable fill-in template and classifies it. */
 export async function templatize(ws: string) {
-  const rows = await prisma.$queryRaw<{ id: string; hook_text: string; on_screen: string; hook_type: string }[]>`SELECT id::text, hook_text, on_screen, hook_type FROM growth.hook_proofs
-    WHERE workspace_id=${ws} AND template='' AND hook_text<>'' ORDER BY multiple DESC LIMIT 25`;
+  // Watched openings first; otherwise the video's title, which on Shorts is usually its on-screen hook.
+  const rows = await prisma.$queryRaw<{ id: string; hook_text: string; on_screen: string; hook_type: string }[]>`SELECT id::text, coalesce(nullif(hook_text,''), title) AS hook_text, on_screen, hook_type FROM growth.hook_proofs
+    WHERE workspace_id=${ws} AND template='' AND (hook_text<>'' OR title<>'') ORDER BY analysed DESC, multiple DESC LIMIT 40`;
   if (!rows.length) return 0;
   const raw = await generate(`Each line is the opening of a video that beat its creator's normal views by 3x or more. For each, write a reusable fill-in template that keeps the psychological pattern and replaces the specifics with [brackets], and classify its hook type as one of ${JSON.stringify(TYPE_IDS)}.
 ${rows.map((r, i) => `${i}. "${r.hook_text}"${r.on_screen ? ` (on screen: "${r.on_screen}")` : ""}`).join("\n")}
@@ -479,35 +485,46 @@ Reply with JSON only: {"items":[{"i":number,"template":string,"type":string}]}`,
   return n;
 }
 
-export type LibraryEntry = { type: string; name: string; meaning: string; proven: number; medianMultiple: number; latest: string | null; stillWorking: boolean; trusted: boolean; templates: string[]; examples: { hook: string; creator: string; url: string; multiple: number; published: string | null; source: string }[] };
+export type LibraryEntry = { type: string; name: string; meaning: string; proven: number; niches: string[]; medianMultiple: number; latest: string | null; stillWorking: boolean; trusted: boolean; standard: boolean; templates: { text: string; niches: string[]; multiple: number }[]; examples: { hook: string; creator: string; url: string; multiple: number; published: string | null; source: string; niche: string; watched: boolean }[] };
 
-export async function hookLibrary(ws: string): Promise<LibraryEntry[]> {
-  const rows = await prisma.$queryRaw<{ hook_type: string; hook_text: string; template: string; creator: string; url: string; multiple: number; published_at: Date | null; source: string }[]>`SELECT hook_type, hook_text, template, creator, url, multiple::float8 AS multiple, published_at, source
-    FROM growth.hook_proofs WHERE workspace_id=${ws} AND multiple >= 3 AND hook_type <> '' ORDER BY multiple DESC`;
+export async function hookLibrary(ws: string, nicheFilter = ""): Promise<LibraryEntry[]> {
+  const rows = await prisma.$queryRaw<{ hook_type: string; hook_text: string; title: string; template: string; creator: string; url: string; multiple: number; published_at: Date | null; source: string; niche: string; analysed: boolean }[]>`SELECT hook_type, hook_text, title, template, creator, url, multiple::float8 AS multiple, published_at, source, niche, analysed
+    FROM growth.hook_proofs WHERE workspace_id=${ws} AND multiple >= 3 AND hook_type <> '' AND (${nicheFilter} = '' OR niche = ${nicheFilter}) ORDER BY multiple DESC LIMIT 3000`;
   const recent = Date.now() - STILL_WORKING_DAYS * 86400000;
   return HOOK_TYPES.map((t) => {
     const ex = rows.filter((r) => r.hook_type === t.id);
     const dates = ex.map((r) => r.published_at?.getTime() ?? 0).filter(Boolean);
     const latest = dates.length ? Math.max(...dates) : 0;
     const creators = new Set(ex.map((r) => r.creator));
+    const niches = [...new Set(ex.map((r) => r.niche).filter(Boolean))] as string[];
     const stillWorking = latest >= recent;
+    const trusted = ex.length >= TRUSTED_MIN && creators.size >= 2 && stillWorking;
+    const byTemplate = new Map<string, { niches: Set<string>; multiples: number[] }>();
+    for (const r of ex) {
+      if (!r.template) continue;
+      const k = byTemplate.get(r.template) ?? { niches: new Set<string>(), multiples: [] };
+      if (r.niche) k.niches.add(r.niche);
+      k.multiples.push(r.multiple);
+      byTemplate.set(r.template, k);
+    }
     return {
-      type: t.id, name: t.name, meaning: t.meaning, proven: ex.length,
-      medianMultiple: Math.round(median(ex.map((r) => r.multiple * 100)) ) / 100,
+      type: t.id, name: t.name, meaning: t.meaning, proven: ex.length, niches,
+      medianMultiple: Math.round(median(ex.map((r) => r.multiple * 100))) / 100,
       latest: latest ? new Date(latest).toISOString() : null,
-      stillWorking,
-      // Trusted: several outliers from different creators, and at least one recent.
-      trusted: ex.length >= TRUSTED_MIN && creators.size >= 2 && stillWorking,
-      templates: [...new Set(ex.map((r) => r.template).filter(Boolean))].slice(0, 6) as string[],
-      examples: ex.slice(0, 5).map((r) => ({ hook: r.hook_text, creator: r.creator, url: r.url, multiple: r.multiple, published: r.published_at ? r.published_at.toISOString() : null, source: r.source })),
+      stillWorking, trusted,
+      // A standard rule: trusted, and proven in 3 or more different niches.
+      standard: trusted && niches.length >= 3,
+      templates: [...byTemplate.entries()].map(([text, v]) => ({ text, niches: [...v.niches], multiple: Math.round(median(v.multiples.map((m) => m * 100))) / 100 }))
+        .sort((a, b) => b.multiple - a.multiple).slice(0, 40),
+      examples: ex.slice(0, 8).map((r) => ({ hook: r.hook_text || r.title, creator: r.creator, url: r.url, multiple: r.multiple, published: r.published_at ? r.published_at.toISOString() : null, source: r.source, niche: r.niche, watched: r.analysed })),
     };
-  }).sort((a, b) => Number(b.trusted) - Number(a.trusted) || b.proven - a.proven);
+  }).sort((a, b) => Number(b.standard) - Number(a.standard) || Number(b.trusted) - Number(a.trusted) || b.proven - a.proven);
 }
 
 async function trustedTemplatesText(ws: string) {
   const lib = (await hookLibrary(ws).catch(() => [])).filter((e) => e.trusted && e.templates.length);
   if (!lib.length) return "none trusted yet";
-  return lib.map((e) => `- ${e.name} (${e.proven} outliers, median ${e.medianMultiple}x): ${e.templates.slice(0, 3).join(" | ")}`).join("\n");
+  return lib.slice(0, 8).map((e) => `- ${e.name}${e.standard ? " [standard across " + e.niches.length + " niches]" : ""} (${e.proven} outliers, median ${e.medianMultiple}x): ${e.templates.slice(0, 3).map((t) => t.text).join(" | ")}`).join("\n");
 }
 
 /** Watches the openings of the strongest unread videos for a client, then templates them. Stops before the time limit. */
@@ -521,4 +538,83 @@ export async function analyseBatch(ws: string, account: string, budgetMs = 95_00
   }
   const templated = Date.now() - started < budgetMs - 20_000 ? await templatize(ws).catch(() => 0) : 0;
   return { analysed, templated, remaining: Math.max(0, todo.length - analysed) };
+}
+
+// ---------------------------------------------------------------------------
+// Hook Bank: proof collected across many niches, so hook rules are proven to
+// work beyond one industry. Shared by every client (instagram_account_id null).
+// ---------------------------------------------------------------------------
+
+export const BANK_NICHES: { id: string; terms: string[] }[] = [
+  { id: "business", terms: ["small business tips", "entrepreneur advice"] },
+  { id: "marketing", terms: ["marketing tips", "social media growth"] },
+  { id: "money", terms: ["personal finance tips", "how to save money"] },
+  { id: "food", terms: ["food recipe", "street food"] },
+  { id: "fitness", terms: ["workout tips", "fitness motivation"] },
+  { id: "beauty", terms: ["skincare routine", "makeup tutorial"] },
+  { id: "fashion", terms: ["outfit ideas", "fashion tips"] },
+  { id: "tech", terms: ["tech tips", "phone hacks"] },
+  { id: "ai", terms: ["AI tools", "ChatGPT tips"] },
+  { id: "education", terms: ["study tips", "learn something new"] },
+  { id: "health", terms: ["health tips doctor", "nurse explains"] },
+  { id: "faith", terms: ["christian motivation", "bible story"] },
+  { id: "motivation", terms: ["motivational speech", "life advice"] },
+  { id: "relationships", terms: ["relationship advice", "dating tips"] },
+  { id: "parenting", terms: ["parenting tips", "mum life"] },
+  { id: "comedy", terms: ["skit comedy", "funny skit nigeria"] },
+  { id: "entertainment", terms: ["celebrity news", "movie facts"] },
+  { id: "sports", terms: ["football skills", "sports facts"] },
+  { id: "realestate", terms: ["real estate tips", "house tour"] },
+  { id: "travel", terms: ["travel tips", "travel vlog"] },
+  { id: "logistics", terms: ["delivery driver life", "shipping business"] },
+  { id: "careers", terms: ["career advice", "job interview tips"] },
+  { id: "diy", terms: ["DIY hacks", "home organisation"] },
+  { id: "gaming", terms: ["gaming tips", "trivia quiz"] },
+];
+
+export async function collectBank(ws: string, nicheIds: string[]) {
+  const done: Record<string, number> = {};
+  for (const id of nicheIds) {
+    const n = BANK_NICHES.find((x) => x.id === id);
+    if (!n) continue;
+    const r = await collectYoutubeTerms(ws, null, n.terms, null, n.id).catch(() => ({ added: 0 }));
+    done[id] = r.added;
+  }
+  return done;
+}
+
+export async function bankStats(ws: string) {
+  return prisma.$queryRaw<{ niche: string; proofs: number; watched: number }[]>`SELECT niche, count(*)::int AS proofs, count(*) FILTER (WHERE analysed)::int AS watched FROM growth.hook_proofs
+    WHERE workspace_id=${ws} AND niche <> '' GROUP BY niche ORDER BY 2 DESC`;
+}
+
+/** Worker: refresh 4 bank niches a day (all 24 every 6 days), read 8 openings, template new proof. */
+let lastBank = 0;
+export async function refreshBank() {
+  if (Date.now() - lastBank < 20 * 3600000) return;
+  lastBank = Date.now();
+  const day = Math.floor(Date.now() / 86400000);
+  const ids = Array.from({ length: 4 }, (_, i) => BANK_NICHES[(day * 4 + i) % BANK_NICHES.length].id);
+  const workspaces = await prisma.$queryRaw<{ workspace_id: string }[]>`SELECT DISTINCT workspace_id FROM growth.hook_settings`;
+  for (const w of workspaces) {
+    await collectBank(w.workspace_id, ids).catch(() => null);
+    const todo = await prisma.$queryRaw<{ id: string }[]>`SELECT id::text FROM growth.hook_proofs WHERE workspace_id=${w.workspace_id} AND source='youtube' AND NOT analysed ORDER BY multiple DESC LIMIT 8`;
+    for (const t of todo) await analyseProof(w.workspace_id, t.id).catch(() => null);
+    await templatize(w.workspace_id).catch(() => 0);
+    await templatize(w.workspace_id).catch(() => 0);
+  }
+}
+
+// Saved history so earlier results stay available.
+export async function saveRun(ws: string, account: string, topic: string, useCase: string, platform: string, hooks: unknown[]) {
+  await prisma.$executeRaw`INSERT INTO growth.hook_runs(workspace_id,instagram_account_id,topic,use_case,platform,hooks) VALUES(${ws},${account},${topic.slice(0, 600)},${useCase},${platform},${JSON.stringify(hooks)}::jsonb)`;
+}
+export async function listRuns(ws: string, account: string) {
+  return prisma.$queryRaw<{ id: string; topic: string; use_case: string; platform: string; hooks: unknown[]; created_at: Date }[]>`SELECT id::text, topic, use_case, platform, hooks, created_at FROM growth.hook_runs WHERE workspace_id=${ws} AND instagram_account_id=${account} ORDER BY created_at DESC LIMIT 15`;
+}
+export async function saveScan(ws: string, account: string, terms: string[], results: unknown[]) {
+  await prisma.$executeRaw`INSERT INTO growth.trend_scans(workspace_id,instagram_account_id,terms,results) VALUES(${ws},${account},${terms},${JSON.stringify(results)}::jsonb)`;
+}
+export async function listScans(ws: string, account: string) {
+  return prisma.$queryRaw<{ id: string; terms: string[]; results: unknown[]; created_at: Date }[]>`SELECT id::text, terms, results, created_at FROM growth.trend_scans WHERE workspace_id=${ws} AND instagram_account_id=${account} ORDER BY created_at DESC LIMIT 10`;
 }

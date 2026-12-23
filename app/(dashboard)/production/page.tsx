@@ -22,8 +22,10 @@ type Playbook = { format?: string; repeatable?: string[]; hookPattern?: string; 
 type Creator = { channel_id: string; name: string; handle: string; subscribers: number; median_views: number; hit_rate: number; videos_checked: number; cadence_days: number; playbook: Playbook | null; updated_at: string };
 type Trend = { id: string; url: string; title: string; channel: string; views: number; hours: number; perHour: number };
 type UseCase = { id: string; name: string; goal: string; structure: string; hooks: string[]; origin: string };
-type LibraryEntry = { type: string; name: string; meaning: string; proven: number; medianMultiple: number; latest: string | null; stillWorking: boolean; trusted: boolean; templates: string[]; examples: { hook: string; creator: string; url: string; multiple: number; published: string | null; source: string }[] };
-type Data = { useCases: UseCase[]; library: LibraryEntry[]; principles: Principle[]; hookTypes: { id: string; name: string; meaning: string }[]; aiReady: boolean; frameworks: Framework[]; creators: Creator[]; settings: { niche: string; keywords: string[]; region: string } | null; proofs: Proof[]; drafts: { id: string; topic: string; platform: string; hook: Hook; script: Script | null; score: number; created_at: string }[] };
+type LibraryEntry = { type: string; name: string; meaning: string; proven: number; niches: string[]; medianMultiple: number; latest: string | null; stillWorking: boolean; trusted: boolean; standard: boolean; templates: { text: string; niches: string[]; multiple: number }[]; examples: { hook: string; creator: string; url: string; multiple: number; published: string | null; source: string; niche: string; watched: boolean }[] };
+type Run = { id: string; topic: string; use_case: string; platform: string; hooks: ScoredHook[]; created_at: string };
+type Scan = { id: string; terms: string[]; results: Trend[]; created_at: string };
+type Data = { runs: Run[]; scans: Scan[]; bank: { niches: string[]; stats: { niche: string; proofs: number; watched: number }[] }; useCases: UseCase[]; library: LibraryEntry[]; principles: Principle[]; hookTypes: { id: string; name: string; meaning: string }[]; aiReady: boolean; frameworks: Framework[]; creators: Creator[]; settings: { niche: string; keywords: string[]; region: string } | null; proofs: Proof[]; drafts: { id: string; topic: string; platform: string; hook: Hook; script: Script | null; score: number; created_at: string }[] };
 
 const BLACK = "#0E0E0E";
 const YELLOW = "#FFD701";
@@ -56,7 +58,9 @@ export default function ProductionSuite() {
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const { data, error, reload } = useLoad<Data>(`/api/production${client ? `?client=${client}` : ""}`);
+  const [libNiche, setLibNiche] = useState("");
+  const [growing, setGrowing] = useState("");
+  const { data, error, reload } = useLoad<Data>(`/api/production?client=${client}&niche=${encodeURIComponent(libNiche)}`);
 
   // Write
   const [topic, setTopic] = useState("");
@@ -89,7 +93,7 @@ export default function ProductionSuite() {
 
   async function writeHooks() {
     const r = await act<{ hooks: ScoredHook[]; proofsUsed: Proof[] }>("hooks", { topic, facts, platform, lengthSeconds: length, useCase });
-    if (r) { setHooks(r.hooks); setProofsUsed(r.proofsUsed); setChosen(null); setScript(null); }
+    if (r) { setHooks(r.hooks); setProofsUsed(r.proofsUsed); setChosen(null); setScript(null); reload(); }
   }
   async function writeScript(h: ScoredHook) {
     setChosen(h);
@@ -214,6 +218,28 @@ export default function ProductionSuite() {
             </Box>
           )}
 
+          {!!data?.runs?.length && (
+            <Box>
+              <h2 className="font-semibold">Earlier hooks for this client</h2>
+              <div className="mt-2 grid gap-2">
+                {data.runs.map((r) => (
+                  <details key={r.id} className="rounded-xl border border-border p-3">
+                    <summary className="cursor-pointer text-sm"><b>{r.topic}</b> <span className="text-muted">· {r.platform} · {when(r.created_at)}</span></summary>
+                    <ul className="mt-2 grid gap-2">
+                      {r.hooks.map((h, i) => (
+                        <li key={i} className="flex items-start gap-2">
+                          <Score value={h.score} />
+                          <span className="grow text-sm">“{h.spoken}”<br /><span className="text-xs text-muted">{h.onScreen} · {h.type}</span></span>
+                          <Ghost onClick={() => { setTopic(r.topic); void writeScript(h); }}>Script</Ghost>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                ))}
+              </div>
+            </Box>
+          )}
+
           {!!data?.drafts?.length && (
             <Box>
               <h2 className="font-semibold">Saved drafts</h2>
@@ -227,23 +253,48 @@ export default function ProductionSuite() {
 
       {tab === "library" && (
         <>
-          <Box className="grid gap-2">
-            <p className="text-sm">Every hook here has proof: real videos and posts that did at least 3 times their creator&apos;s normal. A type is <b>Trusted</b> only when 3 or more outliers from different creators used it and at least one is from the last 60 days, so it is still working, not just worked once.</p>
-            {client && <div><Ghost disabled={!!busy} onClick={async () => { const r = await act<{ templated: number }>("templatize"); if (r) { setNote(`${r.templated} new proven openings turned into templates.`); reload(); } }}>{busy === "templatize" ? "Working…" : "Turn new proof into templates"}</Ghost></div>}
+          <Box className="grid gap-3">
+            <p className="text-sm">The Hook Bank: openings that did at least 3 times their creator&apos;s normal, collected across {data?.bank.niches.length ?? 24} niches and our clients&apos; own. <b>Standard rule</b>: proven by 3 or more creators, in 3 or more different niches, and still working in the last 60 days. <b>Trusted</b>: proven and still working. <b>Emerging</b>: recent but not yet proven enough.</p>
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="grid gap-1 text-sm font-semibold">Niche<select className={field} value={libNiche} onChange={(e) => setLibNiche(e.target.value)}><option value="">All niches</option>{[...new Set([...(data?.bank.stats ?? []).map((x) => x.niche)])].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
+              <Yellow disabled={!!growing} onClick={async () => {
+                const ids = data?.bank.niches ?? [];
+                for (let i = 0; i < ids.length; i += 3) {
+                  setGrowing(`Collecting ${ids.slice(i, i + 3).join(", ")} (${Math.min(i + 3, ids.length)} of ${ids.length})…`);
+                  await api("/api/production", { action: "bank", niches: ids.slice(i, i + 3) }).catch(() => null);
+                }
+                setGrowing(""); reload();
+              }}>Grow the bank (all niches)</Yellow>
+              <Ghost disabled={!!busy || !!growing} onClick={async () => { setBusy("tpl"); await api("/api/production", { action: "templatizeBank" }).catch(() => null); setBusy(""); reload(); }}>{busy === "tpl" ? "Working…" : "Turn new proof into templates"}</Ghost>
+            </div>
+            {growing && <p className="text-sm text-muted">{growing}</p>}
+            {!!data?.bank.stats.length && <p className="text-xs text-muted">{data.bank.stats.reduce((t, x) => t + x.proofs, 0)} proven videos across {data.bank.stats.length} niches · {data.bank.stats.reduce((t, x) => t + x.watched, 0)} openings watched so far (more every day).</p>}
           </Box>
           {(data?.library ?? []).filter((e) => e.proven > 0).map((e) => (
             <Box key={e.type} className="grid gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-lg font-bold">{e.name}</h3>
-                <span className="rounded-full px-2.5 py-0.5 text-xs font-bold" style={e.trusted ? { background: BLACK, color: YELLOW } : { background: "#F4F2EC" }}>{e.trusted ? "Trusted" : e.stillWorking ? "Emerging" : "Not recent"}</span>
-                <span className="text-sm text-muted">{e.proven} proven · median {e.medianMultiple}x normal{e.latest ? ` · latest ${new Date(e.latest).toLocaleDateString("en-GB")}` : ""}</span>
+                <span className="rounded-full px-2.5 py-0.5 text-xs font-bold" style={e.standard ? { background: YELLOW, color: BLACK } : e.trusted ? { background: BLACK, color: YELLOW } : { background: "#F4F2EC" }}>{e.standard ? "Standard rule" : e.trusted ? "Trusted" : e.stillWorking ? "Emerging" : "Not recent"}</span>
+                <span className="text-sm text-muted">{e.proven} proven · {e.niches.length} niches · median {e.medianMultiple}x normal{e.latest ? ` · latest ${new Date(e.latest).toLocaleDateString("en-GB")}` : ""}</span>
               </div>
               <p className="text-sm text-muted">{e.meaning}</p>
-              {!!e.templates.length && <div className="grid gap-1">{e.templates.map((t) => <button key={t} type="button" onClick={() => { void navigator.clipboard?.writeText(t); setNote("Template copied."); }} className="rounded-lg bg-[#FFFBE6] px-3 py-2 text-left text-sm font-semibold">{t}</button>)}</div>}
-              <ul className="grid gap-1 text-sm">{e.examples.map((x) => <li key={x.url}>“{x.hook}” · <a className="underline" href={x.url} target="_blank" rel="noopener noreferrer">{x.creator}</a> · {x.multiple}x · {x.source}</li>)}</ul>
+              {!!e.templates.length && (
+                <details open={e.standard}>
+                  <summary className="cursor-pointer text-sm font-semibold">{e.templates.length} proven templates</summary>
+                  <div className="mt-2 grid gap-1">{e.templates.map((t) => (
+                    <button key={t.text} type="button" onClick={() => { void navigator.clipboard?.writeText(t.text); setNote("Template copied."); }} className="flex flex-wrap items-baseline justify-between gap-2 rounded-lg bg-[#FFFBE6] px-3 py-2 text-left text-sm">
+                      <span className="font-semibold">{t.text}</span><span className="text-xs text-muted">{t.multiple}x{t.niches.length ? ` · ${t.niches.join(", ")}` : ""}</span>
+                    </button>
+                  ))}</div>
+                </details>
+              )}
+              <details>
+                <summary className="cursor-pointer text-sm font-semibold">The proof ({e.examples.length} strongest)</summary>
+                <ul className="mt-2 grid gap-1 text-sm">{e.examples.map((x) => <li key={x.url}>“{x.hook}” · <a className="underline" href={x.url} target="_blank" rel="noopener noreferrer">{x.creator}</a> · {x.multiple}x · {x.niche || x.source}{x.watched ? " · opening watched" : " · from title"}</li>)}</ul>
+              </details>
             </Box>
           ))}
-          {data && !data.library.some((e) => e.proven > 0) && <Msg text="The library fills as proof is collected. Save each client's niche, then use Find new proof in the Proof library." />}
+          {data && !data.library.some((e) => e.proven > 0) && <Msg text="The bank is empty. Press Grow the bank, then Turn new proof into templates." />}
         </>
       )}
 
@@ -296,7 +347,7 @@ export default function ProductionSuite() {
         <>
           <Box className="flex flex-wrap items-center gap-3">
             <p className="grow text-sm">Shorts from the past 7 days in this niche, ranked by views per hour, so you catch a topic while it is still climbing.</p>
-            <Yellow disabled={!!busy || !ready} onClick={async () => { const r = await act<{ trends: Trend[] }>("trends"); if (r) setTrends(r.trends); }}>{busy === "trends" ? "Scanning…" : "Scan the niche now"}</Yellow>
+            <Yellow disabled={!!busy || !ready} onClick={async () => { const r = await act<{ trends: Trend[] }>("trends"); if (r) { setTrends(r.trends); reload(); } }}>{busy === "trends" ? "Scanning…" : "Scan the niche now"}</Yellow>
           </Box>
           {trends && !trends.length && <Msg text="Nothing new in this niche this week. Try broader keywords." />}
           {trends?.map((t, i) => (
@@ -307,6 +358,21 @@ export default function ProductionSuite() {
               <Ghost onClick={() => { setTopic(`Our take on: ${t.title}`); setTab("write"); }}>Make our version</Ghost>
             </Box>
           ))}
+          {!!data?.scans?.length && (
+            <Box>
+              <h2 className="font-semibold">Earlier scans</h2>
+              <div className="mt-2 grid gap-2">
+                {data.scans.map((sc) => (
+                  <details key={sc.id} className="rounded-xl border border-border p-3">
+                    <summary className="cursor-pointer text-sm"><b>{when(sc.created_at)}</b> <span className="text-muted">· {sc.terms.join(", ")} · {sc.results.length} videos</span></summary>
+                    <ol className="mt-2 grid gap-1 text-sm">
+                      {sc.results.map((t) => <li key={t.id}><a className="underline" href={t.url} target="_blank" rel="noopener noreferrer">{t.title}</a> · {t.channel} · {fmt(t.perHour)}/hour <button type="button" className="ml-1 text-xs font-semibold underline" onClick={() => { setTopic(`Our take on: ${t.title}`); setTab("write"); }}>Make our version</button></li>)}
+                    </ol>
+                  </details>
+                ))}
+              </div>
+            </Box>
+          )}
         </>
       )}
 

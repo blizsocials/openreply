@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db/client";
 import { aiReady } from "@/lib/growth/ai";
 import { bad, ok, withWorkspace } from "@/lib/growth/http";
 import {
-  HOOK_TYPES, PRINCIPLES, USE_CASES, analyseBatch, hookLibrary, templatize, addFramework, addManualProof, analyseProof, collectInstagram, collectYoutube,
+  HOOK_TYPES, PRINCIPLES, USE_CASES, BANK_NICHES, analyseBatch, bankStats, collectBank, hookLibrary, listRuns, listScans, saveRun, saveScan, templatize, addFramework, addManualProof, analyseProof, collectInstagram, collectYoutube,
   getSettings, listDrafts, listFrameworks, listProofs, saveDraft, saveSettings, writeHooks, writeScript,
   type Hook, type Script,
 } from "@/lib/growth/production";
@@ -28,10 +28,11 @@ async function voiceOf(ws: string, id: string) {
 export async function GET(req: NextRequest) {
   return withWorkspace(async (ws) => {
     const acc = await account(ws, req.nextUrl.searchParams.get("client") ?? "");
-    const base = { principles: PRINCIPLES, hookTypes: HOOK_TYPES, useCases: USE_CASES, library: await hookLibrary(ws), aiReady: aiReady(), frameworks: await listFrameworks(ws), creators: await listCreators(ws) };
-    if (!acc) return ok({ ...base, settings: null, proofs: [], drafts: [] });
-    const [settings, proofs, drafts] = await Promise.all([getSettings(ws, acc.id), listProofs(ws, acc.id), listDrafts(ws, acc.id)]);
-    return ok({ ...base, settings, proofs, drafts });
+    const niche = req.nextUrl.searchParams.get("niche") ?? "";
+    const base = { principles: PRINCIPLES, hookTypes: HOOK_TYPES, useCases: USE_CASES, library: await hookLibrary(ws, niche), bank: { niches: BANK_NICHES.map((n) => n.id), stats: await bankStats(ws) }, aiReady: aiReady(), frameworks: await listFrameworks(ws), creators: await listCreators(ws) };
+    if (!acc) return ok({ ...base, settings: null, proofs: [], drafts: [], runs: [], scans: [] });
+    const [settings, proofs, drafts, runs, scans] = await Promise.all([getSettings(ws, acc.id), listProofs(ws, acc.id), listDrafts(ws, acc.id), listRuns(ws, acc.id), listScans(ws, acc.id)]);
+    return ok({ ...base, settings, proofs, drafts, runs, scans });
   });
 }
 
@@ -39,6 +40,13 @@ export async function POST(req: NextRequest) {
   return withWorkspace(async (ws) => {
     const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
     const action = text(b.action, 40);
+    if (action === "bank") {
+      const ids = (Array.isArray(b.niches) ? b.niches : []).map((x) => text(x, 40)).filter((x) => BANK_NICHES.some((n) => n.id === x)).slice(0, 3);
+      if (!ids.length) return bad("Choose niches to collect.");
+      const added = await collectBank(ws, ids);
+      return ok({ added, templated: await templatize(ws).catch(() => 0) });
+    }
+    if (action === "templatizeBank") return ok({ templated: await templatize(ws) });
     if (action === "framework") {
       const name = text(b.name, 120), pattern = text(b.pattern, 1500);
       if (!name || !pattern) return bad("Give the framework a name and describe its pattern.");
@@ -75,7 +83,9 @@ export async function POST(req: NextRequest) {
         const st = await getSettings(ws, acc.id);
         const terms = [st.niche, ...st.keywords].filter(Boolean);
         if (!terms.length) return bad("Add the client's niche and keywords first.");
-        return ok({ trends: await trendRadar(ws, terms, st.region) });
+        const trends = await trendRadar(ws, terms, st.region);
+        await saveScan(ws, acc.id, terms, trends).catch(() => null);
+        return ok({ trends });
       }
       case "analyseBatch":
         return ok(await analyseBatch(ws, acc.id));
@@ -92,7 +102,11 @@ export async function POST(req: NextRequest) {
         const topic = text(b.topic, 600);
         if (!topic) return bad("Say what the video is about.");
         const input = { ws, account: acc.id, username: acc.username, useCase: text(b.useCase, 40), topic, platform: text(b.platform, 30) || "Instagram Reel", lengthSeconds: Math.min(90, Math.max(7, Number(b.lengthSeconds) || 30)), facts: text(b.facts, 2000), voice: await voiceOf(ws, acc.id) };
-        if (action === "hooks") return ok(await writeHooks(input));
+        if (action === "hooks") {
+          const r = await writeHooks(input);
+          await saveRun(ws, acc.id, topic, input.useCase, input.platform, r.hooks).catch(() => null);
+          return ok(r);
+        }
         const hook = b.hook as Hook | undefined;
         if (!hook?.spoken) return bad("Pick a hook first.");
         return ok(await writeScript({ ...input, hook }));
