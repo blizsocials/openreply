@@ -15,7 +15,7 @@ interface HealthCheck {
   detail?: string;
 }
 
-async function checkDatabase(): Promise<HealthCheck & { connections?: { used: number; idle: number; max: number; reserved: number } }> {
+async function checkDatabase(): Promise<HealthCheck & { connections?: { used: number; idle: number; max: number; reserved: number; holders?: unknown } }> {
   try {
     // Blizsocials: show how full the connection limit is, the free plan's tightest limit.
     const [row] = await prisma.$queryRaw<{ used: number; idle: number; max: number; reserved: number }[]>`SELECT
@@ -23,7 +23,10 @@ async function checkDatabase(): Promise<HealthCheck & { connections?: { used: nu
       (SELECT count(*) FROM pg_stat_activity WHERE backend_type='client backend' AND state='idle')::int AS idle,
       current_setting('max_connections')::int AS max,
       current_setting('superuser_reserved_connections')::int AS reserved`;
-    return { status: "ok", connections: row ? { used: row.used, idle: row.idle, max: row.max, reserved: row.reserved } : undefined };
+    // Who holds them, by source (connection origin only, no queries or data).
+    const holders = await prisma.$queryRaw<{ source: string; n: number; idle_s: number }[]>`SELECT coalesce(nullif(application_name,''), 'unnamed') || ' ' || coalesce(host(client_addr),'local') AS source, count(*)::int AS n,
+      max(extract(epoch FROM now() - state_change))::int AS idle_s FROM pg_stat_activity WHERE backend_type='client backend' GROUP BY 1 ORDER BY 2 DESC LIMIT 8`;
+    return { status: "ok", connections: row ? { used: row.used, idle: row.idle, max: row.max, reserved: row.reserved, holders } : undefined };
   } catch (error) {
     return {
       status: "error",
