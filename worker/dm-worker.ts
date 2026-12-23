@@ -5,6 +5,7 @@ import { attachPendingNextReels } from "@/lib/automation/attach-next-reel";
 import os from "node:os";
 import { publishDuePosts } from "@/lib/publishing/publish-due";
 import { runPreflight } from "@/lib/publishing/preflight";
+import { closeStaleConnections } from "@/lib/db/janitor";
 import { runAdsMonitor } from "@/lib/meta/ads-tools";
 import { runGrowthTick } from "@/lib/growth/tick";
 
@@ -79,6 +80,14 @@ async function preflightTick() {
   }
 }
 const preflightTimer = setInterval(() => void preflightTick(), 15 * 60_000);
+
+// Free database connection slots held by sleeping serverless instances.
+async function janitorTick() {
+  const closed = await closeStaleConnections().catch((e) => { console.warn("[DB janitor]", e instanceof Error ? e.message : e); return 0; });
+  if (closed) console.log("[DB janitor] closed idle connections:", closed);
+}
+const janitorTimer = setInterval(() => void janitorTick(), 2 * 60_000);
+setTimeout(() => void janitorTick(), 5_000);
 setTimeout(() => void preflightTick(), 45_000);
 setTimeout(() => void publishTick(), 15_000);
 
@@ -144,6 +153,7 @@ async function shutdown(signal: string) {
   clearInterval(growthTimer);
   clearInterval(publishTimer);
   clearInterval(preflightTimer);
+  clearInterval(janitorTimer);
   clearInterval(mercyTimer);
   await worker.close();
   process.exit(0);

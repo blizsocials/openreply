@@ -1,4 +1,5 @@
 import { PrismaPg } from "@prisma/adapter-pg";
+import pg from "pg";
 import { PrismaClient } from "@/app/generated/prisma/client";
 
 const globalForPrisma = globalThis as unknown as {
@@ -34,15 +35,22 @@ function createPrismaClient() {
   // On Vercel, warm instances that hold idle connections are what fill a small
   // free database (Aiven free allows about 20). Hand them back after 2 seconds.
   const onVercel = !!process.env.VERCEL;
-  const client = new PrismaClient({
-    adapter: new PrismaPg({
-      connectionString: connectionUrl.toString(),
-      ssl: caCertificate ? { ca: caCertificate, rejectUnauthorized: true } : undefined,
-      max: Number(process.env.DB_POOL_MAX ?? 3),
-      idleTimeoutMillis: onVercel ? 2_000 : 10_000,
-      connectionTimeoutMillis: 10_000,
-    }),
+  // A sleeping (frozen) serverless instance cannot run its own idle timer, so
+  // it keeps its connections open and the free plan's 20 slots fill up. Ask
+  // the database itself to end any session idle for 30 seconds on Vercel
+  // (5 minutes for the always-on worker). The pool simply opens a new one.
+  const idleSessionMs = onVercel ? 30_000 : 300_000;
+  const pool = new pg.Pool({
+    connectionString: connectionUrl.toString(),
+    ssl: caCertificate ? { ca: caCertificate, rejectUnauthorized: true } : undefined,
+    max: Number(process.env.DB_POOL_MAX ?? 3),
+    idleTimeoutMillis: onVercel ? 2_000 : 10_000,
+    connectionTimeoutMillis: 10_000,
+    options: `-c idle_session_timeout=${idleSessionMs}`,
   });
+  // A session ended by the database surfaces here; it must never crash the process.
+  pool.on("error", (error) => console.warn("[DB pool]", error.message));
+  const client = new PrismaClient({ adapter: new PrismaPg(pool) });
   // Blizsocials: a full database answers "too many connections" for a moment
   // when several instances start at once. Retry briefly instead of failing the
   // request, which otherwise signs people out ("Unauthorized") at random.
@@ -54,7 +62,7 @@ function createPrismaClient() {
             return await query(args);
           } catch (error) {
             const m = error instanceof Error ? error.message : String(error);
-            const transient = /too many (database )?connections|remaining connection slots|connection terminated|timeout exceeded when trying to connect|ECONNRESET/i.test(m);
+            const transient = /too many (database )?connections|remaining connection slots|connection terminated|idle-session timeout|terminating connection|timeout exceeded when trying to connect|ECONNRESET/i.test(m);
             if (!transient || attempt >= 3) throw error;
             await new Promise((r) => setTimeout(r, 250 * 2 ** attempt + Math.random() * 200));
           }
