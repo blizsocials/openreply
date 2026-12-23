@@ -332,7 +332,9 @@ ${principlesText()}
 
 Make the 5 hooks use 5 different types from ${JSON.stringify(TYPE_IDS)}. The spoken line is 12 words or fewer and makes the topic clear at once. On-screen text is 10 words or fewer.
 Reply with JSON only: {"hooks":[{"spoken":string,"onScreen":string,"visual": what the viewer sees in the first second,"type": one of the types,"modelledOn": the proof id in brackets you followed, or "","framework": the framework name used, or "","why": one sentence on the psychology}]}`, { json: true, temperature: 0.9, timeoutMs: 75000, deadlineMs: 90000 });
-  const hooks = (parseJson<{ hooks?: Hook[] }>(raw).hooks ?? []).slice(0, 5);
+  const parsedHooks = parseJson<unknown>(raw) as { hooks?: Hook[] } | Hook[];
+  const hooks = ((Array.isArray(parsedHooks) ? parsedHooks : parsedHooks.hooks ?? []) as Hook[]).filter((h) => h && typeof h.spoken === "string" && h.spoken.trim()).slice(0, 5);
+  if (!hooks.length) throw new Error("The AI did not return any hooks. Try again.");
   const byId = new Map(proofs.map((p) => [p.id, p]));
   const judged = await judgeHooks(hooks, input).catch(() => null);
   return {
@@ -344,7 +346,8 @@ Reply with JSON only: {"hooks":[{"spoken":string,"onScreen":string,"visual": wha
   };
 }
 
-export async function writeScript(input: WriteInput & { hook: Hook }): Promise<{ script: Script; score: number; checks: Check[] }> {
+export async function writeScript(input: WriteInput & { hook: Hook }): Promise<{ script: Script; score: number; checks: Check[]; revised?: boolean }> {
+  const started = Date.now();
   const raw = await generate(`Write the full ${input.lengthSeconds}-second ${input.platform} script for @${input.username}, starting with this approved hook.
 Hook: spoken "${input.hook.spoken}", on screen "${input.hook.onScreen}", visual: ${input.hook.visual}
 Topic: ${input.topic}
@@ -372,7 +375,26 @@ Reply with JSON only: {"title":string,"lengthSeconds":number,"emotion":string,"o
   if (!Array.isArray(script.beats) || !script.beats.length) throw new Error("The script came back empty. Try again.");
   const judged = await judgeScript(script, input).catch(() => null);
   const checks = checkScript(script, input.facts, judged);
-  return { script, checks, score: scoreOf(checks) };
+  const first = { script, checks, score: scoreOf(checks) };
+  // Under 85: one targeted rewrite that fixes exactly the failed checks, kept only if it scores higher.
+  if (first.score >= 85 || Date.now() - started > 50_000) return first;
+  const failed = checks.filter((c) => !c.pass).map((c) => `- ${c.name}: ${c.note} (${rule(c.id).rule})`).join("\n");
+  try {
+    const raw2 = await generate(`Rewrite this ${input.lengthSeconds}-second script so it passes these failed checks, keeping beat 1 (the hook) exactly as it is and keeping everything that already works.
+Failed checks:
+${failed}
+Facts you may use (the ONLY numbers or claims allowed): ${input.facts || "none"}
+Script: ${JSON.stringify(script)}
+Reply with JSON only, in exactly the same shape as the script.`, { json: true, temperature: 0.5, timeoutMs: 40000, deadlineMs: Math.max(15000, 95000 - (Date.now() - started)) });
+    const script2 = parseJson<Script>(raw2);
+    if (!Array.isArray(script2.beats) || !script2.beats.length) return first;
+    const judged2 = await judgeScript(script2, input).catch(() => null);
+    const checks2 = checkScript(script2, input.facts, judged2);
+    const second = { script: script2, checks: checks2, score: scoreOf(checks2), revised: true };
+    return second.score > first.score ? second : first;
+  } catch {
+    return first;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -387,7 +409,8 @@ async function judgeHooks(hooks: Hook[], input: WriteInput): Promise<HookJudgeme
 ${hooks.map((h, i) => `${i}. spoken: "${h.spoken}" | on screen: "${h.onScreen}" | visual: ${h.visual}`).join("\n")}
 For each: clearIn3s (would a stranger know the topic and why to stay within 3 seconds?), specific (names a concrete thing, person, place or outcome, not vague), curiosity (opens a question the viewer wants answered), sendable (a real person would send this to someone specific).
 Reply with JSON only: {"judgements":[{"clearIn3s":bool,"specific":bool,"curiosity":bool,"sendable":bool,"note": one short sentence on the biggest weakness}]}`, { json: true, temperature: 0.1, timeoutMs: 20000, deadlineMs: 22000, fast: true });
-  return parseJson<{ judgements?: HookJudgement[] }>(raw).judgements ?? [];
+  const pj = parseJson<unknown>(raw) as { judgements?: HookJudgement[] } | HookJudgement[];
+  return Array.isArray(pj) ? pj : pj.judgements ?? [];
 }
 
 async function judgeScript(script: Script, input: WriteInput): Promise<ScriptJudgement> {

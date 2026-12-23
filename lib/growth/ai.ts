@@ -18,10 +18,11 @@ export async function generate(prompt: string, opts: { temperature?: number; jso
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("The AI assistant needs a free Gemini key. Create one at aistudio.google.com/apikey and add it in Vercel as GEMINI_API_KEY.");
   // Busy or rate-limited: try again, then fall back to the lighter free model.
-  const models = opts.fast ? ["gemini-flash-lite-latest", "gemini-flash-lite-latest", MODEL()] : [MODEL(), MODEL(), "gemini-flash-lite-latest"];
+  // Overloaded ("high demand") answers are common on the free tier: wait a little longer between tries.
+  const models = opts.fast ? ["gemini-flash-lite-latest", MODEL(), "gemini-flash-lite-latest"] : [MODEL(), "gemini-flash-lite-latest", MODEL(), "gemini-flash-lite-latest"];
   let r: Response | null = null;
   for (const [i, m] of models.entries()) {
-    if (i) await new Promise((res) => setTimeout(res, 1500));
+    if (i) await new Promise((res) => setTimeout(res, 1500 * i));
     if (opts.deadlineMs && Date.now() - started > opts.deadlineMs - 5000) break;
     try { r = await call(m); } catch (e) { if (i === models.length - 1) throw new Error("The AI took too long to answer. Try again."); continue; }
     if (![429, 500, 502, 503, 504].includes(r.status)) break;
