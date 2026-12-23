@@ -408,7 +408,7 @@ async function judgeHooks(hooks: Hook[], input: WriteInput): Promise<HookJudgeme
   const raw = await generate(`You are a strict critic, not the writer. For each opening hook of a ${input.platform} video about "${input.topic}", judge honestly.
 ${hooks.map((h, i) => `${i}. spoken: "${h.spoken}" | on screen: "${h.onScreen}" | visual: ${h.visual}`).join("\n")}
 For each: clearIn3s (would a stranger know the topic and why to stay within 3 seconds?), specific (names a concrete thing, person, place or outcome, not vague), curiosity (opens a question the viewer wants answered), sendable (a real person would send this to someone specific).
-Reply with JSON only: {"judgements":[{"clearIn3s":bool,"specific":bool,"curiosity":bool,"sendable":bool,"note": one short sentence on the biggest weakness}]}`, { json: true, temperature: 0.1, timeoutMs: 20000, deadlineMs: 22000, fast: true });
+Reply with JSON only: {"judgements":[{"clearIn3s":bool,"specific":bool,"curiosity":bool,"sendable":bool,"note": one short sentence on the biggest weakness}]}`, { json: true, temperature: 0.1, timeoutMs: 20000, deadlineMs: 22000, bulk: true });
   const pj = parseJson<unknown>(raw) as { judgements?: HookJudgement[] } | HookJudgement[];
   return Array.isArray(pj) ? pj : pj.judgements ?? [];
 }
@@ -417,7 +417,7 @@ async function judgeScript(script: Script, input: WriteInput): Promise<ScriptJud
   const raw = await generate(`You are a strict critic, not the writer. Judge this ${input.platform} script about "${input.topic}".
 ${JSON.stringify({ openLoop: script.openLoop, beats: script.beats.map((b) => ({ spoken: b.spoken, visual: b.visual })), ending: script.ending })}
 payoffDelivered: is the opening question clearly answered by the end? highArousal: does it create awe, excitement, amusement or urgent concern rather than a flat mood? specific: concrete, not generic advice? sendable: would someone send it to a named friend? showsNotTells: do the visuals prove the points?
-Reply with JSON only: {"payoffDelivered":bool,"highArousal":bool,"specific":bool,"sendable":bool,"showsNotTells":bool,"note": one sentence on the biggest weakness}`, { json: true, temperature: 0.1, timeoutMs: 20000, deadlineMs: 22000, fast: true });
+Reply with JSON only: {"payoffDelivered":bool,"highArousal":bool,"specific":bool,"sendable":bool,"showsNotTells":bool,"note": one sentence on the biggest weakness}`, { json: true, temperature: 0.1, timeoutMs: 20000, deadlineMs: 22000, bulk: true });
   return parseJson<ScriptJudgement>(raw);
 }
 
@@ -495,7 +495,7 @@ export async function templatize(ws: string) {
   if (!rows.length) return 0;
   const raw = await generate(`Each line is the opening of a video that beat its creator's normal views by 3x or more. For each, write a reusable fill-in template that keeps the psychological pattern and replaces the specifics with [brackets], and classify its hook type as one of ${JSON.stringify(TYPE_IDS)}.
 ${rows.map((r, i) => `${i}. "${r.hook_text}"${r.on_screen ? ` (on screen: "${r.on_screen}")` : ""}`).join("\n")}
-Reply with JSON only: {"items":[{"i":number,"template":string,"type":string}]}`, { json: true, temperature: 0.2, timeoutMs: 45000, deadlineMs: 50000, fast: true });
+Reply with JSON only: {"items":[{"i":number,"template":string,"type":string}]}`, { json: true, temperature: 0.2, timeoutMs: 45000, deadlineMs: 50000, bulk: true });
   // Accept either {"items":[...]} or a bare array; fall back to list order when "i" is missing.
   const parsed = parseJson<unknown>(raw) as { items?: unknown[]; templates?: unknown[] } | unknown[];
   const items = (Array.isArray(parsed) ? parsed : parsed.items ?? parsed.templates ?? []) as { i?: number | string; template?: string; type?: string }[];

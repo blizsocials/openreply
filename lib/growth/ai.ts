@@ -12,14 +12,18 @@ export const aiReady = () => !!process.env.GEMINI_API_KEY;
 const HOUSE_STYLE = `You write for Blizsocials, a social media agency in Lagos, Nigeria, run by its Creative Director, Diana.
 Rules: warm, human, never corporate or robotic. No em dashes or en dashes. Nigerian English is fine where natural. Never invent facts, prices, quotes or results. Keep it concise.`;
 
-export async function generate(prompt: string, opts: { temperature?: number; json?: boolean; fast?: boolean; timeoutMs?: number; deadlineMs?: number } = {}) {
+export async function generate(prompt: string, opts: { temperature?: number; json?: boolean; fast?: boolean; bulk?: boolean; timeoutMs?: number; deadlineMs?: number } = {}) {
   // deadlineMs caps all attempts together, so a request never outlives the server limit.
   const started = Date.now();
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("The AI assistant needs a free Gemini key. Create one at aistudio.google.com/apikey and add it in Vercel as GEMINI_API_KEY.");
   // Busy or rate-limited: try again, then fall back to the lighter free model.
   // Overloaded ("high demand") answers are common on the free tier: wait a little longer between tries.
-  const models = opts.fast ? ["gemini-flash-lite-latest", MODEL(), "gemini-flash-lite-latest"] : [MODEL(), "gemini-flash-lite-latest", MODEL(), "gemini-flash-lite-latest"];
+  // The free tier gives the main model very few requests a day (20 in Dec 2026);
+  // bulk jobs (scoring, templating, analysis) use only the lighter model so the
+  // main model stays available for the writing people actually see.
+  const LITE = "gemini-flash-lite-latest";
+  const models = opts.bulk ? [LITE, LITE, LITE] : opts.fast ? [LITE, LITE, MODEL()] : [MODEL(), LITE, MODEL(), LITE];
   let r: Response | null = null;
   for (const [i, m] of models.entries()) {
     if (i) await new Promise((res) => setTimeout(res, 1500 * i));
@@ -55,7 +59,8 @@ export async function generateFromYoutube(videoUrl: string, prompt: string, opts
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("Hook Lab needs the free Gemini key (GEMINI_API_KEY in Vercel).");
   let last = "";
-  for (const model of [MODEL(), "gemini-flash-lite-latest"]) {
+  // Reading a video's opening is bulk work: the lighter model first.
+  for (const model of ["gemini-flash-lite-latest", "gemini-flash-lite-latest", MODEL()]) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": key },

@@ -157,7 +157,7 @@ export async function studyCreator(ws: string, channelId: string) {
 ${notes.join("\n\n")}
 
 Write their playbook: ONLY what repeats across most of these videos (a method), not what appears once (luck). Then say how a Lagos agency client in "${c.niche || "the same niche"}" could apply the method in their own content without copying it.
-Reply with JSON only: {"format":string,"repeatable":[string],"hookPattern":string,"pacing":string,"retention":[string],"ending":string,"series": whether they run recurring series or formats and how,"whyConsistent": one paragraph on why this keeps working,"adapt":[3 to 5 concrete ways to apply it],"avoid": what would count as copying}`, { json: true, temperature: 0.3, timeoutMs: 55000 });
+Reply with JSON only: {"format":string,"repeatable":[string],"hookPattern":string,"pacing":string,"retention":[string],"ending":string,"series": whether they run recurring series or formats and how,"whyConsistent": one paragraph on why this keeps working,"adapt":[3 to 5 concrete ways to apply it],"avoid": what would count as copying}`, { json: true, temperature: 0.3, timeoutMs: 55000, bulk: true });
   let playbook: Playbook;
   try { playbook = JSON.parse(raw) as Playbook; } catch { throw new Error("The playbook came back unusable. Try again."); }
   playbook.studied = studied.map((v) => v.id);
