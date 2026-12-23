@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db/client";
 import { aiReady } from "@/lib/growth/ai";
 import { bad, ok, withWorkspace } from "@/lib/growth/http";
 import {
-  HOOK_TYPES, PRINCIPLES, USE_CASES, hookLibrary, templatize, addFramework, addManualProof, analyseProof, collectInstagram, collectYoutube,
+  HOOK_TYPES, PRINCIPLES, USE_CASES, analyseBatch, hookLibrary, templatize, addFramework, addManualProof, analyseProof, collectInstagram, collectYoutube,
   getSettings, listDrafts, listFrameworks, listProofs, saveDraft, saveSettings, writeHooks, writeScript,
   type Hook, type Script,
 } from "@/lib/growth/production";
@@ -77,6 +77,8 @@ export async function POST(req: NextRequest) {
         if (!terms.length) return bad("Add the client's niche and keywords first.");
         return ok({ trends: await trendRadar(ws, terms, st.region) });
       }
+      case "analyseBatch":
+        return ok(await analyseBatch(ws, acc.id));
       case "templatize":
         return ok({ templated: await templatize(ws) });
       case "analyse":

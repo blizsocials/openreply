@@ -234,7 +234,8 @@ export async function collectYoutube(ws: string, account: string): Promise<{ add
 
 /** Competitor posts (Competitor watch) that got 3x or more their usual likes. */
 export async function collectInstagram(ws: string, account: string): Promise<{ added: number }> {
-  const competitors = await prisma.competitor.findMany({ where: { workspaceId: ws, OR: [{ instagramAccountId: account }, { instagramAccountId: null }] }, select: { id: true, username: true } });
+  // Only this client's competitors: unassigned ones would pollute every client's library.
+  const competitors = await prisma.competitor.findMany({ where: { workspaceId: ws, instagramAccountId: account }, select: { id: true, username: true } });
   let added = 0;
   type M = { caption?: string; like_count?: number; comments_count?: number; timestamp: string; permalink: string; media_product_type?: string };
   for (const c of competitors) {
@@ -507,4 +508,17 @@ async function trustedTemplatesText(ws: string) {
   const lib = (await hookLibrary(ws).catch(() => [])).filter((e) => e.trusted && e.templates.length);
   if (!lib.length) return "none trusted yet";
   return lib.map((e) => `- ${e.name} (${e.proven} outliers, median ${e.medianMultiple}x): ${e.templates.slice(0, 3).join(" | ")}`).join("\n");
+}
+
+/** Watches the openings of the strongest unread videos for a client, then templates them. Stops before the time limit. */
+export async function analyseBatch(ws: string, account: string, budgetMs = 95_000) {
+  const started = Date.now();
+  const todo = await prisma.$queryRaw<{ id: string }[]>`SELECT id::text FROM growth.hook_proofs WHERE workspace_id=${ws} AND instagram_account_id=${account} AND source='youtube' AND NOT analysed ORDER BY multiple DESC LIMIT 6`;
+  let analysed = 0;
+  for (const t of todo) {
+    if (Date.now() - started > budgetMs - 30_000) break;
+    if (await analyseProof(ws, t.id).then(() => true).catch(() => false)) analysed++;
+  }
+  const templated = Date.now() - started < budgetMs - 20_000 ? await templatize(ws).catch(() => 0) : 0;
+  return { analysed, templated, remaining: Math.max(0, todo.length - analysed) };
 }
