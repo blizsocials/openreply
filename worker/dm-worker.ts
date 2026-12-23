@@ -4,6 +4,7 @@ import { reconcileComments } from "@/lib/polling/comment-reconciler";
 import { attachPendingNextReels } from "@/lib/automation/attach-next-reel";
 import os from "node:os";
 import { publishDuePosts } from "@/lib/publishing/publish-due";
+import { runPreflight } from "@/lib/publishing/preflight";
 import { runAdsMonitor } from "@/lib/meta/ads-tools";
 import { runGrowthTick } from "@/lib/growth/tick";
 
@@ -62,6 +63,23 @@ async function publishTick() {
   }
 }
 const publishTimer = setInterval(() => void publishTick(), 60_000);
+
+// Blizsocials pre-flight: every 15 minutes, check posts due in the next 24 hours.
+let preflighting = false;
+async function preflightTick() {
+  if (preflighting) return;
+  preflighting = true;
+  try {
+    const r = await runPreflight();
+    if (r.flagged) console.log("[Preflight]", r);
+  } catch (error) {
+    console.error("[Preflight] failed:", error instanceof Error ? error.message : error);
+  } finally {
+    preflighting = false;
+  }
+}
+const preflightTimer = setInterval(() => void preflightTick(), 15 * 60_000);
+setTimeout(() => void preflightTick(), 45_000);
 setTimeout(() => void publishTick(), 15_000);
 
 // Kick off one sweep shortly after boot, then on a fixed interval.
@@ -125,6 +143,7 @@ async function shutdown(signal: string) {
   clearInterval(adsTimer);
   clearInterval(growthTimer);
   clearInterval(publishTimer);
+  clearInterval(preflightTimer);
   clearInterval(mercyTimer);
   await worker.close();
   process.exit(0);

@@ -519,7 +519,7 @@ function PostRow({ post, username, onCancel, onRetry }: { post: Post; username?:
           {(post.socialConnectionIds?.length ?? 0) > 0 && <PlatformIcon id="youtube" size={16} />}
         </span>
         <span className="text-sm text-muted truncate">{post.caption || "No caption"}{post.mediaAssetIds.length > 1 ? ` · carousel of ${post.mediaAssetIds.length}` : ""}</span>
-        {post.errorMessage && <span className="text-xs" style={{ color: "#B42318" }}>{post.status === "FAILED" ? plainReason(post.errorMessage) : post.errorMessage}</span>}
+        {post.errorMessage && <span className="text-xs font-semibold" style={{ color: post.errorMessage.startsWith("Needs attention") ? "#9A5B00" : "#B42318" }}>{post.status === "FAILED" ? plainReason(post.errorMessage) : post.errorMessage}</span>}
       </div>
       <span className="rounded-full px-3 py-1 text-xs font-bold" style={{ background: s.bg, color: s.fg }}>{s.label}</span>
       {post.permalink && (
