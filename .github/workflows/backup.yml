@@ -36,6 +36,12 @@ jobs:
             # Tolerate stray spaces, line breaks or quotes from pasting.
             url=$(printf '%s' "$url" | tr -d '\r\n' | sed -e "s/^[[:space:]\"']*//" -e "s/[[:space:]\"']*$//")
             [ -n "$url" ] || { echo "Skipping $name: secret not set"; continue; }
+            # The Academy secret may hold just the Supabase database password;
+            # build its session-pooler link (GitHub runners need IPv4).
+            if [ "$name" = ACADEMY ] && [[ $url != *://* ]]; then
+              pw=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$url")
+              url="postgresql://postgres.yopqntatjdtyqihldfcw:${pw}@aws-1-eu-west-1.pooler.supabase.com:5432/postgres"
+            fi
             case "$url" in postgres://*|postgresql://*) ;; *)
               # Describe the shape only; never print the value.
               echo "::error::$name secret is not a postgresql:// link (length ${#url}; has @: $([[ $url == *@* ]] && echo yes || echo no); has PASTE_HERE: $([[ $url == *PASTE_HERE* ]] && echo yes || echo no); has pooler host: $([[ $url == *pooler.supabase.com* ]] && echo yes || echo no))"
