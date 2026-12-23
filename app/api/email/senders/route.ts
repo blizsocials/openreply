@@ -49,6 +49,24 @@ export async function POST(req: NextRequest) {
   });
 }
 
+// PUT { id, test }: send a test email through a saved sender, to check its key.
+export async function PUT(req: NextRequest) {
+  return withWorkspace(async (ws) => {
+    const b = await req.json().catch(() => ({}));
+    const to = String(b.test ?? "").trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return bad("Type the email address to send the test to");
+    const row = await prisma.emailSender.findFirst({ where: { id: String(b.id ?? ""), workspaceId: ws } });
+    if (!row) return bad("Sender not found");
+    const { html, text } = renderEmail({ blocks: [{ type: "heading", text: "It works 🎉" }, { type: "text", text: "This sender is connected to Blizsocials Automations and ready to send campaigns." }], fromName: row.fromName });
+    try {
+      await sendWith({ provider: row.provider, secret: row.secret, fromName: row.fromName, fromEmail: row.fromEmail, replyTo: row.replyTo }, { to, subject: "Blizsocials test email", html, text });
+    } catch (e) {
+      return bad(`The test email failed: ${e instanceof Error ? e.message : "unknown error"}. Remove this sender and add it again with the right key.`);
+    }
+    return ok(true);
+  });
+}
+
 export async function DELETE(req: NextRequest) {
   return withWorkspace(async (ws) => {
     const id = req.nextUrl.searchParams.get("id") ?? "";

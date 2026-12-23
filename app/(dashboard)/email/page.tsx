@@ -343,6 +343,7 @@ function Senders() {
       {!data ? <Msg error={error} /> : data.map((s) => (
         <Box key={s.id} className="flex flex-wrap items-center gap-3">
           <div className="flex-1"><p className="font-semibold">{s.fromName} &lt;{s.fromEmail}&gt;</p><p className="text-xs text-muted">{s.label} · {s.provider === "resend" ? "Resend" : "SMTP"} · {s.sentDay === day ? s.sentToday : 0} of {s.dailyLimit} sent today</p></div>
+          <button type="button" className="text-xs underline" onClick={async () => { const to = window.prompt("Send a test email to which address?"); if (!to) return; const r = await fetch("/api/email/senders", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: s.id, test: to }) }).then((x) => x.json()).catch(() => null); window.alert(r?.success ? `Test sent to ${to}. Check that inbox (and spam).` : (r?.error ?? "The test could not be sent.")); }}>Send test</button>
           <button type="button" className="text-xs text-red-700 underline" onClick={() => window.confirm("Remove this sender?") && api(`/api/email/senders?id=${s.id}`, undefined, "DELETE").then(reload)}>Remove</button>
         </Box>
       ))}
