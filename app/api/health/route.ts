@@ -15,10 +15,11 @@ interface HealthCheck {
   detail?: string;
 }
 
-async function checkDatabase(): Promise<HealthCheck> {
+async function checkDatabase(): Promise<HealthCheck & { connections?: { used: number; max: number } }> {
   try {
-    await prisma.$queryRaw`SELECT 1`;
-    return { status: "ok" };
+    // Blizsocials: show how full the connection limit is, the free plan's tightest limit.
+    const [row] = await prisma.$queryRaw<{ used: number; max: number }[]>`SELECT (SELECT count(*) FROM pg_stat_activity)::int AS used, current_setting('max_connections')::int AS max`;
+    return { status: "ok", connections: row ? { used: row.used, max: row.max } : undefined };
   } catch (error) {
     return {
       status: "error",
