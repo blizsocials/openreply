@@ -3,7 +3,7 @@ import { recordWorkerHeartbeat } from "@/lib/ops/worker-health";
 import { reconcileComments } from "@/lib/polling/comment-reconciler";
 import { attachPendingNextReels } from "@/lib/automation/attach-next-reel";
 import os from "node:os";
-import { publishDuePosts } from "@/lib/publishing/publish-due";
+import { prepareUpcomingReels, publishDuePosts } from "@/lib/publishing/publish-due";
 import { runPreflight } from "@/lib/publishing/preflight";
 import { closeStaleConnections } from "@/lib/db/janitor";
 import { runAdsMonitor } from "@/lib/meta/ads-tools";
@@ -64,6 +64,23 @@ async function publishTick() {
   }
 }
 const publishTimer = setInterval(() => void publishTick(), 60_000);
+
+// Blizsocials: send Reels due in the next 10 minutes to Instagram for
+// processing, on its own timer so a busy publish run never delays it.
+let preparing = false;
+async function prepareTick() {
+  if (preparing) return;
+  preparing = true;
+  try {
+    const n = await prepareUpcomingReels();
+    if (n) console.log("[Scheduler] Reels prepared ahead:", n);
+  } catch (error) {
+    console.error("[Scheduler] prepare failed:", error instanceof Error ? error.message : error);
+  } finally {
+    preparing = false;
+  }
+}
+const prepareTimer = setInterval(() => void prepareTick(), 60_000);
 
 // Blizsocials pre-flight: every 15 minutes, check posts due in the next 24 hours.
 let preflighting = false;
@@ -152,6 +169,7 @@ async function shutdown(signal: string) {
   clearInterval(adsTimer);
   clearInterval(growthTimer);
   clearInterval(publishTimer);
+  clearInterval(prepareTimer);
   clearInterval(preflightTimer);
   clearInterval(janitorTimer);
   clearInterval(mercyTimer);

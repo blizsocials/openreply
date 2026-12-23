@@ -500,6 +500,10 @@ model ScheduledPost {
   permalink          String?
   errorMessage       String?
   publishedAt        DateTime?
+  /// Instagram Reel container prepared before the posting time.
+  igContainerId      String?
+  igContainerKey     String?
+  igContainerAt      DateTime?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db/client";
 import { getBaseUrl, getMetaGraphApiVersion } from "@/lib/env";
 import { decryptToken } from "@/lib/meta/oauth";
@@ -177,14 +178,15 @@ async function publishOne(postId: string) {
 
   let creationId: string;
   if (post.mediaKind === "REEL" && post.videoUrl) {
-    const container = await graph<{ id: string }>("POST", `${ig}/media`, token, {
-      media_type: "REELS",
-      video_url: post.videoUrl,
-      caption: post.caption,
-      share_to_feed: "true",
-      ...(post.coverAssetId ? { cover_url: `${getBaseUrl()}/api/media/${post.coverAssetId}` } : {}),
-    });
-    creationId = container.id;
+    // Use the container prepared before the posting time when it still
+    // matches the post and Instagram has not rejected or expired it.
+    const prepared = await usablePrepared(post, token);
+    if (prepared) {
+      creationId = prepared;
+    } else {
+      const container = await graph<{ id: string }>("POST", `${ig}/media`, token, reelParams(post));
+      creationId = container.id;
+    }
     // Videos take a while for Instagram to process: up to about 5 minutes.
     await waitUntilReady(creationId, token, 100);
   } else if (urls.length === 1) {
@@ -225,6 +227,82 @@ async function publishOne(postId: string) {
     where: { id: post.id },
     data: { status: "PUBLISHED", publishedMediaId: published.id, permalink, publishedAt: new Date(), errorMessage: null },
   });
+}
+
+// ---------------------------------------------------------------------------
+// Reels are sent to Instagram about 10 minutes before their time, so the
+// processing (up to 5 minutes) is done when the minute comes and the Reel
+// goes live on time. Nothing is published early: a container only becomes a
+// post when media_publish is called at the scheduled time.
+// ---------------------------------------------------------------------------
+
+const PREPARE_AHEAD_MS = 10 * 60 * 1000;
+/** Instagram containers expire after 24 hours; stay well inside that. */
+const CONTAINER_MAX_AGE_MS = 20 * 60 * 60 * 1000;
+
+type ReelPost = { caption: string; videoUrl: string | null; coverAssetId: string | null };
+
+function reelParams(post: ReelPost): Record<string, string> {
+  return {
+    media_type: "REELS",
+    video_url: post.videoUrl ?? "",
+    caption: post.caption,
+    share_to_feed: "true",
+    ...(post.coverAssetId ? { cover_url: `${getBaseUrl()}/api/media/${post.coverAssetId}` } : {}),
+  };
+}
+
+/** What the container was made from; an edit to any of these makes it stale. */
+function reelKey(post: ReelPost): string {
+  return createHash("sha256").update(JSON.stringify([post.caption, post.videoUrl, post.coverAssetId])).digest("hex").slice(0, 32);
+}
+
+async function usablePrepared(
+  post: ReelPost & { igContainerId: string | null; igContainerKey: string | null; igContainerAt: Date | null },
+  token: string,
+): Promise<string | null> {
+  if (!post.igContainerId || post.igContainerKey !== reelKey(post)) return null;
+  if (!post.igContainerAt || Date.now() - post.igContainerAt.getTime() > CONTAINER_MAX_AGE_MS) return null;
+  const status = await graph<{ status_code?: string }>("GET", post.igContainerId, token, { fields: "status_code" }).catch(() => null);
+  if (!status || status.status_code === "ERROR" || status.status_code === "EXPIRED" || status.status_code === "PUBLISHED") return null;
+  return post.igContainerId;
+}
+
+/** Start Instagram's processing for Reels due in the next 10 minutes. */
+export async function prepareUpcomingReels(): Promise<number> {
+  const now = Date.now();
+  const soon = await prisma.scheduledPost.findMany({
+    where: {
+      status: "SCHEDULED",
+      mediaKind: "REEL",
+      publishedMediaId: null,
+      platforms: { has: "instagram" },
+      scheduledAt: { gt: new Date(now), lte: new Date(now + PREPARE_AHEAD_MS) },
+    },
+    orderBy: { scheduledAt: "asc" },
+    take: 10,
+  });
+  let prepared = 0;
+  for (const post of soon) {
+    if (!post.videoUrl) continue;
+    const key = reelKey(post);
+    if (post.igContainerId && post.igContainerKey === key) continue;
+    try {
+      const account = await prisma.instagramAccount.findUnique({ where: { id: post.instagramAccountId } });
+      if (!account) continue;
+      const container = await graph<{ id: string }>("POST", `${account.instagramId}/media`, decryptToken(account.accessToken), reelParams(post));
+      await prisma.scheduledPost.updateMany({
+        where: { id: post.id, status: "SCHEDULED", publishedMediaId: null },
+        data: { igContainerId: container.id, igContainerKey: key, igContainerAt: new Date() },
+      });
+      prepared++;
+    } catch (error) {
+      // Not fatal: the Reel is still sent the usual way at its time, and
+      // pre-flight reports problems with the account or video.
+      console.warn("[Scheduler] could not prepare Reel", post.id, error instanceof Error ? error.message : error);
+    }
+  }
+  return prepared;
 }
 
 /** A post left in PUBLISHING this long was interrupted (worker restart or crash). */
