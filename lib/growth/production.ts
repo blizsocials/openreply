@@ -303,7 +303,7 @@ function proofText(proofs: Proof[]) {
   return proofs.map((p) => `[${p.id}] ${p.multiple}x normal ${p.metric} (${p.source}, ${p.creator}). Opening: "${p.hook_text || p.title}"${p.on_screen ? ` On screen: "${p.on_screen}".` : ""}${p.visual ? ` Visual: ${p.visual}.` : ""}${p.hook_type ? ` Type: ${p.hook_type}.` : ""}${p.mechanism ? ` Why: ${p.mechanism}` : ""}`).join("\n");
 }
 
-export type WriteInput = { ws: string; account: string; username: string; topic: string; platform: string; lengthSeconds: number; facts: string; voice: Record<string, unknown> | null; useCase?: string };
+export type WriteInput = { ws: string; account: string; username: string; topic: string; platform: string; lengthSeconds: number; facts: string; voice: Record<string, unknown> | null; useCase?: string; ownWinners?: string };
 const describeUseCase = (id?: string) => { const u = USE_CASES.find((x) => x.id === id); return u ? `Use case: ${u.name} (goal: ${u.goal}). Structure to follow: ${u.structure} Hook types that suit it: ${u.hooks.join(", ")}.` : ""; };
 
 export async function writeHooks(input: WriteInput): Promise<{ hooks: Array<Hook & { score: number; checks: Check[] }>; proofsUsed: Proof[] }> {
@@ -320,6 +320,9 @@ ${proofs.length ? proofText(proofs) : "No proof collected yet for this niche; re
 
 PLAYBOOKS of creators whose TYPICAL video is huge (methods that repeat across their hits):
 ${await playbookText(input.ws)}
+
+THIS CLIENT'S OWN RESULTS (their real posts, last 60 days; lean towards hook types that win here):
+${input.ownWinners || "no results measured yet"}
 
 TRUSTED TEMPLATES from the Hook Library (each proven by 3 or more outliers and still working in the last 60 days):
 ${await trustedTemplatesText(input.ws)}

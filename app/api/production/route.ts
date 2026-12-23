@@ -8,6 +8,7 @@ import {
   type Hook, type Script,
 } from "@/lib/growth/production";
 import { addCreator, discoverCreators, listCreators, queueStudy, trendRadar } from "@/lib/growth/virality";
+import { ownWinnersText, pullResults, resultsSummary } from "@/lib/growth/results";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -30,9 +31,9 @@ export async function GET(req: NextRequest) {
     const acc = await account(ws, req.nextUrl.searchParams.get("client") ?? "");
     const niche = req.nextUrl.searchParams.get("niche") ?? "";
     const base = { principles: PRINCIPLES, hookTypes: HOOK_TYPES, useCases: USE_CASES, library: await hookLibrary(ws, niche), bank: { niches: BANK_NICHES.map((n) => n.id), stats: await bankStats(ws) }, aiReady: aiReady(), frameworks: await listFrameworks(ws), creators: await listCreators(ws) };
-    if (!acc) return ok({ ...base, settings: null, proofs: [], drafts: [], runs: [], scans: [] });
-    const [settings, proofs, drafts, runs, scans] = await Promise.all([getSettings(ws, acc.id), listProofs(ws, acc.id), listDrafts(ws, acc.id), listRuns(ws, acc.id), listScans(ws, acc.id)]);
-    return ok({ ...base, settings, proofs, drafts, runs, scans });
+    if (!acc) return ok({ ...base, settings: null, proofs: [], drafts: [], runs: [], scans: [], results: null });
+    const [settings, proofs, drafts, runs, scans, results] = await Promise.all([getSettings(ws, acc.id), listProofs(ws, acc.id), listDrafts(ws, acc.id), listRuns(ws, acc.id), listScans(ws, acc.id), resultsSummary(ws, acc.id).catch(() => null)]);
+    return ok({ ...base, settings, proofs, drafts, runs, scans, results });
   });
 }
 
@@ -87,6 +88,8 @@ export async function POST(req: NextRequest) {
         await saveScan(ws, acc.id, terms, trends).catch(() => null);
         return ok({ trends });
       }
+      case "results":
+        return ok(await pullResults(ws, acc.id));
       case "analyseBatch":
         return ok(await analyseBatch(ws, acc.id));
       case "templatize":
@@ -101,7 +104,7 @@ export async function POST(req: NextRequest) {
       case "script": {
         const topic = text(b.topic, 600);
         if (!topic) return bad("Say what the video is about.");
-        const input = { ws, account: acc.id, username: acc.username, useCase: text(b.useCase, 40), topic, platform: text(b.platform, 30) || "Instagram Reel", lengthSeconds: Math.min(90, Math.max(7, Number(b.lengthSeconds) || 30)), facts: text(b.facts, 2000), voice: await voiceOf(ws, acc.id) };
+        const input = { ws, account: acc.id, username: acc.username, useCase: text(b.useCase, 40), ownWinners: await ownWinnersText(ws, acc.id).catch(() => ""), topic, platform: text(b.platform, 30) || "Instagram Reel", lengthSeconds: Math.min(90, Math.max(7, Number(b.lengthSeconds) || 30)), facts: text(b.facts, 2000), voice: await voiceOf(ws, acc.id) };
         if (action === "hooks") {
           const r = await writeHooks(input);
           await saveRun(ws, acc.id, topic, input.useCase, input.platform, r.hooks).catch(() => null);

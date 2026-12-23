@@ -25,13 +25,14 @@ type UseCase = { id: string; name: string; goal: string; structure: string; hook
 type LibraryEntry = { type: string; name: string; meaning: string; proven: number; niches: string[]; medianMultiple: number; latest: string | null; stillWorking: boolean; trusted: boolean; standard: boolean; templates: { text: string; niches: string[]; multiple: number }[]; examples: { hook: string; creator: string; url: string; multiple: number; published: string | null; source: string; niche: string; watched: boolean }[] };
 type Run = { id: string; topic: string; use_case: string; platform: string; hooks: ScoredHook[]; created_at: string };
 type Scan = { id: string; terms: string[]; results: Trend[]; created_at: string };
-type Data = { runs: Run[]; scans: Scan[]; bank: { niches: string[]; stats: { niche: string; proofs: number; watched: number }[] }; useCases: UseCase[]; library: LibraryEntry[]; principles: Principle[]; hookTypes: { id: string; name: string; meaning: string }[]; aiReady: boolean; frameworks: Framework[]; creators: Creator[]; settings: { niche: string; keywords: string[]; region: string } | null; proofs: Proof[]; drafts: { id: string; topic: string; platform: string; hook: Hook; script: Script | null; score: number; created_at: string }[] };
+type Results = { posts: number; usual: { reach: number; sendsPer1k: number; watchSeconds: number }; byType: { type: string; name: string; posts: number; reachVsUsual: number; sendsPer1k: number; watchSeconds: number | null; best: { permalink: string; opening: string; reach: number } | null; verdict: string }[]; top: { permalink: string; opening: string; reach: number; shares: number; hookType: string; source: string; multiple: number }[]; updatedAt: string | null };
+type Data = { results: Results | null; runs: Run[]; scans: Scan[]; bank: { niches: string[]; stats: { niche: string; proofs: number; watched: number }[] }; useCases: UseCase[]; library: LibraryEntry[]; principles: Principle[]; hookTypes: { id: string; name: string; meaning: string }[]; aiReady: boolean; frameworks: Framework[]; creators: Creator[]; settings: { niche: string; keywords: string[]; region: string } | null; proofs: Proof[]; drafts: { id: string; topic: string; platform: string; hook: Hook; script: Script | null; score: number; created_at: string }[] };
 
 const BLACK = "#0E0E0E";
 const YELLOW = "#FFD701";
 const fmt = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}K` : String(Math.round(n)));
 const field = "w-full rounded-xl border border-border bg-white px-3 py-2 text-sm outline-none focus:border-[#0E0E0E]";
-const TABS = [["write", "Write"], ["library", "Hook Library"], ["creators", "Viral creators"], ["trends", "Trend radar"], ["proof", "Proof library"], ["frameworks", "Frameworks"], ["science", "The science"]] as const;
+const TABS = [["write", "Write"], ["results", "Our results"], ["library", "Hook Library"], ["creators", "Viral creators"], ["trends", "Trend radar"], ["proof", "Proof library"], ["frameworks", "Frameworks"], ["science", "The science"]] as const;
 type Tab = (typeof TABS)[number][0];
 
 function Score({ value }: { value: number }) {
@@ -248,6 +249,46 @@ export default function ProductionSuite() {
               </ul>
             </Box>
           )}
+        </>
+      )}
+
+      {client && tab === "results" && (
+        <>
+          <Box className="grid gap-3">
+            <p className="text-sm">This client&apos;s real posts from the last 60 days, measured every day. Each post is tagged with its hook type (from the Production Suite draft when the caption matches, otherwise from the caption&apos;s first line), so we can see which hooks actually win <b>for this client</b>. The writer uses these results, and posts that reach 2 times the usual join this client&apos;s proof.</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Yellow disabled={!!busy} onClick={async () => { const r = await act<{ measured: number; classified: number }>("results"); if (r) { setNote(`Measured ${r.measured} posts; read the hook type of ${r.classified}.`); reload(); } }}>{busy === "results" ? "Measuring posts…" : "Measure now"}</Yellow>
+              {data?.results?.updatedAt && <span className="text-xs text-muted">Last measured {when(data.results.updatedAt)}</span>}
+            </div>
+          </Box>
+          {data?.results && data.results.posts > 0 ? (
+            <>
+              <Box className="grid gap-1 text-sm">
+                <p><b>{data.results.posts}</b> posts measured. Usual reach <b>{fmt(data.results.usual.reach)}</b> · usual sends <b>{data.results.usual.sendsPer1k}</b> per 1,000 reached{data.results.usual.watchSeconds ? <> · usual Reel watch time <b>{data.results.usual.watchSeconds}s</b></> : null}</p>
+              </Box>
+              <Box className="grid gap-2">
+                <h2 className="font-semibold">Which hooks win for this client</h2>
+                {data.results.byType.map((t) => (
+                  <div key={t.type} className="flex flex-wrap items-center gap-3 border-t border-border pt-2">
+                    <span className="w-40 font-semibold">{t.name}</span>
+                    <span className="rounded-full px-2.5 py-0.5 text-xs font-bold" style={t.verdict === "winning" ? { background: "#DFF3DF", color: "#1E6B1E" } : t.verdict === "weak" ? { background: "#FDE2E2", color: "#8A1C1C" } : { background: "#F4F2EC" }}>{t.verdict}</span>
+                    <span className="text-sm">{t.posts} posts · reach <b>{t.reachVsUsual}x</b> usual · {t.sendsPer1k} sends per 1,000{t.watchSeconds ? ` · ${t.watchSeconds}s watched` : ""}</span>
+                    {t.best && <a className="text-xs underline" href={t.best.permalink} target="_blank" rel="noopener noreferrer">best: “{t.best.opening.slice(0, 60)}”</a>}
+                  </div>
+                ))}
+              </Box>
+              <Box className="grid gap-2">
+                <h2 className="font-semibold">Top posts</h2>
+                {data.results.top.map((p) => (
+                  <div key={p.permalink} className="flex flex-wrap items-center gap-3 border-t border-border pt-2 text-sm">
+                    <span className="rounded-full px-2.5 py-0.5 text-sm font-bold" style={{ background: YELLOW }}>{p.multiple}x</span>
+                    <a className="grow font-semibold underline" href={p.permalink} target="_blank" rel="noopener noreferrer">“{p.opening || "No caption"}”</a>
+                    <span className="text-muted">{fmt(p.reach)} reached · {p.shares} sends · {p.hookType || "untagged"}{p.source === "draft" ? " (from our draft)" : ""}</span>
+                  </div>
+                ))}
+              </Box>
+            </>
+          ) : <Msg text="No results yet. Press Measure now (the worker also measures every client daily)." />}
         </>
       )}
 
