@@ -4,7 +4,7 @@ import { aiReady } from "@/lib/growth/ai";
 import { bad, ok, withWorkspace } from "@/lib/growth/http";
 import {
   HOOK_TYPES, PRINCIPLES, USE_CASES, BANK_NICHES, analyseBatch, bankStats, collectBank, hookLibrary, listRuns, listScans, saveRun, saveScan, templatize, addFramework, addManualProof, analyseProof, collectInstagram, collectYoutube,
-  getSettings, listDrafts, listFrameworks, listProofs, saveDraft, saveSettings, writeHooks, writeScript,
+  getSettings, listDrafts, getDraft, listFrameworks, listProofs, saveDraft, saveSettings, writeHooks, writeScript,
   type Hook, type Script,
 } from "@/lib/growth/production";
 import { addCreator, discoverCreators, listCreators, queueStudy, trendRadar } from "@/lib/growth/virality";
@@ -29,6 +29,8 @@ async function voiceOf(ws: string, id: string) {
 export async function GET(req: NextRequest) {
   return withWorkspace(async (ws) => {
     const acc = await account(ws, req.nextUrl.searchParams.get("client") ?? "");
+    const draftId = req.nextUrl.searchParams.get("draft") ?? "";
+    if (acc && draftId) return ok({ draft: await getDraft(ws, acc.id, draftId) });
     const niche = req.nextUrl.searchParams.get("niche") ?? "";
     const base = { principles: PRINCIPLES, hookTypes: HOOK_TYPES, useCases: USE_CASES, library: await hookLibrary(ws, niche), bank: { niches: BANK_NICHES.map((n) => n.id), stats: await bankStats(ws) }, aiReady: aiReady(), frameworks: await listFrameworks(ws), creators: await listCreators(ws) };
     if (!acc) return ok({ ...base, settings: null, proofs: [], drafts: [], runs: [], scans: [], results: null });

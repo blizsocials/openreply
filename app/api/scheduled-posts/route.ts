@@ -27,6 +27,7 @@ const createSchema = z.object({
   scheduledAt: z.string().datetime(),
   platforms: z.array(z.enum(["instagram", "facebook"])).default(["instagram"]),
   socialConnectionIds: z.array(z.string().min(1)).max(10).default([]),
+  draftId: z.string().uuid().optional().nullable(),
 });
 
 export async function POST(request: NextRequest) {
@@ -89,5 +90,10 @@ export async function POST(request: NextRequest) {
       scheduledAt: new Date(input.scheduledAt),
     },
   });
+  if (input.draftId) {
+    // Ties the Production Suite draft to this post, so its results are tagged
+    // with the exact hook type rather than matched by caption.
+    await prisma.$executeRaw`UPDATE growth.hook_drafts SET scheduled_post_id=${post.id} WHERE id=${input.draftId}::uuid AND workspace_id=${workspaceId} AND instagram_account_id=${account.id}`.catch(() => 0);
+  }
   return NextResponse.json({ success: true, data: post }, { status: 201 });
 }

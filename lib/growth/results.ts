@@ -31,8 +31,12 @@ export async function pullResults(ws: string, accountId: string): Promise<{ meas
   const media = (await getAllUserMedia({ context, max: 40 })).filter((m) => m.timestamp && Date.parse(m.timestamp) >= since);
 
   // Drafts from the Production Suite, matched by caption, give the true hook type.
-  const drafts = await prisma.$queryRaw<{ id: string; hook: Hook; caption: string }[]>`SELECT id::text, hook, coalesce(script->>'caption','') AS caption FROM growth.hook_drafts WHERE workspace_id=${ws} AND instagram_account_id=${accountId}`;
-  const byCaption = new Map<string, { id: string; hook: Hook; caption: string }>(drafts.filter((d) => d.caption).map((d) => [norm(d.caption), d] as [string, { id: string; hook: Hook; caption: string }]));
+  // A draft sent through "Use in Schedule" is linked to its post, which is exact;
+  // otherwise fall back to matching the caption.
+  const drafts = await prisma.$queryRaw<{ id: string; hook: Hook; caption: string; media_id: string | null }[]>`SELECT d.id::text, d.hook, coalesce(d.script->>'caption','') AS caption, sp."publishedMediaId" AS media_id FROM growth.hook_drafts d LEFT JOIN public."ScheduledPost" sp ON sp.id = d.scheduled_post_id WHERE d.workspace_id=${ws} AND d.instagram_account_id=${accountId}`;
+  type DraftRow = { id: string; hook: Hook; caption: string; media_id: string | null };
+  const byMedia = new Map<string, DraftRow>(drafts.filter((d) => d.media_id).map((d) => [d.media_id as string, d] as [string, DraftRow]));
+  const byCaption = new Map<string, DraftRow>(drafts.filter((d) => d.caption).map((d) => [norm(d.caption), d] as [string, DraftRow]));
 
   let measured = 0;
   for (const m of media) {
@@ -44,7 +48,7 @@ export async function pullResults(ws: string, accountId: string): Promise<{ meas
       ins = (await getMediaInsights({ context, mediaId: m.id, metrics }).catch(() => null)) as Record<string, number> | null;
       if (ins) break;
     }
-    const draft = byCaption.get(norm(m.caption ?? ""));
+    const draft = byMedia.get(m.id) ?? byCaption.get(norm(m.caption ?? ""));
     const opening = firstLine(m.caption ?? "");
     await prisma.$executeRaw`INSERT INTO growth.post_results(workspace_id,instagram_account_id,media_id,permalink,opening,media_type,published_at,views,reach,likes,comments,saves,shares,avg_watch_ms,hook_type,hook_source,draft_id,fetched_at)
       VALUES(${ws},${accountId},${m.id},${m.permalink ?? ""},${opening},${m.media_product_type ?? m.media_type ?? ""},${m.timestamp ? new Date(m.timestamp) : null},

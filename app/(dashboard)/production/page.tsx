@@ -245,7 +245,7 @@ export default function ProductionSuite() {
             <Box>
               <h2 className="font-semibold">Saved drafts</h2>
               <ul className="mt-2 grid gap-2 text-sm">
-                {data.drafts.map((d) => <li key={d.id} className="flex flex-wrap items-center gap-2 border-t border-border pt-2"><Score value={d.score} /><span className="grow"><b>{d.script?.title ?? d.topic}</b><br /><span className="text-muted">“{d.hook.spoken}” · {d.platform} · {when(d.created_at)}</span></span></li>)}
+                {data.drafts.map((d) => <li key={d.id} className="flex flex-wrap items-center gap-2 border-t border-border pt-2"><Score value={d.score} /><span className="grow"><b>{d.script?.title ?? d.topic}</b><br /><span className="text-muted">“{d.hook.spoken}” · {d.platform} · {when(d.created_at)}</span></span><a className="rounded-lg border border-border px-3 py-1.5 text-xs font-semibold" href={`/schedule?client=${client}&draft=${d.id}`}>Use in Schedule</a></li>)}
               </ul>
             </Box>
           )}

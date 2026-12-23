@@ -111,6 +111,22 @@ export default function SchedulePage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [posts, setPosts] = useState<Post[]>([]);
+  // A Production Suite draft sent here with "Use in Schedule".
+  const [draft, setDraft] = useState<{ id: string; hook: { spoken: string; onScreen: string; type: string }; script: { title: string; lengthSeconds: number; beats: { time: string; spoken: string; onScreen: string; visual: string }[]; caption: string } | null } | null>(null);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const id = q.get("draft");
+    const client = q.get("client");
+    if (!id || !client) return;
+    fetch(`/api/production?client=${encodeURIComponent(client)}&draft=${encodeURIComponent(id)}`).then((r) => r.json()).then((p) => {
+      const d = p?.data?.draft;
+      if (!d) return;
+      setAccountId(client);
+      setDraft(d);
+      setKind("REEL");
+      if (d.script?.caption) setCaption(d.script.caption);
+    }).catch(() => {});
+  }, []);
 
   useEffect(() => {
     fetch("/api/instagram/accounts")
@@ -241,6 +257,7 @@ export default function SchedulePage() {
           scheduledAt: at.toISOString(),
           platforms,
           socialConnectionIds,
+          draftId: draft?.id ?? null,
         }),
       });
       const payload = await res.json();
@@ -251,6 +268,7 @@ export default function SchedulePage() {
       setCover(null);
       setChosenChannels([]);
       setCaption("");
+      setDraft(null);
       loadPosts();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not schedule");
@@ -399,6 +417,24 @@ export default function SchedulePage() {
             </div>
           </div>
 
+          )}
+
+          {draft && (
+            <div className="grid gap-2 rounded-xl border border-border bg-[#FFFBE0] p-3 text-sm">
+              <div className="flex items-start justify-between gap-2">
+                <p><b>From the Production Suite:</b> {draft.script?.title ?? "Saved hook"} · {draft.hook.type} hook. Film it, upload the video above, and the post will be measured against this hook.</p>
+                <button type="button" className="text-xs underline" onClick={() => setDraft(null)}>Remove</button>
+              </div>
+              <p>Opening line: <b>“{draft.hook.spoken}”</b>{draft.hook.onScreen ? <> · on screen: “{draft.hook.onScreen}”</> : null}</p>
+              {draft.script?.beats?.length ? (
+                <details>
+                  <summary className="cursor-pointer font-semibold">Script ({draft.script.lengthSeconds}s, {draft.script.beats.length} beats)</summary>
+                  <ol className="mt-2 grid gap-1.5">
+                    {draft.script.beats.map((b, i) => <li key={i}><span className="text-muted">{b.time}</span> {b.spoken}{b.onScreen ? <span className="text-muted"> · text: {b.onScreen}</span> : null}{b.visual ? <span className="text-muted"> · shot: {b.visual}</span> : null}</li>)}
+                  </ol>
+                </details>
+              ) : null}
+            </div>
           )}
 
           <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#444]">

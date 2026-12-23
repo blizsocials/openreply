@@ -474,6 +474,13 @@ export const scoreOf = (checks: Check[]) => {
   return Math.round((checks.reduce((s, x) => s + (x.pass ? x.weight : 0), 0) / total) * 100);
 };
 
+/** One saved draft, for the Schedule page's "Use in Schedule" prefill. */
+export async function getDraft(ws: string, account: string, id: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const [row] = await prisma.$queryRaw<{ id: string; topic: string; platform: string; hook: Hook; script: Script | null; score: number }[]>`SELECT id::text, topic, platform, hook, script, score FROM growth.hook_drafts WHERE workspace_id=${ws} AND instagram_account_id=${account} AND id=${id}::uuid`;
+  return row ?? null;
+}
+
 export async function saveDraft(ws: string, account: string, topic: string, platform: string, hook: Hook, script: Script | null, score: number) {
   const [row] = await prisma.$queryRaw<{ id: string }[]>`INSERT INTO growth.hook_drafts(workspace_id,instagram_account_id,topic,platform,hook,script,score) VALUES(${ws},${account},${topic.slice(0, 600)},${platform},${JSON.stringify(hook)}::jsonb,${script ? JSON.stringify(script) : null}::jsonb,${score}) RETURNING id`;
   return row?.id;
