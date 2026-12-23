@@ -473,12 +473,15 @@ export async function templatize(ws: string) {
   const raw = await generate(`Each line is the opening of a video that beat its creator's normal views by 3x or more. For each, write a reusable fill-in template that keeps the psychological pattern and replaces the specifics with [brackets], and classify its hook type as one of ${JSON.stringify(TYPE_IDS)}.
 ${rows.map((r, i) => `${i}. "${r.hook_text}"${r.on_screen ? ` (on screen: "${r.on_screen}")` : ""}`).join("\n")}
 Reply with JSON only: {"items":[{"i":number,"template":string,"type":string}]}`, { json: true, temperature: 0.2, timeoutMs: 45000, deadlineMs: 50000, fast: true });
-  const items = parseJson<{ items?: { i: number; template: string; type: string }[] }>(raw).items ?? [];
+  // Accept either {"items":[...]} or a bare array; fall back to list order when "i" is missing.
+  const parsed = parseJson<unknown>(raw) as { items?: unknown[]; templates?: unknown[] } | unknown[];
+  const items = (Array.isArray(parsed) ? parsed : parsed.items ?? parsed.templates ?? []) as { i?: number | string; template?: string; type?: string }[];
   let n = 0;
-  for (const it of items) {
-    const row = rows[it.i];
+  for (const [pos, it] of items.entries()) {
+    const idx = it.i === undefined || it.i === "" ? pos : Number(it.i);
+    const row = rows[idx];
     if (!row || !it.template) continue;
-    const type = row.hook_type || (TYPE_IDS.includes(it.type) ? it.type : "");
+    const type = row.hook_type || (TYPE_IDS.includes(it.type ?? "") ? (it.type as string) : "");
     await prisma.$executeRaw`UPDATE growth.hook_proofs SET template=${it.template.slice(0, 300)}, hook_type=${type} WHERE id=${row.id}::uuid AND workspace_id=${ws}`;
     n++;
   }
