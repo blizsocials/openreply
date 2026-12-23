@@ -41,3 +41,30 @@ export async function generate(prompt: string, opts: { temperature?: number; jso
   });
   }
 }
+
+/**
+ * Asks Gemini about a public YouTube video (Gemini watches it directly; free
+ * tier allowed). Used by Hook Lab to read what happens in a video's opening.
+ */
+export async function generateFromYoutube(videoUrl: string, prompt: string, opts: { timeoutMs?: number } = {}) {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) throw new Error("Hook Lab needs the free Gemini key (GEMINI_API_KEY in Vercel).");
+  let last = "";
+  for (const model of [MODEL(), "gemini-flash-lite-latest"]) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 50000),
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ fileData: { fileUri: videoUrl } }, { text: prompt }] }],
+        generationConfig: { temperature: 0.2, responseMimeType: "application/json" },
+      }),
+    }).catch(() => null);
+    if (!r) { last = "The video check took too long."; continue; }
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) return (d.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "").trim();
+    last = d.error?.message ?? `Video check failed (${r.status})`;
+    if (![429, 500, 502, 503, 504].includes(r.status)) break;
+  }
+  throw new Error(last);
+}

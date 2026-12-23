@@ -30,6 +30,7 @@ const navGroups = [
   {
     title: "Grow",
     items: [
+      { label: "Production Suite", href: "/production", icon: "assistant" },
       { label: "Growth Studio", href: "/growth-studio", icon: "assistant" },
       { label: "Rewards", href: "/rewards", icon: "contacts" },
       { label: "Contacts", href: "/contacts", icon: "contacts" },
