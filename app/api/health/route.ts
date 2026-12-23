@@ -80,8 +80,25 @@ async function checkQueue(): Promise<HealthCheck & { counts?: unknown }> {
   }
 }
 
+// Blizsocials: scheduled posts are the promise to clients. Any post more than
+// ten minutes past its time and still not out means the scheduler has stopped
+// keeping that promise, even if every process looks alive.
+const OVERDUE_MS = 10 * 60 * 1000;
+async function checkSchedule(): Promise<HealthCheck & { overdue?: number }> {
+  try {
+    const overdue = await prisma.scheduledPost.count({
+      where: { status: { in: ["SCHEDULED", "PUBLISHING"] }, scheduledAt: { lt: new Date(Date.now() - OVERDUE_MS) } },
+    });
+    return overdue
+      ? { status: "error", detail: `${overdue} scheduled post(s) more than 10 minutes late`, overdue }
+      : { status: "ok", overdue: 0 };
+  } catch (error) {
+    return { status: "error", detail: error instanceof Error ? error.message : "Schedule check failed" };
+  }
+}
+
 export async function GET() {
-  const [database, redis, queue, worker] = await Promise.all([
+  const [database, redis, queue, worker, schedule] = await Promise.all([
     checkDatabase(),
     checkRedis(),
     checkQueue(),
@@ -91,12 +108,14 @@ export async function GET() {
       ageMs: null,
       error: error instanceof Error ? error.message : "Worker check failed",
     })),
+    checkSchedule(),
   ]);
 
   const healthy =
     database.status === "ok" &&
     redis.status === "ok" &&
     queue.status === "ok" &&
+    schedule.status === "ok" &&
     worker.healthy;
 
   return NextResponse.json(
@@ -107,6 +126,7 @@ export async function GET() {
         redis,
         queue,
         worker,
+        schedule,
       },
     },
     { status: healthy ? 200 : 503 }

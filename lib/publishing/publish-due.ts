@@ -6,6 +6,7 @@ import { uploadToYoutube, setYoutubeThumbnail } from "@/lib/connect/youtube";
 import { postToTiktok } from "@/lib/connect/tiktok";
 import { telegramToken, telegramPublish } from "@/lib/connect/telegram";
 import { linkedinAccessToken, linkedinPublish } from "@/lib/connect/linkedin";
+import { alertPostFailed } from "@/lib/publishing/alerts";
 
 /**
  * Blizsocials scheduler: publishes posts whose time has come.
@@ -155,6 +156,25 @@ async function publishOne(postId: string) {
   const ig = account.instagramId;
   const urls = post.mediaAssetIds.map((id: string) => `${getBaseUrl()}/api/media/${id}`);
 
+  // A retry after a crash: the earlier attempt may have reached Instagram
+  // before we could record it. Look for it first so we never post twice.
+  if (post.attempts > 1) {
+    const recent = await graph<{ data?: Array<{ id: string; caption?: string; timestamp?: string; permalink?: string }> }>(
+      "GET", `${ig}/media`, token, { fields: "id,caption,timestamp,permalink", limit: "10" },
+    ).catch(() => ({ data: [] }));
+    const since = post.scheduledAt.getTime() - 6 * 60 * 60 * 1000;
+    const match = (recent.data ?? []).find(
+      (m) => (m.caption ?? "").trim() === post.caption.trim() && m.timestamp && new Date(m.timestamp).getTime() >= since,
+    );
+    if (match) {
+      await prisma.scheduledPost.update({
+        where: { id: post.id },
+        data: { status: "PUBLISHED", publishedMediaId: match.id, permalink: match.permalink ?? null, publishedAt: new Date(), errorMessage: null },
+      });
+      return;
+    }
+  }
+
   let creationId: string;
   if (post.mediaKind === "REEL" && post.videoUrl) {
     const container = await graph<{ id: string }>("POST", `${ig}/media`, token, {
@@ -207,39 +227,105 @@ async function publishOne(postId: string) {
   });
 }
 
-export async function publishDuePosts(): Promise<{ published: number; failed: number }> {
+/** A post left in PUBLISHING this long was interrupted (worker restart or crash). */
+const STUCK_AFTER_MS = 15 * 60 * 1000;
+/** Posts this late are held for a person to confirm instead of going out. */
+const STALE_AFTER_MS = 3 * 60 * 60 * 1000;
+/** Different accounts publish side by side; one account's posts stay in order. */
+const PARALLEL_ACCOUNTS = 5;
+
+/** Puts interrupted posts back in the queue. Platforms already done are skipped on retry. */
+export async function recoverStuckPosts(): Promise<number> {
+  const stuck = await prisma.scheduledPost.findMany({
+    where: { status: "PUBLISHING", updatedAt: { lt: new Date(Date.now() - STUCK_AFTER_MS) } },
+    select: { id: true, attempts: true },
+  });
+  let recovered = 0;
+  for (const p of stuck) {
+    const giveUp = p.attempts >= MAX_ATTEMPTS;
+    const res = await prisma.scheduledPost.updateMany({
+      where: { id: p.id, status: "PUBLISHING" },
+      data: giveUp
+        ? { status: "FAILED", errorMessage: "Publishing was interrupted several times. Check the post on the platform, then retry." }
+        : { status: "SCHEDULED", errorMessage: "Publishing was interrupted; retrying." },
+    });
+    if (res.count) {
+      recovered++;
+      if (giveUp) await alertPostFailed(p.id).catch(() => {});
+    }
+  }
+  return recovered;
+}
+
+async function publishClaimed(item: { id: string; attempts: number }): Promise<"published" | "failed" | "skipped"> {
+  // Claim it so two workers never publish the same post twice.
+  const claimed = await prisma.scheduledPost.updateMany({
+    where: { id: item.id, status: "SCHEDULED" },
+    data: { status: "PUBLISHING", attempts: { increment: 1 } },
+  });
+  if (!claimed.count) return "skipped";
+  try {
+    await publishOne(item.id);
+    return "published";
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown error";
+    const giveUp = item.attempts + 1 >= MAX_ATTEMPTS;
+    await prisma.scheduledPost.update({
+      where: { id: item.id },
+      data: {
+        status: giveUp ? "FAILED" : "SCHEDULED",
+        errorMessage: message.slice(0, 500),
+        // Retry in two minutes, then again; the post is already late.
+        ...(giveUp ? {} : { scheduledAt: new Date(Date.now() + 2 * 60 * 1000) }),
+      },
+    });
+    if (giveUp) await alertPostFailed(item.id).catch(() => {});
+    return "failed";
+  }
+}
+
+export async function publishDuePosts(): Promise<{ published: number; failed: number; recovered: number }> {
+  const recovered = await recoverStuckPosts().catch(() => 0);
+  // A post that missed its time by hours (the system was down) is not posted
+  // late without a person deciding: an event promo could be wrong by then.
+  const stale = await prisma.scheduledPost.findMany({
+    where: { status: "SCHEDULED", scheduledAt: { lt: new Date(Date.now() - STALE_AFTER_MS) } },
+    select: { id: true },
+    take: 20,
+  });
+  for (const p of stale) {
+    const res = await prisma.scheduledPost.updateMany({
+      where: { id: p.id, status: "SCHEDULED" },
+      data: { status: "FAILED", errorMessage: "Missed its time while the system was down. Check it is still right, then press Retry now." },
+    });
+    if (res.count) await alertPostFailed(p.id).catch(() => {});
+  }
   const due = await prisma.scheduledPost.findMany({
     where: { status: "SCHEDULED", scheduledAt: { lte: new Date() } },
     orderBy: { scheduledAt: "asc" },
-    take: 10,
-    select: { id: true, attempts: true },
+    take: 40,
+    select: { id: true, attempts: true, instagramAccountId: true },
   });
+  // One lane per account, run side by side, so a slow Reel for one client
+  // never makes another client's post late.
+  const lanes = new Map<string, Array<{ id: string; attempts: number }>>();
+  for (const d of due) {
+    const lane = lanes.get(d.instagramAccountId) ?? [];
+    lane.push(d);
+    lanes.set(d.instagramAccountId, lane);
+  }
+  const queue = [...lanes.values()];
   let published = 0;
   let failed = 0;
-  for (const item of due) {
-    // Claim it so two workers never publish the same post twice.
-    const claimed = await prisma.scheduledPost.updateMany({
-      where: { id: item.id, status: "SCHEDULED" },
-      data: { status: "PUBLISHING", attempts: { increment: 1 } },
-    });
-    if (!claimed.count) continue;
-    try {
-      await publishOne(item.id);
-      published++;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Unknown error";
-      const giveUp = item.attempts + 1 >= MAX_ATTEMPTS;
-      await prisma.scheduledPost.update({
-        where: { id: item.id },
-        data: {
-          status: giveUp ? "FAILED" : "SCHEDULED",
-          errorMessage: message.slice(0, 500),
-          // Retry in five minutes.
-          ...(giveUp ? {} : { scheduledAt: new Date(Date.now() + 5 * 60 * 1000) }),
-        },
-      });
-      failed++;
+  async function runner() {
+    for (let lane = queue.shift(); lane; lane = queue.shift()) {
+      for (const item of lane) {
+        const r = await publishClaimed(item);
+        if (r === "published") published++;
+        if (r === "failed") failed++;
+      }
     }
   }
-  return { published, failed };
+  await Promise.all(Array.from({ length: Math.min(PARALLEL_ACCOUNTS, queue.length) }, runner));
+  return { published, failed, recovered };
 }

@@ -1,4 +1,5 @@
 "use client";
+import { plainReason } from "@/lib/publishing/reasons";
 import FeedPlanner from "@/components/feed-planner";
 import ContentCalendar from "@/components/content-calendar";
 import { PlatformIcon, PLATFORM_ORDER, PLATFORMS } from "@/components/platform-icon";
@@ -263,6 +264,11 @@ export default function SchedulePage() {
     loadPosts();
   }
 
+  async function retry(id: string) {
+    await fetch(`/api/scheduled-posts/${id}`, { method: "POST" });
+    loadPosts();
+  }
+
   const upcoming = posts.filter((p) => p.status === "SCHEDULED" || p.status === "PUBLISHING").sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
   const done = posts.filter((p) => p.status === "PUBLISHED" || p.status === "FAILED");
 
@@ -472,7 +478,7 @@ export default function SchedulePage() {
         <h2 className="text-lg font-semibold">Published and failed</h2>
         {done.length === 0 && <p className="text-sm text-muted">No posts yet.</p>}
         {done.map((p) => (
-          <PostRow key={p.id} post={p} username={usernameOf.get(p.instagramAccountId)} onCancel={p.status === "FAILED" ? () => void cancel(p.id) : undefined} />
+          <PostRow key={p.id} post={p} username={usernameOf.get(p.instagramAccountId)} onCancel={p.status === "FAILED" ? () => void cancel(p.id) : undefined} onRetry={p.status === "FAILED" ? () => void retry(p.id) : undefined} />
         ))}
       </section>
     </div>
@@ -496,7 +502,7 @@ function IconToggle({ id, title, on, onClick, disabled }: { id: "instagram" | "f
   );
 }
 
-function PostRow({ post, username, onCancel }: { post: Post; username?: string; onCancel?: () => void }) {
+function PostRow({ post, username, onCancel, onRetry }: { post: Post; username?: string; onCancel?: () => void; onRetry?: () => void }) {
   const s = STATUS_STYLE[post.status] ?? STATUS_STYLE.SCHEDULED;
   return (
     <div className="flex flex-wrap items-center gap-4 border-t border-border pt-3">
@@ -513,11 +519,16 @@ function PostRow({ post, username, onCancel }: { post: Post; username?: string; 
           {(post.socialConnectionIds?.length ?? 0) > 0 && <PlatformIcon id="youtube" size={16} />}
         </span>
         <span className="text-sm text-muted truncate">{post.caption || "No caption"}{post.mediaAssetIds.length > 1 ? ` · carousel of ${post.mediaAssetIds.length}` : ""}</span>
-        {post.errorMessage && <span className="text-xs" style={{ color: "#B42318" }}>{post.errorMessage}</span>}
+        {post.errorMessage && <span className="text-xs" style={{ color: "#B42318" }}>{post.status === "FAILED" ? plainReason(post.errorMessage) : post.errorMessage}</span>}
       </div>
       <span className="rounded-full px-3 py-1 text-xs font-bold" style={{ background: s.bg, color: s.fg }}>{s.label}</span>
       {post.permalink && (
         <a href={post.permalink} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold underline">View on Instagram</a>
+      )}
+      {onRetry && (
+        <button type="button" onClick={onRetry} className="rounded-full px-3 py-1 text-xs font-bold" style={{ background: BLACK, color: YELLOW }}>
+          Retry now
+        </button>
       )}
       {onCancel && (
         <button type="button" onClick={onCancel} className="text-sm font-semibold underline">

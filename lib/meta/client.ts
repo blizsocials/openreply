@@ -579,7 +579,7 @@ export async function getConversations(
   const seenIds = new Set<string>();
   const seenCursors = new Set<string>();
   let after: string | undefined;
-  let pageSize = 25;
+  let pageSize = 50;
 
   async function readPage(limit: number, requestedFields: string): Promise<Page> {
     // Never follow Meta's next URL: rebuild on our trusted host and carry the

@@ -54,7 +54,7 @@ async function publishTick() {
   publishing = true;
   try {
     const result = await publishDuePosts();
-    if (result.published || result.failed) console.log("[Scheduler]", result);
+    if (result.published || result.failed || result.recovered) console.log("[Scheduler]", result);
   } catch (error) {
     console.error("[Scheduler] failed:", error instanceof Error ? error.message : error);
   } finally {
