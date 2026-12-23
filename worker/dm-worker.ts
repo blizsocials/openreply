@@ -4,6 +4,7 @@ import { reconcileComments } from "@/lib/polling/comment-reconciler";
 import { attachPendingNextReels } from "@/lib/automation/attach-next-reel";
 import os from "node:os";
 import { prepareUpcomingReels, publishDuePosts } from "@/lib/publishing/publish-due";
+import { runUptimeWatch } from "@/lib/monitor/uptime";
 import { runPreflight } from "@/lib/publishing/preflight";
 import { closeStaleConnections } from "@/lib/db/janitor";
 import { runAdsMonitor } from "@/lib/meta/ads-tools";
@@ -81,6 +82,23 @@ async function prepareTick() {
   }
 }
 const prepareTimer = setInterval(() => void prepareTick(), 60_000);
+
+// Blizsocials uptime watch: every 5 minutes, check the website, Academy and
+// Automations and ring the team's phones if one stays down.
+let watching = false;
+async function uptimeTick() {
+  if (watching) return;
+  watching = true;
+  try {
+    const r = await runUptimeWatch();
+    if (r.down.length) console.warn("[Uptime]", r.down.join("; "));
+  } catch (error) {
+    console.error("[Uptime] failed:", error instanceof Error ? error.message : error);
+  } finally {
+    watching = false;
+  }
+}
+const uptimeTimer = setInterval(() => void uptimeTick(), 5 * 60_000);
 
 // Blizsocials pre-flight: every 15 minutes, check posts due in the next 24 hours.
 let preflighting = false;
@@ -170,6 +188,7 @@ async function shutdown(signal: string) {
   clearInterval(growthTimer);
   clearInterval(publishTimer);
   clearInterval(prepareTimer);
+  clearInterval(uptimeTimer);
   clearInterval(preflightTimer);
   clearInterval(janitorTimer);
   clearInterval(mercyTimer);
