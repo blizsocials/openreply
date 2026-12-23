@@ -12,7 +12,9 @@ export const aiReady = () => !!process.env.GEMINI_API_KEY;
 const HOUSE_STYLE = `You write for Blizsocials, a social media agency in Lagos, Nigeria, run by its Creative Director, Diana.
 Rules: warm, human, never corporate or robotic. No em dashes or en dashes. Nigerian English is fine where natural. Never invent facts, prices, quotes or results. Keep it concise.`;
 
-export async function generate(prompt: string, opts: { temperature?: number; json?: boolean; fast?: boolean; timeoutMs?: number } = {}) {
+export async function generate(prompt: string, opts: { temperature?: number; json?: boolean; fast?: boolean; timeoutMs?: number; deadlineMs?: number } = {}) {
+  // deadlineMs caps all attempts together, so a request never outlives the server limit.
+  const started = Date.now();
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("The AI assistant needs a free Gemini key. Create one at aistudio.google.com/apikey and add it in Vercel as GEMINI_API_KEY.");
   // Busy or rate-limited: try again, then fall back to the lighter free model.
@@ -20,9 +22,11 @@ export async function generate(prompt: string, opts: { temperature?: number; jso
   let r: Response | null = null;
   for (const [i, m] of models.entries()) {
     if (i) await new Promise((res) => setTimeout(res, 1500));
+    if (opts.deadlineMs && Date.now() - started > opts.deadlineMs - 5000) break;
     try { r = await call(m); } catch (e) { if (i === models.length - 1) throw new Error("The AI took too long to answer. Try again."); continue; }
     if (![429, 500, 502, 503, 504].includes(r.status)) break;
   }
+  if (!r) throw new Error("The AI is busy right now. Try again in a minute.");
   const d = await r!.json().catch(() => ({}));
   if (!r!.ok) throw new Error(d.error?.message ?? `AI request failed (${r!.status})`);
   const text: string = d.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
@@ -32,7 +36,7 @@ export async function generate(prompt: string, opts: { temperature?: number; jso
   return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": key as string },
-    ...(opts.timeoutMs ? { signal: AbortSignal.timeout(opts.timeoutMs) } : {}),
+    ...(opts.timeoutMs || opts.deadlineMs ? { signal: AbortSignal.timeout(Math.max(3000, Math.min(opts.timeoutMs ?? 1e9, opts.deadlineMs ? opts.deadlineMs - (Date.now() - started) : 1e9))) } : {}),
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: HOUSE_STYLE }] },
       contents: [{ role: "user", parts: [{ text: prompt }] }],
