@@ -10,7 +10,7 @@ import {
 import { addCreator, discoverCreators, listCreators, queueStudy, trendRadar } from "@/lib/growth/virality";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 /** Production Suite: evidence-based hooks and full video scripts. Drafts only; nothing posts. */
 

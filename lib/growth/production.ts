@@ -291,7 +291,7 @@ PRINCIPLES every hook must meet:
 ${principlesText()}
 
 Make the 5 hooks use 5 different types from ${JSON.stringify(TYPE_IDS)}. The spoken line is 12 words or fewer and makes the topic clear at once. On-screen text is 10 words or fewer.
-Reply with JSON only: {"hooks":[{"spoken":string,"onScreen":string,"visual": what the viewer sees in the first second,"type": one of the types,"modelledOn": the proof id in brackets you followed, or "","framework": the framework name used, or "","why": one sentence on the psychology}]}`, { json: true, temperature: 0.9, timeoutMs: 38000, deadlineMs: 40000 });
+Reply with JSON only: {"hooks":[{"spoken":string,"onScreen":string,"visual": what the viewer sees in the first second,"type": one of the types,"modelledOn": the proof id in brackets you followed, or "","framework": the framework name used, or "","why": one sentence on the psychology}]}`, { json: true, temperature: 0.9, timeoutMs: 75000, deadlineMs: 90000 });
   const hooks = (parseJson<{ hooks?: Hook[] }>(raw).hooks ?? []).slice(0, 5);
   const byId = new Map(proofs.map((p) => [p.id, p]));
   const judged = await judgeHooks(hooks, input).catch(() => null);
@@ -326,7 +326,7 @@ How to apply them:
 - Mark the single peak beat. Make the final line the strongest, and let it loop back to the opening or invite a rewatch.
 - Speak at most about 2.6 words per second in total so it never feels rushed.
 - Never invent facts. No em dashes or en dashes.
-Reply with JSON only: {"title":string,"lengthSeconds":number,"emotion":string,"openLoop":{"question":string,"closedAtBeat": index of the beat that answers it},"peakBeat": index,"beats":[{"time":"0-3s","purpose":string,"spoken":string,"onScreen":string,"visual":string,"link":"" for the first beat, else "but" or "therefore","technique":string}],"ending": how it ends and loops,"sendReason": who the viewer would send this to and why,"caption":string}`, { json: true, temperature: 0.75, timeoutMs: 38000, deadlineMs: 40000 });
+Reply with JSON only: {"title":string,"lengthSeconds":number,"emotion":string,"openLoop":{"question":string,"closedAtBeat": index of the beat that answers it},"peakBeat": index,"beats":[{"time":"0-3s","purpose":string,"spoken":string,"onScreen":string,"visual":string,"link":"" for the first beat, else "but" or "therefore","technique":string}],"ending": how it ends and loops,"sendReason": who the viewer would send this to and why,"caption":string}`, { json: true, temperature: 0.75, timeoutMs: 75000, deadlineMs: 90000 });
   const script = parseJson<Script>(raw);
   if (!Array.isArray(script.beats) || !script.beats.length) throw new Error("The script came back empty. Try again.");
   const judged = await judgeScript(script, input).catch(() => null);
@@ -345,7 +345,7 @@ async function judgeHooks(hooks: Hook[], input: WriteInput): Promise<HookJudgeme
   const raw = await generate(`You are a strict critic, not the writer. For each opening hook of a ${input.platform} video about "${input.topic}", judge honestly.
 ${hooks.map((h, i) => `${i}. spoken: "${h.spoken}" | on screen: "${h.onScreen}" | visual: ${h.visual}`).join("\n")}
 For each: clearIn3s (would a stranger know the topic and why to stay within 3 seconds?), specific (names a concrete thing, person, place or outcome, not vague), curiosity (opens a question the viewer wants answered), sendable (a real person would send this to someone specific).
-Reply with JSON only: {"judgements":[{"clearIn3s":bool,"specific":bool,"curiosity":bool,"sendable":bool,"note": one short sentence on the biggest weakness}]}`, { json: true, temperature: 0.1, timeoutMs: 14000, deadlineMs: 15000, fast: true });
+Reply with JSON only: {"judgements":[{"clearIn3s":bool,"specific":bool,"curiosity":bool,"sendable":bool,"note": one short sentence on the biggest weakness}]}`, { json: true, temperature: 0.1, timeoutMs: 20000, deadlineMs: 22000, fast: true });
   return parseJson<{ judgements?: HookJudgement[] }>(raw).judgements ?? [];
 }
 
@@ -353,7 +353,7 @@ async function judgeScript(script: Script, input: WriteInput): Promise<ScriptJud
   const raw = await generate(`You are a strict critic, not the writer. Judge this ${input.platform} script about "${input.topic}".
 ${JSON.stringify({ openLoop: script.openLoop, beats: script.beats.map((b) => ({ spoken: b.spoken, visual: b.visual })), ending: script.ending })}
 payoffDelivered: is the opening question clearly answered by the end? highArousal: does it create awe, excitement, amusement or urgent concern rather than a flat mood? specific: concrete, not generic advice? sendable: would someone send it to a named friend? showsNotTells: do the visuals prove the points?
-Reply with JSON only: {"payoffDelivered":bool,"highArousal":bool,"specific":bool,"sendable":bool,"showsNotTells":bool,"note": one sentence on the biggest weakness}`, { json: true, temperature: 0.1, timeoutMs: 14000, deadlineMs: 15000, fast: true });
+Reply with JSON only: {"payoffDelivered":bool,"highArousal":bool,"specific":bool,"sendable":bool,"showsNotTells":bool,"note": one sentence on the biggest weakness}`, { json: true, temperature: 0.1, timeoutMs: 20000, deadlineMs: 22000, fast: true });
   return parseJson<ScriptJudgement>(raw);
 }
 
