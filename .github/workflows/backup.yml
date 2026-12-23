@@ -33,8 +33,14 @@ jobs:
           failed=""
           for name in AUTOMATIONS ACADEMY; do
             url="${!name}"
+            # Tolerate stray spaces, line breaks or quotes from pasting.
+            url=$(printf '%s' "$url" | tr -d '\r\n' | sed -e "s/^[[:space:]\"']*//" -e "s/[[:space:]\"']*$//")
             [ -n "$url" ] || { echo "Skipping $name: secret not set"; continue; }
-            case "$url" in postgres://*|postgresql://*) ;; *) echo "::error::$name secret is not a postgresql:// link"; failed="$failed $name"; continue;; esac
+            case "$url" in postgres://*|postgresql://*) ;; *)
+              # Describe the shape only; never print the value.
+              echo "::error::$name secret is not a postgresql:// link (length ${#url}; has @: $([[ $url == *@* ]] && echo yes || echo no); has PASTE_HERE: $([[ $url == *PASTE_HERE* ]] && echo yes || echo no); has pooler host: $([[ $url == *pooler.supabase.com* ]] && echo yes || echo no))"
+              failed="$failed $name"; continue;; esac
+            [[ $url == *PASTE_HERE* ]] && { echo "::error::$name secret still contains PASTE_HERE instead of the password"; failed="$failed $name"; continue; }
             # One database failing must never stop the others being saved.
             if /usr/lib/postgresql/18/bin/pg_dump "$url" --format=custom --no-owner --no-privileges -f "$name.dump"; then
               gpg --batch --yes --pinentry-mode loopback --passphrase "$PASS" --symmetric --cipher-algo AES256 -o "out/$name-$day.dump.gpg" "$name.dump"
