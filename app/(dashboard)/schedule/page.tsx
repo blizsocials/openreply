@@ -257,13 +257,13 @@ export default function SchedulePage() {
     setError(null);
     setNotice(null);
     if ((toInstagram || toFacebook) && !account) return setError(accounts.length ? "Choose a client account" : "This workspace has no Instagram account yet. Untick Instagram and Facebook to post to its other channels.");
-    const liOnly = !toInstagram && !toFacebook && chosenChannels.length > 0 && chosenChannels.every((id) => ["linkedin", "telegram"].includes(channels.find((c) => c.id === id)?.platform ?? ""));
+    const liOnly = !toInstagram && !toFacebook && chosenChannels.length > 0 && chosenChannels.every((id) => ["linkedin", "telegram", "threads"].includes(channels.find((c) => c.id === id)?.platform ?? ""));
     if (kind === "IMAGE" && !uploads.length && !(liOnly && caption.trim())) return setError(liOnly ? "Write the post text" : "Add at least one image");
     if (kind === "REEL" && !video) return setError("Upload a video first");
     const platforms = [toInstagram ? "instagram" : null, toFacebook ? "facebook" : null].filter(Boolean);
     const socialConnectionIds = chosenChannels.filter((id) => {
       const pl = channels.find((c) => c.id === id)?.platform;
-      return pl === "linkedin" || pl === "telegram" ? kind !== "REEL" : kind === "REEL";
+      return channelFits(pl, kind);
     });
     if (!platforms.length && !socialConnectionIds.length) return setError("Choose where to post");
     const toTiktok = socialConnectionIds.some((id) => channels.find((c) => c.id === id)?.platform === "tiktok");
@@ -342,10 +342,10 @@ export default function SchedulePage() {
                   .map((c) => (
                     <IconToggle
                       key={c.id}
-                      id={c.platform === "tiktok" ? "tiktok" : c.platform === "linkedin" ? "linkedin" : c.platform === "telegram" ? "telegram" : "youtube"}
-                      title={c.platform === "linkedin" || c.platform === "telegram" ? (kind === "REEL" ? `${c.platform === "telegram" ? "Telegram" : "LinkedIn"} posts text or images for now` : `${c.platform === "telegram" ? "Telegram" : "LinkedIn"}: ${c.name}`) : kind === "REEL" ? `${c.platform === "tiktok" ? "TikTok" : "YouTube"}: ${c.name}` : "Needs a video"}
-                      disabled={c.platform === "linkedin" || c.platform === "telegram" ? kind === "REEL" : kind !== "REEL"}
-                      on={(c.platform === "linkedin" || c.platform === "telegram" ? kind !== "REEL" : kind === "REEL") && chosenChannels.includes(c.id)}
+                      id={(["tiktok", "linkedin", "telegram", "threads"].includes(c.platform) ? c.platform : "youtube") as "tiktok" | "linkedin" | "telegram" | "threads" | "youtube"}
+                      title={channelFits(c.platform, kind) ? `${PLATFORM_NAME[c.platform] ?? c.platform}: ${c.name}` : c.platform === "linkedin" || c.platform === "telegram" ? `${PLATFORM_NAME[c.platform]} posts text or images for now` : "Needs a video"}
+                      disabled={!channelFits(c.platform, kind)}
+                      on={channelFits(c.platform, kind) && chosenChannels.includes(c.id)}
                       onClick={() => setChosenChannels((list) => (list.includes(c.id) ? list.filter((x) => x !== c.id) : [...list, c.id]))}
                     />
                   ))}
@@ -570,7 +570,7 @@ export default function SchedulePage() {
   );
 }
 
-function IconToggle({ id, title, on, onClick, disabled }: { id: "instagram" | "facebook" | "youtube" | "tiktok" | "linkedin" | "telegram"; title: string; on: boolean; onClick: () => void; disabled?: boolean }) {
+function IconToggle({ id, title, on, onClick, disabled }: { id: "instagram" | "facebook" | "youtube" | "tiktok" | "linkedin" | "telegram" | "threads"; title: string; on: boolean; onClick: () => void; disabled?: boolean }) {
   return (
     <button
       type="button"
@@ -588,6 +588,15 @@ function IconToggle({ id, title, on, onClick, disabled }: { id: "instagram" | "f
 }
 
 type Channel = { id: string; name: string; platform: string };
+
+const PLATFORM_NAME: Record<string, string> = { youtube: "YouTube", tiktok: "TikTok", linkedin: "LinkedIn", telegram: "Telegram", threads: "Threads" };
+
+/** Whether a connected channel can take this format: YouTube and TikTok need a video, LinkedIn and Telegram text or images, Threads any. */
+function channelFits(platform: string | undefined, kind: string) {
+  if (platform === "threads") return true;
+  if (platform === "linkedin" || platform === "telegram") return kind !== "REEL";
+  return kind === "REEL";
+}
 
 /** A link to the published post on each platform that gives one. */
 function postLinks(post: Post, channelOf: Map<string, Channel>): Array<{ href: string; label: string }> {
@@ -616,7 +625,7 @@ function PostRow({ post, who, channelOf, onCancel, onRetry }: { post: Post; who:
         <span className="flex flex-wrap items-center gap-1.5 text-sm font-semibold">
           {who} · {new Date(post.scheduledAt).toLocaleString()}
           {(post.platforms ?? []).map((p) => <PlatformIcon key={p} id={p === "facebook" ? "facebook" : "instagram"} size={16} />)}
-          {[...new Set((post.socialConnectionIds ?? []).map((id) => channelOf.get(id)?.platform).filter((pl): pl is "youtube" | "tiktok" | "linkedin" | "telegram" => pl === "youtube" || pl === "tiktok" || pl === "linkedin" || pl === "telegram"))].map((pl) => (
+          {[...new Set((post.socialConnectionIds ?? []).map((id) => channelOf.get(id)?.platform).filter((pl): pl is "youtube" | "tiktok" | "linkedin" | "telegram" | "threads" => pl === "youtube" || pl === "tiktok" || pl === "linkedin" || pl === "telegram" || pl === "threads"))].map((pl) => (
             <PlatformIcon key={pl} id={pl} size={16} />
           ))}
         </span>

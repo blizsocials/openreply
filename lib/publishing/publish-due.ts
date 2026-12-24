@@ -5,6 +5,7 @@ import { decryptToken } from "@/lib/meta/oauth";
 import { decodeFacebookLoginToken, metaFetch } from "@/lib/meta/facebook-login";
 import { uploadToYoutube, setYoutubeThumbnail } from "@/lib/connect/youtube";
 import { postToTiktok, type TiktokSettings } from "@/lib/connect/tiktok";
+import { postToThreads } from "@/lib/connect/threads";
 import { telegramToken, telegramPublish } from "@/lib/connect/telegram";
 import { linkedinAccessToken, linkedinPublish } from "@/lib/connect/linkedin";
 import { alertPostFailed } from "@/lib/publishing/alerts";
@@ -124,6 +125,10 @@ async function publishOne(postId: string) {
       const imageUrls = post.mediaAssetIds.map((id: string) => `${getBaseUrl()}/api/media/${id}`);
       const liToken = await linkedinAccessToken(connection.id);
       done[connectionId] = await linkedinPublish(liToken, connection.externalId, post.caption, { imageUrls });
+    }
+    if (connection.platform === "threads") {
+      const images = post.mediaKind === "REEL" ? [] : post.mediaAssetIds.map((id: string) => `${getBaseUrl()}/api/media/${id}`);
+      done[connectionId] = await postToThreads(connection.id, post.caption, { images, video: post.mediaKind === "REEL" ? post.videoUrl : null });
     }
     if (connection.platform === "telegram") {
       if (post.mediaKind === "REEL") throw new Error("Telegram video posting is not switched on yet; post text or images");

@@ -125,15 +125,18 @@ export default function ClientsPage() {
 
       {message && <p role="status" className="panel p-4 text-sm font-semibold">{message}</p>}
 
-      <section className="panel p-5 flex flex-col gap-4">
-        <h2 className="text-lg font-semibold">Create a connect link</h2>
-        <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
-          <label className="flex flex-col gap-2 text-sm font-semibold">
+      <section className="panel grid gap-0 overflow-hidden p-0 lg:grid-cols-[1.35fr_1fr]">
+        <div className="flex flex-col gap-4 p-5 sm:p-6">
+          <div>
+            <h2 className="text-lg font-semibold">Send a client their connect link</h2>
+            <p className="mt-1 text-sm text-muted">They open it on their own phone or laptop and sign in to each platform themselves, so you never handle their passwords.</p>
+          </div>
+          <label className="flex flex-col gap-1.5 text-sm font-semibold">
             Client name
             <input value={name} onChange={(e) => setName(e.target.value)} className={field} placeholder="e.g. Schoolhub" />
           </label>
-          <label className="flex flex-col gap-2 text-sm font-semibold">
-            Their Instagram (optional)
+          <label className="flex flex-col gap-1.5 text-sm font-semibold">
+            Their Instagram <span className="font-normal text-muted">(optional, links their other accounts to it)</span>
             <select value={igId} onChange={(e) => setIgId(e.target.value)} className={field}>
               <option value="">Not on Instagram yet</option>
               {accounts.map((a) => (
@@ -141,25 +144,34 @@ export default function ClientsPage() {
               ))}
             </select>
           </label>
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" disabled={busy || !name.trim()} onClick={() => void createLink()} className="h-11 rounded-xl px-6 text-sm font-bold disabled:opacity-40" style={{ background: YELLOW, color: BLACK }}>
+              Create link
+            </button>
+            <p className="text-xs text-muted">Valid for 7 days.</p>
+          </div>
         </div>
-        <div className="flex flex-wrap gap-3 items-center">
-          <button type="button" disabled={busy} onClick={() => void createLink()} className="rounded-xl px-5 py-3 text-sm font-bold disabled:opacity-50" style={{ background: YELLOW, color: BLACK }}>
-            Create link
-          </button>
-          <a href="/api/connect/youtube/start" className="rounded-xl px-5 py-3 text-sm font-semibold border border-border bg-surface">
-            Connect a YouTube channel myself
-          </a>
-          <a href="/api/connect/tiktok/start" className="rounded-xl px-5 py-3 text-sm font-semibold border border-border bg-surface">
-            Connect a TikTok account myself
-          </a>
-          <a href="/api/connect/pinterest/start" className="rounded-xl px-5 py-3 text-sm font-semibold border border-border bg-surface">
-            Connect a Pinterest account myself
-          </a>
-          <a href="/api/connect/linkedin/start" className="rounded-xl px-5 py-3 text-sm font-semibold border border-border bg-surface">
-            Connect a LinkedIn account myself
-          </a>
+
+        <div className="flex flex-col gap-3 border-t border-border bg-[#FAFAF7] p-5 sm:p-6 lg:border-l lg:border-t-0">
+          <div>
+            <h3 className="text-sm font-semibold">Or connect an account yourself</h3>
+            <p className="mt-1 text-xs text-muted">For accounts you already manage and can sign in to.</p>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {([
+              ["youtube", "YouTube", "/api/connect/youtube/start"],
+              ["tiktok", "TikTok", "/api/connect/tiktok/start"],
+              ["pinterest", "Pinterest", "/api/connect/pinterest/start"],
+              ["linkedin", "LinkedIn", "/api/connect/linkedin/start"],
+            ] as const).map(([id, label, href]) => (
+              <a key={id} href={href} className="group flex items-center gap-2.5 rounded-xl border border-border bg-white px-3 py-2.5 text-sm font-semibold transition-colors hover:border-[#0E0E0E]">
+                <PlatformIcon id={id} size={20} />
+                <span className="flex-1">{label}</span>
+                <span aria-hidden className="text-muted transition-transform group-hover:translate-x-0.5">›</span>
+              </a>
+            ))}
+          </div>
         </div>
-        <p className="text-xs text-muted">Links stay valid for 7 days. The client signs in to each platform themselves.</p>
       </section>
 
       {links.filter((l) => l.clientName === "Review Test Client").map((l) => {

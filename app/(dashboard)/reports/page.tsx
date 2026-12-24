@@ -103,7 +103,7 @@ export default function ReportsPage() {
       const list = p?.data?.instagramAccounts ?? [];
       setAccounts(list);
       const names = new Set(((c?.success ? c.data.connections : []) as Array<{ platform: string; name: string; clientName: string; instagramAccountId: string | null }>)
-        .filter((x) => !x.instagramAccountId && ["linkedin", "youtube", "pinterest"].includes(x.platform))
+        .filter((x) => !x.instagramAccountId && ["linkedin", "youtube", "pinterest", "threads"].includes(x.platform))
         .map((x) => x.clientName || x.name));
       const conns = [...names].map((n) => ({ id: `conn:${n}`, label: n }));
       setPages(conns);
@@ -178,7 +178,7 @@ export default function ReportsPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2 print:hidden">
-        <select value={client} onChange={(e) => { const v = e.target.value; setClient(v); if (v.startsWith("conn:")) { if (!["youtube", "linkedin", "pinterest"].includes(platform)) setPlatform("youtube"); } else writeClient(v); }} className="h-9 rounded-lg border border-border bg-white px-3 text-sm font-semibold">
+        <select value={client} onChange={(e) => { const v = e.target.value; setClient(v); if (v.startsWith("conn:")) { if (!["youtube", "linkedin", "pinterest", "threads"].includes(platform)) setPlatform("youtube"); } else writeClient(v); }} className="h-9 rounded-lg border border-border bg-white px-3 text-sm font-semibold">
           {accounts.map((x) => <option key={x.id} value={x.id}>@{x.username}</option>)}
           {pages.map((x) => <option key={x.id} value={x.id}>{x.label}, no Instagram</option>)}
         </select>
@@ -210,7 +210,7 @@ export default function ReportsPage() {
 
         <div className="space-y-4 p-4 sm:p-6">
           <div className="flex flex-wrap gap-2 print:hidden">
-            {[["instagram", "Instagram"], ["facebook", "Facebook"], ["tiktok", "TikTok"], ["youtube", "YouTube"], ["linkedin", "LinkedIn"], ["x", "X"], ["pinterest", "Pinterest"]].map(([id, nm]) => (
+            {[["instagram", "Instagram"], ["facebook", "Facebook"], ["tiktok", "TikTok"], ["youtube", "YouTube"], ["linkedin", "LinkedIn"], ["threads", "Threads"], ["x", "X"], ["pinterest", "Pinterest"]].map(([id, nm]) => (
               <button key={id} type="button" onClick={() => setPlatform(id)} className="flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold" style={platform === id ? { background: "#0E0E0E", color: "#fff", borderColor: "#0E0E0E" } : { borderColor: "var(--color-border, #E8E6DF)" }}>
                 <PlatformIcon id={id as never} size={14} />{nm}
               </button>
@@ -222,6 +222,8 @@ export default function ReportsPage() {
 
           {platform === "paid" ? (
             <PaidAdsReport from={range.from} to={range.to} prevFrom={prev.from} prevTo={prev.to} rangeLabel={label(range)} />
+          ) : platform === "threads" ? (
+            <ThreadsReport client={client} range={range} prev={prev} rangeLabel={label(range)} prevLabel={label(prev)} />
           ) : platform === "pinterest" ? (
             <PinterestReport client={client} range={range} prev={prev} rangeLabel={label(range)} prevLabel={label(prev)} />
           ) : platform === "linkedin" ? (
@@ -647,6 +649,47 @@ function PinterestReport({ client, range, prev, rangeLabel, prevLabel }: { clien
             ))}
           </div>
         )}
+      </Block>
+    </div>
+  );
+}
+
+type ThreadsResults = { followers: number | null; views: number; likes: number; replies: number; reposts: number; quotes: number };
+
+function ThreadsReport({ client, range, prev, rangeLabel, prevLabel }: { client: string; range: Range; prev: Range; rangeLabel: string; prevLabel: string }) {
+  const [now, setNow] = useState<{ name: string; results: ThreadsResults } | null>(null);
+  const [before, setBefore] = useState<ThreadsResults | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(true);
+  useEffect(() => {
+    if (!client) return;
+    let live = true;
+    const get = (r: Range) => fetch(`/api/threads/report?${clientQuery(client)}&since=${r.from}&until=${r.to}`).then((x) => x.json());
+    void Promise.resolve().then(() => { setBusy(true); setErr(null); });
+    Promise.all([get(range), get(prev)])
+      .then(([a, b]) => {
+        if (!live) return;
+        if (!a.success) { setErr(a.error ?? "Could not load Threads"); setNow(null); return; }
+        setNow(a.data);
+        setBefore(b.success ? b.data.results : null);
+      })
+      .catch(() => live && setErr("Could not load Threads"))
+      .finally(() => live && setBusy(false));
+    return () => { live = false; };
+  }, [client, range, prev]);
+  if (err) return <p className="rounded-xl border border-dashed border-border p-6 text-sm text-muted">{err}</p>;
+  if (busy || !now) return <p className="p-6 text-sm text-muted">Loading the Threads report…</p>;
+  const o = now.results;
+  return (
+    <div className="space-y-4">
+      <p className="rounded-xl bg-[#F4F4F4] p-3 text-xs text-[#333]">Threads profile: {now.name}. Results come straight from Threads insights. {rangeLabel} compared with {prevLabel}.</p>
+      <Block title="Threads">
+        <Metric label="Followers" value={o.followers} note="Threads shares followers once the profile has some" />
+        <Metric label="Profile views" value={o.views} prev={before?.views ?? null} />
+        <Metric label="Likes" value={o.likes} prev={before?.likes ?? null} />
+        <Metric label="Replies" value={o.replies} prev={before?.replies ?? null} />
+        <Metric label="Reposts" value={o.reposts} prev={before?.reposts ?? null} />
+        <Metric label="Quotes" value={o.quotes} prev={before?.quotes ?? null} />
       </Block>
     </div>
   );

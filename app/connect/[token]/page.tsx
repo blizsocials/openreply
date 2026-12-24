@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/client";
 import { PlatformIcon, PLATFORMS as LOGOS, type PlatformId } from "@/components/platform-icon";
+import { threadsConfigured } from "@/lib/connect/threads";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Connect your accounts · Blizsocials", robots: { index: false } };
@@ -12,7 +13,7 @@ const PLATFORMS = [
   { id: "pinterest", name: "Pinterest", note: "Sign in to Pinterest, then approve read-only access for reports.", ready: true },
   { id: "tiktok", name: "TikTok", note: "Sign in to TikTok, then approve posting.", ready: true },
   { id: "linkedin", name: "LinkedIn", note: "Sign in as an admin of your Company Page, then approve.", ready: true },
-  { id: "threads", name: "Threads", note: "Coming soon", ready: false },
+  { id: "threads", name: "Threads", note: "Sign in to Threads, then approve posting and insights.", ready: threadsConfigured() },
   { id: "snapchat", name: "Snapchat", note: "Coming soon", ready: false },
   { id: "x", name: "X", note: "Coming soon", ready: false },
 ] as const;
@@ -44,7 +45,7 @@ export default async function ConnectPage({
         select: { platform: true, name: true },
       })
     : [];
-  const status = query.youtube ?? query.tiktok ?? query.pinterest ?? (query.error === "expired" ? "expired" : undefined);
+  const status = query.youtube ?? query.tiktok ?? query.pinterest ?? query.threads ?? (query.error === "expired" ? "expired" : undefined);
 
   return (
     <main style={{ minHeight: "100vh", background: "#F4F3EF", padding: "40px 20px", fontFamily: "var(--font-montserrat), sans-serif", color: "#121212" }}>
