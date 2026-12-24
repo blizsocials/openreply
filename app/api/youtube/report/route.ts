@@ -6,7 +6,7 @@ import { getYoutubeReport } from "@/lib/connect/youtube";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-// GET ?instagramAccountId=…&since=…&until=… → the YouTube channel linked to that client.
+// GET ?instagramAccountId=… (or ?clientName=… for a client with no Instagram)&since=…&until=… → the YouTube channel linked to that client.
 export async function GET(request: NextRequest) {
   const sp = request.nextUrl.searchParams;
   const workspaceId = await getCurrentWorkspaceId();
@@ -17,7 +17,9 @@ export async function GET(request: NextRequest) {
   const ig = igId ? await prisma.instagramAccount.findFirst({ where: { id: igId, workspaceId }, select: { username: true } }) : null;
   const all = (await prisma.socialConnection.findMany({ where: { workspaceId, platform: "youtube" } })) as Array<{ id: string; instagramAccountId: string | null; clientName: string; name: string }>;
   const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
-  const conn = all.find((c) => c.instagramAccountId === igId) ?? (ig ? all.find((c) => norm(c.clientName) === norm(ig.username) || norm(c.name) === norm(ig.username)) : undefined);
+  // A client with no Instagram account is chosen by its client name.
+  const clientName = sp.get("clientName");
+  const conn = clientName ? all.find((c) => !c.instagramAccountId && (c.clientName || c.name) === clientName) : all.find((c) => c.instagramAccountId === igId) ?? (ig ? all.find((c) => norm(c.clientName) === norm(ig.username) || norm(c.name) === norm(ig.username)) : undefined);
   if (!conn) return NextResponse.json({ success: false, error: "No YouTube channel is connected for this client yet. Send them a connect link from Clients." }, { status: 404 });
   try {
     return NextResponse.json({ success: true, data: await getYoutubeReport(conn.id, since, until) }, { headers: { "Cache-Control": "private, max-age=600" } });
