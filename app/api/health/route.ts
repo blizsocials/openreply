@@ -105,7 +105,41 @@ async function checkSchedule(): Promise<HealthCheck & { overdue?: number }> {
   }
 }
 
+/**
+ * How fresh the daily data is, as ages only (no data leaves here). This is
+ * information for Diagnostics and the uptime check, never a reason to report
+ * the app as down: a stale table means a nightly job needs a look.
+ */
+async function checkData() {
+  const hours = (d: Date | null | undefined) => (d ? Math.round((Date.now() - new Date(d).getTime()) / 3600_000) : null);
+  try {
+    const [reach, followers, results, queued, oldestQueued, lastSent] = await Promise.all([
+      prisma.accountDailyReach.findFirst({ orderBy: { date: "desc" }, select: { date: true } }),
+      prisma.followerSnapshot.findFirst({ orderBy: { date: "desc" }, select: { date: true } }),
+      prisma.$queryRaw<{ at: Date | null }[]>`SELECT max(fetched_at) AS at FROM growth.post_results`.catch(() => [{ at: null }]),
+      prisma.emailSend.count({ where: { status: "QUEUED" } }),
+      prisma.emailCampaign.findFirst({ where: { status: "SENDING" }, orderBy: { sentAt: "asc" }, select: { sentAt: true } }).catch(() => null),
+      prisma.emailSend.findFirst({ where: { sentAt: { not: null } }, orderBy: { sentAt: "desc" }, select: { sentAt: true } }),
+    ]);
+    const ages = {
+      dailyReachHours: hours(reach?.date),
+      followersHours: hours(followers?.date),
+      postResultsHours: hours(results[0]?.at),
+      emailsWaiting: queued,
+      emailSendingSinceHours: hours(oldestQueued?.sentAt),
+      lastEmailSentHours: hours(lastSent?.sentAt),
+    };
+    // Daily jobs: more than 2 days old means one has stopped.
+    // Daily tables hold a date (midnight) and Instagram's insights run a day behind, so allow 3 days.
+    const stale = [ages.dailyReachHours, ages.followersHours].some((h) => h != null && h > 74) || (ages.postResultsHours ?? 0) > 50 || (queued > 0 && (ages.emailSendingSinceHours ?? 0) > 26);
+    return { status: stale ? ("stale" as const) : ("ok" as const), ...ages };
+  } catch (error) {
+    return { status: "unknown" as const, detail: error instanceof Error ? error.message : "Data check failed" };
+  }
+}
+
 export async function GET() {
+  const dataCheck = checkData();
   const [database, redis, queue, worker, schedule] = await Promise.all([
     checkDatabase(),
     checkRedis(),
@@ -135,6 +169,7 @@ export async function GET() {
         queue,
         worker,
         schedule,
+        data: await dataCheck,
       },
     },
     { status: healthy ? 200 : 503 }
