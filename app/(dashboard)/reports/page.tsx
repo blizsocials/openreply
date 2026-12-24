@@ -103,7 +103,7 @@ export default function ReportsPage() {
       const list = p?.data?.instagramAccounts ?? [];
       setAccounts(list);
       const names = new Set(((c?.success ? c.data.connections : []) as Array<{ platform: string; name: string; clientName: string; instagramAccountId: string | null }>)
-        .filter((x) => !x.instagramAccountId && (x.platform === "linkedin" || x.platform === "youtube"))
+        .filter((x) => !x.instagramAccountId && ["linkedin", "youtube", "pinterest"].includes(x.platform))
         .map((x) => x.clientName || x.name));
       const conns = [...names].map((n) => ({ id: `conn:${n}`, label: n }));
       setPages(conns);
@@ -178,7 +178,7 @@ export default function ReportsPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2 print:hidden">
-        <select value={client} onChange={(e) => { const v = e.target.value; setClient(v); if (v.startsWith("conn:")) { if (!["youtube", "linkedin"].includes(platform)) setPlatform("youtube"); } else writeClient(v); }} className="h-9 rounded-lg border border-border bg-white px-3 text-sm font-semibold">
+        <select value={client} onChange={(e) => { const v = e.target.value; setClient(v); if (v.startsWith("conn:")) { if (!["youtube", "linkedin", "pinterest"].includes(platform)) setPlatform("youtube"); } else writeClient(v); }} className="h-9 rounded-lg border border-border bg-white px-3 text-sm font-semibold">
           {accounts.map((x) => <option key={x.id} value={x.id}>@{x.username}</option>)}
           {pages.map((x) => <option key={x.id} value={x.id}>{x.label}, no Instagram</option>)}
         </select>
@@ -222,6 +222,8 @@ export default function ReportsPage() {
 
           {platform === "paid" ? (
             <PaidAdsReport from={range.from} to={range.to} prevFrom={prev.from} prevTo={prev.to} rangeLabel={label(range)} />
+          ) : platform === "pinterest" ? (
+            <PinterestReport client={client} range={range} prev={prev} rangeLabel={label(range)} prevLabel={label(prev)} />
           ) : platform === "linkedin" ? (
             <LinkedinReport client={client} range={range} prev={prev} rangeLabel={label(range)} prevLabel={label(prev)} />
           ) : pageOnly && platform !== "youtube" ? (
@@ -568,6 +570,83 @@ function LinkedinReport({ client, range, prev, rangeLabel, prevLabel }: { client
         <Metric label="Reactions" value={o.reactions} prev={before?.reactions ?? null} />
         <Metric label="Comments" value={o.comments} prev={before?.comments ?? null} />
         <Metric label="Shares" value={o.shares} prev={before?.shares ?? null} />
+      </Block>
+    </div>
+  );
+}
+
+type PinterestOrganic = { impressions: number; engagements: number; saves: number; pinClicks: number; outboundClicks: number };
+type PinterestPaid = { adAccount: string; currency: string; spend: number; impressions: number; clicks: number; outboundClicks: number; saves: number };
+type PinterestData = { name: string; organic: PinterestOrganic | null; paid: PinterestPaid[]; note: string | null; boards: number; pins: Array<{ id: string; title: string; board: string; createdAt: string | null; link: string; image: string | null }> };
+
+function PinterestReport({ client, range, prev, rangeLabel, prevLabel }: { client: string; range: Range; prev: Range; rangeLabel: string; prevLabel: string }) {
+  const [now, setNow] = useState<PinterestData | null>(null);
+  const [before, setBefore] = useState<PinterestOrganic | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(true);
+  useEffect(() => {
+    if (!client) return;
+    let live = true;
+    const get = (r: Range) => fetch(`/api/pinterest/report?${clientQuery(client)}&since=${r.from}&until=${r.to}`).then((x) => x.json());
+    void Promise.resolve().then(() => { setBusy(true); setErr(null); });
+    Promise.all([get(range), get(prev)])
+      .then(([a, b]) => {
+        if (!live) return;
+        if (!a.success) { setErr(a.error ?? "Could not load Pinterest"); setNow(null); return; }
+        setNow(a.data);
+        setBefore(b.success ? b.data.organic : null);
+      })
+      .catch(() => live && setErr("Could not load Pinterest"))
+      .finally(() => live && setBusy(false));
+    return () => { live = false; };
+  }, [client, range, prev]);
+  if (err) return <p className="rounded-xl border border-dashed border-border p-6 text-sm text-muted">{err}</p>;
+  if (busy || !now) return <p className="p-6 text-sm text-muted">Loading the Pinterest report…</p>;
+  const o = now.organic;
+  return (
+    <div className="space-y-4">
+      <p className="rounded-xl bg-[#FFF1F1] p-3 text-xs text-[#9B2B2B]">Pinterest account: {now.name}. Organic and paid results are read separately and never added together. {rangeLabel} compared with {prevLabel}.</p>
+      {now.note && <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800">Organic results could not be read: {now.note}</p>}
+      <Block title="Pinterest organic">
+        <Metric label="Impressions" value={o?.impressions ?? null} prev={before?.impressions ?? null} />
+        <Metric label="Engagements" value={o?.engagements ?? null} prev={before?.engagements ?? null} />
+        <Metric label="Saves" value={o?.saves ?? null} prev={before?.saves ?? null} />
+        <Metric label="Pin clicks" value={o?.pinClicks ?? null} prev={before?.pinClicks ?? null} />
+        <Metric label="Outbound clicks" value={o?.outboundClicks ?? null} prev={before?.outboundClicks ?? null} />
+      </Block>
+      <Block title="Pinterest paid, per ad account" cols={1}>
+        {now.paid.length === 0 ? (
+          <p className="px-4 py-3 text-sm text-muted">No Pinterest ad account is linked to this Pinterest account, so there is no paid activity to report.</p>
+        ) : now.paid.map((p) => (
+          <div key={p.adAccount} className="grid grid-cols-2 gap-1 px-4 py-3 text-sm sm:grid-cols-6">
+            <b className="col-span-2 sm:col-span-1">{p.adAccount}</b>
+            <span>Spend {p.currency} {fmt(Math.round(p.spend * 100) / 100)}</span>
+            <span>Impressions {fmt(p.impressions)}</span>
+            <span>Clicks {fmt(p.clicks)}</span>
+            <span>Outbound {fmt(p.outboundClicks)}</span>
+            <span>Saves {fmt(p.saves)}</span>
+          </div>
+        ))}
+      </Block>
+      <Block title={`Latest Pins (${now.boards} board${now.boards === 1 ? "" : "s"})`} cols={1}>
+        {now.pins.length === 0 ? (
+          <p className="px-4 py-3 text-sm text-muted">This account has no Pins yet.</p>
+        ) : (
+          <div className="grid gap-3 p-4 sm:grid-cols-3">
+            {now.pins.map((p) => (
+              <a key={p.id} href={p.link} target="_blank" rel="noopener noreferrer" className="flex gap-3 rounded-xl border border-border p-2 hover:bg-[#FAFAF7]">
+                {p.image ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={p.image} alt="" className="h-16 w-12 shrink-0 rounded-md object-cover" />
+                ) : <span className="h-16 w-12 shrink-0 rounded-md bg-[#F1EFE8]" />}
+                <span className="min-w-0 text-xs">
+                  <b className="line-clamp-2">{p.title}</b>
+                  <span className="mt-1 block text-muted">{[p.board, p.createdAt ? new Date(p.createdAt).toLocaleDateString() : ""].filter(Boolean).join(", ")}</span>
+                </span>
+              </a>
+            ))}
+          </div>
+        )}
       </Block>
     </div>
   );

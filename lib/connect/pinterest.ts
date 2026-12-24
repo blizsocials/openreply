@@ -132,3 +132,27 @@ export async function pinterestPaid(token: string, since: string, until: string)
   }
   return out;
 }
+
+export type PinterestPin = { id: string; title: string; board: string; createdAt: string | null; link: string; image: string | null };
+
+/** The latest Pins on the connected account with their board names (pins:read, boards:read). */
+export async function pinterestRecentPins(token: string, limit = 6): Promise<{ boards: number; pins: PinterestPin[] }> {
+  type Board = { id: string; name: string };
+  type Pin = { id: string; title?: string; description?: string; board_id?: string; created_at?: string; media?: { images?: Record<string, { url?: string }> } };
+  const [boards, pins] = await Promise.all([
+    pinterestGet<{ items?: Board[] }>("/boards", token, { page_size: "100" }).catch(() => ({ items: [] as Board[] })),
+    pinterestGet<{ items?: Pin[] }>("/pins", token, { page_size: String(limit) }).catch(() => ({ items: [] as Pin[] })),
+  ]);
+  const boardName = new Map((boards.items ?? []).map((b) => [b.id, b.name]));
+  return {
+    boards: boards.items?.length ?? 0,
+    pins: (pins.items ?? []).slice(0, limit).map((p) => ({
+      id: p.id,
+      title: (p.title || p.description || "Untitled Pin").slice(0, 120),
+      board: (p.board_id && boardName.get(p.board_id)) || "",
+      createdAt: p.created_at ?? null,
+      link: `https://www.pinterest.com/pin/${p.id}/`,
+      image: p.media?.images?.["236x"]?.url ?? p.media?.images?.["150x150"]?.url ?? null,
+    })),
+  };
+}
