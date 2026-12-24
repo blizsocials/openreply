@@ -637,6 +637,8 @@ model EmailSender {
   dailyLimit         Int       @default(300)
   sentToday          Int       @default(0)
   sentDay            String    @default("")
+  /// First day this sender sent a campaign email; drives the warm-up ramp.
+  warmupStartedAt    DateTime?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
@@ -667,6 +669,8 @@ model EmailCampaign {
 
   @@index([workspaceId, status])
   @@index([status, scheduledAt])
+  /// Why the automatic brakes paused this campaign, shown to the team.
+  pausedReason       String?
 }
 
 model EmailSend {

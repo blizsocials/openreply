@@ -145,6 +145,7 @@ function ImportContacts({ clients, defaultClient, onDone }: { clients: { id: str
   const [client, setClient] = useState(defaultClient);
   const [tags, setTags] = useState("");
   const [consent, setConsent] = useState(false);
+  const [consentSource, setConsentSource] = useState("");
   const [wa, setWa] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -155,13 +156,14 @@ function ImportContacts({ clients, defaultClient, onDone }: { clients: { id: str
         <ClientSelect clients={clients} value={client} onChange={setClient} all="No client" />
         <input placeholder="Tags for everyone in this file" value={tags} onChange={(e) => setTags(e.target.value)} className="h-9 rounded-lg border border-border px-2" />
         <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> These people agreed to emails</label>
+        {consent && <input placeholder="Where did they agree? e.g. website signup form, event register" value={consentSource} onChange={(e) => setConsentSource(e.target.value)} className="h-9 min-w-[280px] flex-1 rounded-lg border border-border px-2" />}
         <label className="flex items-center gap-1.5 text-xs"><input type="checkbox" checked={wa} onChange={(e) => setWa(e.target.checked)} /> These people agreed to WhatsApp</label>
       </div>
       <input type="file" accept=".csv,text/csv" disabled={busy} onChange={async (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
         setBusy(true); setErr(null);
-        try { const r = await api<{ imported: number }>("/api/contacts/import", { csv: await file.text(), instagramAccountId: client, tags: tags.split(","), emailConsent: consent, whatsappOptIn: wa }); onDone(r.imported); }
+        try { const r = await api<{ imported: number }>("/api/contacts/import", { csv: await file.text(), instagramAccountId: client, tags: tags.split(","), emailConsent: consent, consentSource, whatsappOptIn: wa }); onDone(r.imported); }
         catch (x) { setErr(x instanceof Error ? x.message : "Import failed"); } finally { setBusy(false); }
       }} />
       {busy && <p className="text-muted">Importing…</p>}

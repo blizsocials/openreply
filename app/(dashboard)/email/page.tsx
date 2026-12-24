@@ -10,7 +10,7 @@ import { EMAIL_TEMPLATES } from "@/lib/growth/email-templates";
 import { api, Box, ClientSelect, Ghost, Msg, Stat, Tabs, useClients, useLoad, when, Yellow } from "@/components/growth/ui";
 import { type Block, renderEmail } from "@/lib/growth/email-render";
 
-type Campaign = { id: string; name: string; subject: string; preheader: string; status: string; instagramAccountId: string | null; senderId: string | null; audienceTags: string[]; blocks: Block[]; total: number; sent: number; failed: number; opens: number; clicks: number; unsubscribes: number; scheduledAt: string | null; sentAt: string | null; createdAt: string };
+type Campaign = { id: string; name: string; subject: string; preheader: string; status: string; instagramAccountId: string | null; senderId: string | null; audienceTags: string[]; blocks: Block[]; total: number; sent: number; failed: number; opens: number; clicks: number; unsubscribes: number; scheduledAt: string | null; sentAt: string | null; createdAt: string; pausedReason?: string | null };
 type Sender = { id: string; label: string; fromName: string; fromEmail: string; provider: string; dailyLimit: number; sentToday: number; sentDay: string; instagramAccountId: string | null };
 const TABS = [["campaigns", "Campaigns"], ["templates", "Templates"], ["senders", "Sending setup"], ["forms", "Signup forms"]] as const;
 type Tab = (typeof TABS)[number][0];
@@ -232,6 +232,7 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
         {(c.status === "SENDING" || c.status === "SCHEDULED") && <Ghost onClick={() => api(`/api/email/campaigns/${id}`, undefined, "DELETE").then(() => { setC(null); reload(); })}>Pause</Ghost>}
         {c.status === "PAUSED" && <Yellow onClick={() => api(`/api/email/campaigns/${id}/send`, {}).then(() => { setC(null); reload(); })}>Resume</Yellow>}
       </div>
+      {c.status === "PAUSED" && c.pausedReason && <p className="rounded-xl border border-[#EA580C] bg-[#FFF1E7] p-3 text-sm">{c.pausedReason}</p>}
       {note && <p className="rounded-xl bg-[#FFFBE3] p-3 text-sm">{note}</p>}
 
       {!draft && (

@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import nodemailer from "nodemailer";
+import { addressProblem, BRAKE_MIN, BRAKE_RATE, HARD_BOUNCE, warmupCap } from "@/lib/growth/email-safety";
 import { prisma } from "@/lib/db/client";
 import { decryptToken } from "@/lib/meta/oauth";
 
@@ -56,7 +57,7 @@ export async function queueCampaign(workspaceId: string, campaignId: string, sch
     skipDuplicates: true,
   });
   const total = await prisma.emailSend.count({ where: { campaignId } });
-  await prisma.emailCampaign.update({ where: { id: campaignId }, data: { total, status: scheduledAt && scheduledAt > new Date() ? "SCHEDULED" : "SENDING", scheduledAt: scheduledAt ?? new Date() } });
+  await prisma.emailCampaign.update({ where: { id: campaignId }, data: { total, pausedReason: null, status: scheduledAt && scheduledAt > new Date() ? "SCHEDULED" : "SENDING", scheduledAt: scheduledAt ?? new Date() } });
   return { total };
 }
 
@@ -85,8 +86,14 @@ export async function processEmailQueue() {
       sender = pool.find((x) => roomOf(x) > 0) ?? chosen;
     }
     const usedToday = sender.sentDay === day ? sender.sentToday : 0;
-    const room = roomOf(sender);
-    if (!room) continue; // every sender for this address is at its daily limit; carries on tomorrow
+    // Warm-up: the whole from-address (every sender sharing it) has a daily
+    // ceiling that grows each day, so the domain never jumps from nothing to
+    // thousands in one day.
+    const family = await prisma.emailSender.findMany({ where: { workspaceId: c.workspaceId, fromEmail: sender.fromEmail, instagramAccountId: sender.instagramAccountId }, select: { sentDay: true, sentToday: true, warmupStartedAt: true } });
+    const familyToday = family.reduce((n, x) => n + (x.sentDay === day ? x.sentToday : 0), 0);
+    const started = family.map((x) => x.warmupStartedAt).filter((x): x is Date => !!x).sort((a, b) => a.getTime() - b.getTime())[0] ?? null;
+    const room = Math.min(roomOf(sender), Math.max(0, warmupCap(started) - familyToday));
+    if (!room) continue; // today's sending (daily limits or warm-up) is used up; carries on tomorrow
     const batch = await prisma.emailSend.findMany({ where: { campaignId: c.id, status: "QUEUED" }, take: Math.min(room, 40) });
     if (!batch.length) {
       await prisma.emailCampaign.update({ where: { id: c.id }, data: { status: "SENT", sentAt: c.sentAt ?? new Date() } });
@@ -98,6 +105,12 @@ export async function processEmailQueue() {
       const contact = await prisma.contact.findUnique({ where: { id: s.contactId }, select: { name: true, emailStatus: true } });
       if (contact?.emailStatus !== "subscribed") {
         await prisma.emailSend.update({ where: { id: s.id }, data: { status: "SKIPPED" } });
+        continue;
+      }
+      const problem = await addressProblem(s.email);
+      if (problem) {
+        await prisma.emailSend.update({ where: { id: s.id }, data: { status: "SKIPPED", error: problem } });
+        await prisma.contact.update({ where: { id: s.contactId }, data: { emailStatus: "invalid" } }).catch(() => {});
         continue;
       }
       const unsub = `${APP_URL}/e/u/${s.token}`;
@@ -124,12 +137,22 @@ export async function processEmailQueue() {
           break;
         }
         await prisma.emailSend.update({ where: { id: s.id }, data: { status: "FAILED", error: message.slice(0, 300) } });
+        // A dead address is remembered so no future campaign sends to it.
+        if (HARD_BOUNCE.test(message)) await prisma.contact.update({ where: { id: s.contactId }, data: { emailStatus: "bounced" } }).catch(() => {});
         bad++;
       }
     }
     sentNow += ok;
-    await prisma.emailSender.update({ where: { id: sender.id }, data: { sentDay: day, sentToday: senderFull ? Math.max(sender.dailyLimit, usedToday + ok + bad) : usedToday + ok + bad } });
-    await prisma.emailCampaign.update({ where: { id: c.id }, data: { sent: { increment: ok }, failed: { increment: bad } } });
+    await prisma.emailSender.update({ where: { id: sender.id }, data: { sentDay: day, sentToday: senderFull ? Math.max(sender.dailyLimit, usedToday + ok + bad) : usedToday + ok + bad, ...(!sender.warmupStartedAt && ok + bad > 0 ? { warmupStartedAt: new Date() } : {}) } });
+    const after = await prisma.emailCampaign.update({ where: { id: c.id }, data: { sent: { increment: ok }, failed: { increment: bad } } });
+    // Automatic brakes: too many refusals means a bad list or a provider
+    // problem. Stop before the domain's reputation is damaged, and tell us.
+    const attempted = after.sent + after.failed;
+    if (bad > 0 && attempted >= BRAKE_MIN && after.failed / attempted > BRAKE_RATE) {
+      const reason = `Paused automatically: ${after.failed} of ${attempted} emails were refused (${Math.round((after.failed / attempted) * 100)}%). Check the list and the sender before resuming.`;
+      await prisma.emailCampaign.update({ where: { id: c.id }, data: { status: "PAUSED", pausedReason: reason } });
+      await fetch(`https://ntfy.sh/${process.env.NTFY_TOPIC ?? "bliz-alerts-e3da9ac37f"}`, { method: "POST", headers: { Title: `Email paused: ${c.name}`, Priority: "4", Tags: "warning" }, body: reason }).catch(() => {});
+    }
   }
   return { sentNow };
 }

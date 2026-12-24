@@ -12,6 +12,10 @@ export async function POST(req: NextRequest) {
     const rows = parseCsv(String(b.csv ?? ""));
     if (!rows.length) return bad("The file has no rows");
     if (rows.length > 20000) return bad("Import up to 20,000 rows at a time");
+    // Consent needs a record of where it came from (Nigeria's NDPA), so a
+    // bought or scraped list can't be marked as agreed by ticking a box.
+    const consentSource = String(b.consentSource ?? "").trim().slice(0, 200);
+    if (b.emailConsent && consentSource.length < 4) return bad("Say where these people agreed to emails (for example: website signup form)");
     let n = 0;
     for (const r of rows) {
       const name = r.name || [r.first_name, r.last_name].filter(Boolean).join(" ");
@@ -20,7 +24,7 @@ export async function POST(req: NextRequest) {
         workspaceId: ws, instagramAccountId: b.instagramAccountId || null, name, email: r.email, phone: r.phone || r.whatsapp,
         instagramUsername: r.instagram?.replace(/^@/, "") || null, tags: [...(b.tags ?? []), ...(r.tags ? r.tags.split(/[;|]/) : [])],
         source: "import", emailConsent: !!b.emailConsent, whatsappOptIn: !!b.whatsappOptIn,
-        activity: { kind: "import", summary: "Imported from a spreadsheet" },
+        activity: { kind: "import", summary: b.emailConsent ? `Imported from a spreadsheet; email consent: ${consentSource}` : "Imported from a spreadsheet" },
       });
       n++;
     }
