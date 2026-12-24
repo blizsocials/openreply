@@ -1,669 +1,592 @@
 "use client";
-import { plainReason } from "@/lib/publishing/reasons";
-import FeedPlanner from "@/components/feed-planner";
-import ContentCalendar from "@/components/content-calendar";
-import { TiktokPostPanel, TiktokDeclaration, tiktokBlock, EMPTY_TIKTOK, type TiktokSettings } from "@/components/tiktok-post-panel";
-import { PlatformIcon, PLATFORM_ORDER, PLATFORMS } from "@/components/platform-icon";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { onClientChange, readClient, writeClient } from "@/lib/client-selection";
+import { PlatformIcon } from "@/components/platform-icon";
+import { MonthView, PhoneDay, PhoneMonth, PostThumb, WeekView } from "@/components/schedule/calendar";
+import Composer, { type ComposerStart, type HookDraft } from "@/components/schedule/composer";
+import FeedGrid from "@/components/schedule/feed-grid";
+import PostSheet, { postLinks } from "@/components/schedule/post-sheet";
+import { addDays, POSTABLE, postPlatforms, sameDay, startOfWeek, STATUS, timeLabel, type Account, type BestSlot, type Channel, type Post } from "@/components/schedule/types";
+import type { SchedulePlatform } from "@/lib/schedule/media-fit";
 
 /**
- * Blizsocials: schedule Instagram posts for any connected client account.
- * Images are resized to JPEG in the browser, uploaded, and published by the
- * worker at the chosen time.
+ * Blizsocials Schedule: plan, draft and publish every client's posts.
+ * Calendar first (week and month on computers, a day timeline on phones),
+ * a feed planner for the Instagram grid, and a queue of everything in flight.
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { upload as blobUpload } from "@vercel/blob/client";
-import { onClientChange, readClient, writeClient } from "@/lib/client-selection";
+type View = "calendar" | "feed" | "queue" | "drafts";
+type Client = { key: string; label: string; account: Account | null; channels: Channel[] };
 
-type Account = { id: string; username: string; name?: string | null };
-type Upload = { id: string; url: string; preview: string };
-type Post = {
-  id: string;
-  instagramAccountId: string | null;
-  caption: string;
-  mediaAssetIds: string[];
-  mediaKind?: string;
-  scheduledAt: string;
-  platforms?: string[];
-  socialConnectionIds?: string[];
-  facebookPostId?: string | null;
-  externalPostIds?: Record<string, string> | null;
-  coverAssetId?: string | null;
-  status: string;
-  permalink: string | null;
-  errorMessage: string | null;
-};
-
-const BLACK = "#0E0E0E";
-const YELLOW = "#FFD701";
-
-const SIZES = [
-  { id: "portrait", label: "Portrait 4:5 (1080×1350), best for feed", w: 1080, h: 1350 },
-  { id: "square", label: "Square 1:1 (1080×1080)", w: 1080, h: 1080 },
-  { id: "landscape", label: "Landscape 1.91:1 (1080×566)", w: 1080, h: 566 },
-  { id: "story", label: "Story 9:16 (1080×1920), Facebook only", w: 1080, h: 1920 },
-  { id: "pinterest", label: "Pinterest 2:3 (1000×1500)", w: 1000, h: 1500 },
-  { id: "youtube", label: "YouTube thumbnail 16:9 (1280×720)", w: 1280, h: 720 },
-] as const;
-type SizeId = (typeof SIZES)[number]["id"];
-
-// Centre-crops to the chosen size so every platform accepts the image.
-async function toJpeg(file: File, sizeId: SizeId): Promise<Blob> {
-  const bitmap = await createImageBitmap(file);
-  const size = SIZES.find((s) => s.id === sizeId) ?? SIZES[0];
-  const canvas = document.createElement("canvas");
-  canvas.width = size.w;
-  canvas.height = size.h;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Could not read the image");
-  const target = size.w / size.h;
-  const source = bitmap.width / bitmap.height;
-  let sw = bitmap.width;
-  let sh = bitmap.height;
-  if (source > target) sw = Math.round(bitmap.height * target);
-  else sh = Math.round(bitmap.width / target);
-  const sx = Math.round((bitmap.width - sw) / 2);
-  const sy = Math.round((bitmap.height - sh) / 2);
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, size.w, size.h);
-  return new Promise((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not convert image"))), "image/jpeg", 0.9)
-  );
+function useIsPhone() {
+  const [phone, setPhone] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 1023px)");
+    const update = () => setPhone(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+  return phone;
 }
 
-function defaultTime() {
-  const d = new Date(Date.now() + 60 * 60 * 1000);
-  d.setMinutes(0, 0, 0);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+function firstLine(text: string) {
+  return (text.split("\n").find((l) => l.trim()) ?? "").trim() || "No caption yet";
 }
-
-const STATUS_STYLE: Record<string, { bg: string; fg: string; label: string }> = {
-  SCHEDULED: { bg: "#FFF6BF", fg: "#5A4A00", label: "Scheduled" },
-  PUBLISHING: { bg: "#E3ECFF", fg: "#1D3F8F", label: "Publishing" },
-  PUBLISHED: { bg: "#DFF3DF", fg: "#1F5A1F", label: "Published" },
-  FAILED: { bg: "#FDE2E2", fg: "#8A1C1C", label: "Failed" },
-};
 
 export default function SchedulePage() {
+  const phone = useIsPhone();
   const [accounts, setAccounts] = useState<Account[]>([]);
-  const [accountId, setAccountId] = useState("");
-  const [uploads, setUploads] = useState<Upload[]>([]);
-  const [caption, setCaption] = useState("");
+  const [channels, setChannels] = useState<Channel[]>([]);
+  const [clientKey, setClientKey] = useState("");
+  const [allClients, setAllClients] = useState(false);
+  const [posts, setPosts] = useState<Post[] | null>(null);
+  const [bestFor, setBestFor] = useState<{ id: string; slots: BestSlot[] }>({ id: "", slots: [] });
   const [autoKeywords, setAutoKeywords] = useState<Array<{ keyword: string; name: string; accountId: string }>>([]);
+  const [view, setView] = useState<View>("calendar");
+  const [mode, setMode] = useState<"week" | "month">("week");
+  const [cursor, setCursor] = useState(() => new Date());
+  const [phoneMonth, setPhoneMonth] = useState(false);
+  const [composer, setComposer] = useState<ComposerStart | null>(null);
+  const [sheet, setSheet] = useState<Post | null>(null);
+  const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const say = useCallback((text: string, undo?: () => void) => {
+    setToast({ text, undo });
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), undo ? 6000 : 3500);
+  }, []);
+
+  // Clients: every Instagram account, plus clients that only have other channels.
+  useEffect(() => {
+    Promise.all([
+      fetch("/api/instagram/accounts").then((r) => r.json()).catch(() => null),
+      fetch("/api/connect-links").then((r) => r.json()).catch(() => null),
+    ]).then(([a, c]) => {
+      const list: Account[] = a?.data?.instagramAccounts ?? [];
+      const conns: Channel[] = (c?.success ? c.data.connections : []).filter((x: Channel) => POSTABLE.includes(x.platform as SchedulePlatform));
+      setAccounts(list);
+      setChannels(conns);
+      const q = new URLSearchParams(window.location.search).get("client");
+      const saved = q ?? readClient();
+      const keys = [...list.map((x) => x.id), ...conns.filter((x) => !x.instagramAccountId).map((x) => `conn:${x.clientName || x.name}`)];
+      setClientKey((cur) => cur || (saved && keys.includes(saved) ? saved : keys[0] ?? ""));
+    });
+    return onClientChange((id) => {
+      if (id === "all") setAllClients(true);
+      else { setAllClients(false); setClientKey(id); }
+    });
+  }, []);
+
   useEffect(() => {
     fetch("/api/automations").then((r) => r.json()).then((p) => {
       const list = (p?.data?.automations ?? p?.data ?? []) as Array<{ name: string; keywords?: string[]; isActive?: boolean; instagramAccountId?: string }>;
-      if (!Array.isArray(list)) return;
-      setAutoKeywords(list.filter((a) => a.isActive !== false).flatMap((a) => (a.keywords ?? []).map((k) => ({ keyword: k, name: a.name, accountId: a.instagramAccountId ?? "" }))));
+      if (Array.isArray(list)) setAutoKeywords(list.filter((x) => x.isActive !== false).flatMap((x) => (x.keywords ?? []).map((k) => ({ keyword: k, name: x.name, accountId: x.instagramAccountId ?? "" }))));
     }).catch(() => {});
-  }, []);
-  const [when, setWhen] = useState(defaultTime);
-  const [toInstagram, setToInstagram] = useState(true);
-  const [toFacebook, setToFacebook] = useState(false);
-  const [kind, setKind] = useState<"IMAGE" | "REEL">("IMAGE");
-  const [sizeId, setSizeId] = useState<SizeId>("portrait");
-  const [video, setVideo] = useState<{ url: string; preview: string } | null>(null);
-  const [videoSeconds, setVideoSeconds] = useState<number | null>(null);
-  const [videoLandscape, setVideoLandscape] = useState(false);
-  const [tiktok, setTiktok] = useState<TiktokSettings>(EMPTY_TIKTOK);
-  const [tiktokState, setTiktokState] = useState<{ ready: boolean; durationProblem: string | null }>({ ready: false, durationProblem: null });
-  const onTiktokReady = useCallback((ready: boolean, durationProblem: string | null) => setTiktokState({ ready, durationProblem }), []);
-  const [progress, setProgress] = useState<number | null>(null);
-  const [cover, setCover] = useState<{ id: string; preview: string } | null>(null);
-  const [channels, setChannels] = useState<Array<{ id: string; name: string; platform: string; clientName: string; instagramAccountId: string | null }>>([]);
-  const [chosenChannels, setChosenChannels] = useState<string[]>([]);
-  const [youtubePrivacy, setYoutubePrivacy] = useState<"public" | "unlisted" | "private">("public");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [posts, setPosts] = useState<Post[]>([]);
-  // A Production Suite draft sent here with "Use in Schedule".
-  const [draft, setDraft] = useState<{ id: string; hook: { spoken: string; onScreen: string; type: string }; script: { title: string; lengthSeconds: number; beats: { time: string; spoken: string; onScreen: string; visual: string }[]; caption: string } | null } | null>(null);
-  useEffect(() => {
-    const q = new URLSearchParams(window.location.search);
-    const id = q.get("draft");
-    const client = q.get("client");
-    if (!id || !client) return;
-    fetch(`/api/production?client=${encodeURIComponent(client)}&draft=${encodeURIComponent(id)}`).then((r) => r.json()).then((p) => {
-      const d = p?.data?.draft;
-      if (!d) return;
-      setAccountId(client);
-      setDraft(d);
-      setKind("REEL");
-      if (d.script?.caption) setCaption(d.script.caption);
-    }).catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    fetch("/api/instagram/accounts")
-      .then((r) => r.json())
-      .then((p) => {
-        const list: Account[] = p?.data?.instagramAccounts ?? [];
-        setAccounts(list);
-        if (!list.length) setToInstagram(false);
-        const saved = readClient();
-        const pick = saved && list.some((a) => a.id === saved) ? saved : list[0]?.id;
-        if (pick) setAccountId((cur) => cur || pick);
-      })
-      .catch(() => setError("Could not load your accounts"));
-  }, []);
-
-  useEffect(() => onClientChange((id) => { if (id !== "all") setAccountId(id); }), []);
-
-  useEffect(() => {
-    fetch("/api/connect-links")
-      .then((r) => r.json())
-      .then((p) => p.success && setChannels(p.data.connections.filter((c: { platform: string }) => c.platform === "youtube" || c.platform === "tiktok" || c.platform === "linkedin" || c.platform === "telegram")))
-      .catch(() => {});
   }, []);
 
   const loadPosts = useCallback(() => {
-    fetch("/api/scheduled-posts")
-      .then((r) => r.json())
-      .then((p) => p.success && setPosts(p.data))
-      .catch(() => {});
+    fetch("/api/scheduled-posts").then((r) => r.json()).then((p) => p.success && setPosts(p.data)).catch(() => {});
   }, []);
-
   useEffect(() => {
     loadPosts();
-    const t = setInterval(loadPosts, 30_000);
-    return () => clearInterval(t);
+    const t = setInterval(() => document.visibilityState === "visible" && loadPosts(), 30_000);
+    const onShow = () => document.visibilityState === "visible" && loadPosts();
+    document.addEventListener("visibilitychange", onShow);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", onShow); };
   }, [loadPosts]);
 
-  const account = accounts.find((a) => a.id === accountId);
-  const usernameOf = useMemo(() => new Map(accounts.map((a) => [a.id, a.username])), [accounts]);
+  const clients = useMemo<Client[]>(() => {
+    const out: Client[] = accounts.map((a) => ({ key: a.id, label: `@${a.username}`, account: a, channels: channels.filter((c) => c.instagramAccountId === a.id) }));
+    const names = new Map<string, Channel[]>();
+    for (const c of channels) if (!c.instagramAccountId) names.set(c.clientName || c.name, [...(names.get(c.clientName || c.name) ?? []), c]);
+    for (const [name, list] of names) out.push({ key: `conn:${name}`, label: name, account: null, channels: list });
+    return out;
+  }, [accounts, channels]);
+  const client = clients.find((c) => c.key === clientKey) ?? null;
   const channelOf = useMemo(() => new Map(channels.map((c) => [c.id, c])), [channels]);
-  const tiktokIds = kind === "REEL" ? chosenChannels.filter((id) => channelOf.get(id)?.platform === "tiktok") : [];
-  const tiktokBlocked = tiktokIds.length ? tiktokBlock(tiktok, tiktokState.ready, tiktokState.durationProblem) : null;
-  // The name shown in the preview: the Instagram handle, or the first other channel chosen.
-  const firstChosen = chosenChannels.map((id) => channelOf.get(id)).find(Boolean);
-  const previewName = (toInstagram || toFacebook ? account?.username : undefined) ?? firstChosen?.name ?? account?.username ?? "account";
-  const whoOf = (p: Post) => {
-    const handle = p.instagramAccountId ? usernameOf.get(p.instagramAccountId) : undefined;
-    if (handle) return `@${handle}`;
+  const accountOf = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
+
+  const belongs = useCallback((p: Post, c: Client | null) => {
+    if (!c) return false;
+    if (c.account && p.instagramAccountId === c.account.id) return true;
+    return (p.socialConnectionIds ?? []).some((id) => c.channels.some((ch) => ch.id === id));
+  }, []);
+  const shown = useMemo(() => (posts ?? []).filter((p) => allClients || belongs(p, client)), [posts, allClients, client, belongs]);
+  const planned = shown.filter((p) => p.status !== "DRAFT");
+  const drafts = shown.filter((p) => p.status === "DRAFT").sort((a, b) => (b.updatedAt ?? b.scheduledAt).localeCompare(a.updatedAt ?? a.scheduledAt));
+
+  const whoOf = useCallback((p: Post) => {
+    const a = p.instagramAccountId ? accountOf.get(p.instagramAccountId) : undefined;
+    if (a) return `@${a.username}`;
     const c = (p.socialConnectionIds ?? []).map((id) => channelOf.get(id)).find(Boolean);
-    return c?.name ?? "Client";
+    return c ? c.clientName || c.name : "Client";
+  }, [accountOf, channelOf]);
+
+  // The client's best posting times, learned from their Instagram.
+  const bestId = allClients ? "" : client?.account?.id ?? "";
+  useEffect(() => {
+    if (!bestId) return;
+    let alive = true;
+    fetch(`/api/schedule/best-times?instagramAccountId=${bestId}`).then((r) => r.json()).then((p) => alive && setBestFor({ id: bestId, slots: p?.data?.slots ?? [] })).catch(() => {});
+    return () => { alive = false; };
+  }, [bestId]);
+  const best = bestId && bestFor.id === bestId ? bestFor.slots : [];
+
+  // A Production Suite draft sent here with "Use in Schedule".
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const id = q.get("draft");
+    const c = q.get("client");
+    if (!id || !c) return;
+    fetch(`/api/production?client=${encodeURIComponent(c)}&draft=${encodeURIComponent(id)}`).then((r) => r.json()).then((p) => {
+      const d = p?.data?.draft as HookDraft | undefined;
+      if (d) { setClientKey(c); setComposer({ hook: d }); }
+    }).catch(() => {});
+  }, []);
+
+  // N starts a post; arrows move the calendar.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (composer || sheet || e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement;
+      if (t.closest("input, textarea, select, [contenteditable=true]")) return;
+      if (e.key === "n" || e.key === "N") { e.preventDefault(); setComposer({}); }
+      if (view === "calendar" && e.key === "ArrowLeft") step(-1);
+      if (view === "calendar" && e.key === "ArrowRight") step(1);
+      if (view === "calendar" && (e.key === "t" || e.key === "T")) setCursor(new Date());
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  function step(dir: number) {
+    setCursor((c) => {
+      if (phone) return phoneMonth ? new Date(c.getFullYear(), c.getMonth() + dir, 1) : addDays(c, dir * 7);
+      return mode === "week" ? addDays(c, dir * 7) : new Date(c.getFullYear(), c.getMonth() + dir, 1);
+    });
+  }
+
+  function pickClient(key: string) {
+    if (key === "all") { setAllClients(true); writeClient("all"); return; }
+    setAllClients(false);
+    setClientKey(key);
+    if (!key.startsWith("conn:")) writeClient(key);
+  }
+
+  async function patchTime(p: Post, at: Date, quiet = false) {
+    const before = p.scheduledAt;
+    setPosts((cur) => cur?.map((x) => (x.id === p.id ? { ...x, scheduledAt: at.toISOString() } : x)) ?? cur);
+    const res = await fetch(`/api/scheduled-posts/${p.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scheduledAt: at.toISOString() }) });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || !body.success) {
+      setPosts((cur) => cur?.map((x) => (x.id === p.id ? { ...x, scheduledAt: before } : x)) ?? cur);
+      say(body.error ?? "Could not move the post");
+      return;
+    }
+    if (!quiet) say(`Moved to ${at.toLocaleDateString("en-NG", { weekday: "short", day: "numeric" })}, ${timeLabel(at)}`, () => void patchTime({ ...p, scheduledAt: at.toISOString() }, new Date(before), true));
+    loadPosts();
+  }
+
+  async function scheduleDraft(id: string, at: Date) {
+    const d = (posts ?? []).find((p) => p.id === id);
+    if (!d) return;
+    const res = await fetch(`/api/scheduled-posts/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        status: "SCHEDULED",
+        instagramAccountId: d.instagramAccountId,
+        caption: d.caption,
+        mediaAssetIds: d.mediaAssetIds,
+        mediaKind: d.mediaKind ?? "IMAGE",
+        videoUrl: d.videoUrl ?? null,
+        coverAssetId: d.coverAssetId ?? null,
+        scheduledAt: at.toISOString(),
+        platforms: d.platforms ?? [],
+        socialConnectionIds: d.socialConnectionIds ?? [],
+        youtubePrivacy: d.youtubePrivacy ?? null,
+        youtubeTitle: d.youtubeTitle ?? null,
+        tiktokSettings: d.tiktokSettings ?? null,
+      }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || !body.success) {
+      // Not ready to go out yet: open it so the missing piece can be filled in.
+      say(body.error ? `${body.error}. Opening the draft to finish it.` : "Opening the draft to finish it.");
+      setComposer({ post: d, at });
+      return;
+    }
+    say(`Scheduled for ${at.toLocaleDateString("en-NG", { weekday: "short", day: "numeric" })}, ${timeLabel(at)}`);
+    loadPosts();
+  }
+
+  async function remove(p: Post) {
+    await fetch(`/api/scheduled-posts/${p.id}`, { method: "DELETE" });
+    setSheet(null);
+    say(p.status === "DRAFT" ? "Draft deleted" : "Post cancelled");
+    loadPosts();
+  }
+
+  async function retry(p: Post) {
+    const res = await fetch(`/api/scheduled-posts/${p.id}`, { method: "POST" });
+    setSheet(null);
+    say(res.ok ? "Trying again now" : "Could not retry. Open the post to fix it.");
+    loadPosts();
+  }
+
+  const onOpen = (p: Post) => setSheet(p);
+  const onCreate = (at: Date) => setComposer({ at });
+
+  // Header range label.
+  const weekStart = startOfWeek(cursor);
+  const rangeLabel = (() => {
+    if (phone || mode === "month") return cursor.toLocaleDateString("en-NG", { month: "long", year: "numeric" });
+    const end = addDays(weekStart, 6);
+    return weekStart.getMonth() === end.getMonth()
+      ? `${weekStart.getDate()} to ${end.getDate()} ${end.toLocaleDateString("en-NG", { month: "long" })}`
+      : `${weekStart.toLocaleDateString("en-NG", { day: "numeric", month: "short" })} to ${end.toLocaleDateString("en-NG", { day: "numeric", month: "short" })}`;
+  })();
+
+  const now = new Date();
+  const thisWeek = planned.filter((p) => { const d = new Date(p.scheduledAt); return d >= weekStart && d < addDays(weekStart, 7); });
+  const failed = planned.filter((p) => p.status === "FAILED");
+  const upcoming = planned.filter((p) => p.status === "SCHEDULED" && new Date(p.scheduledAt) > now).sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
+  const nextUp = upcoming[0];
+  const composerClient = composer?.post || composer?.copy ? clients.find((c) => belongs((composer.post ?? composer.copy)!, c)) ?? client : client;
+
+  const tabs: Array<{ id: View; label: string; count?: number }> = [
+    { id: "calendar", label: "Calendar" },
+    { id: "feed", label: phone ? "Feed" : "Feed planner" },
+    { id: "queue", label: "Queue", count: failed.length || undefined },
+    ...(phone ? [{ id: "drafts" as View, label: "Drafts", count: drafts.length || undefined }] : []),
+  ];
+
+  return (
+    <div className="flex flex-col gap-4 lg:-mt-1">
+      {/* Header */}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+        <div className="flex items-center gap-3">
+          <h1 className="sr-only">Schedule</h1>
+          <label className="relative min-w-0 flex-1 lg:flex-none">
+            <span className="sr-only">Client</span>
+            <select
+              value={allClients ? "all" : clientKey}
+              onChange={(e) => pickClient(e.target.value)}
+              className="h-11 w-full appearance-none lg:h-10 lg:max-w-[260px] truncate rounded-full border border-[#E4E1D8] bg-white pl-4 pr-9 text-[13.5px] font-semibold shadow-[0_1px_2px_#0000000d] lg:w-auto"
+            >
+              <option value="all">All clients</option>
+              {clients.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+            </select>
+            <span aria-hidden className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[11px]">▼</span>
+          </label>
+        </div>
+
+        <div className="-mx-4 flex gap-1 overflow-x-auto px-4 lg:mx-0 lg:ml-2 lg:rounded-full lg:bg-[#ECEAE3] lg:p-1 lg:px-1" role="tablist" aria-label="Schedule views">
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={view === t.id}
+              onClick={() => setView(t.id)}
+              className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold transition ${view === t.id ? "bg-[#0E0E0E] text-white lg:bg-white lg:text-[#0E0E0E] lg:shadow-[0_1px_3px_#0000001f]" : "bg-white text-[#555] ring-1 ring-[#E4E1D8] lg:bg-transparent lg:ring-0"}`}
+            >
+              {t.label}
+              {t.count ? <span className={`rounded-full px-1.5 text-[10.5px] font-bold ${t.id === "queue" ? "bg-[#B42318] text-white" : "bg-[#FFD701] text-[#0E0E0E]"}`}>{t.count}</span> : null}
+            </button>
+          ))}
+        </div>
+
+        <button type="button" onClick={() => setComposer({})} className="ml-auto hidden h-11 items-center gap-2 rounded-xl bg-[#0E0E0E] px-5 text-[14px] font-bold text-white shadow-[0_8px_20px_-10px_#000a] transition hover:-translate-y-px lg:flex" style={{ fontFamily: "var(--font-display)" }}>
+          <span className="text-[18px] leading-none text-[#FFD701]">+</span> Create post <kbd className="ml-1 rounded bg-white/15 px-1.5 text-[10.5px] font-semibold text-white/80">N</kbd>
+        </button>
+      </div>
+
+      {posts === null ? (
+        <div className="grid gap-3 lg:grid-cols-[250px_1fr]">
+          <div className="hidden h-[420px] animate-pulse rounded-[18px] bg-[#ECEAE3] lg:block" />
+          <div className="h-[520px] animate-pulse rounded-[18px] bg-[#ECEAE3]" />
+        </div>
+      ) : view === "calendar" ? (
+        <div className="grid gap-4 lg:grid-cols-[250px_minmax(0,1fr)]">
+          {/* Side: the week at a glance and drafts (computers) */}
+          <aside className="hidden flex-col gap-3 lg:flex">
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                { n: thisWeek.filter((p) => p.status === "SCHEDULED").length, label: "Scheduled this week" },
+                { n: thisWeek.filter((p) => p.status === "PUBLISHED").length, label: "Published this week" },
+                { n: drafts.length, label: "Drafts" },
+                { n: failed.length, label: "Need attention", warn: failed.length > 0 },
+              ].map((s) => (
+                <button key={s.label} type="button" onClick={() => s.warn && setView("queue")} className={`rounded-2xl p-3 text-left ring-1 ${s.warn ? "bg-[#FDECEA] ring-[#F3C2BC]" : "bg-white ring-[#E4E1D8]"}`}>
+                  <b className="block text-[22px] leading-none" style={{ fontFamily: "var(--font-display)", color: s.warn ? "#B42318" : undefined }}>{s.n}</b>
+                  <span className="mt-1 block text-[11px] font-semibold leading-tight text-[#6B6A66]">{s.label}</span>
+                </button>
+              ))}
+            </div>
+            {nextUp && (
+              <button type="button" onClick={() => onOpen(nextUp)} className="flex items-center gap-2.5 rounded-2xl bg-[#0E0E0E] p-3 text-left text-white">
+                <PostThumb post={nextUp} size={40} />
+                <span className="min-w-0"><span className="block text-[10.5px] font-semibold text-[#FFD701]">Next up · {nextUp.scheduledAt.slice(0, 10) === now.toISOString().slice(0, 10) ? "today" : new Date(nextUp.scheduledAt).toLocaleDateString("en-NG", { weekday: "short" })}, {timeLabel(new Date(nextUp.scheduledAt))}</span><span className="block truncate text-[12.5px] font-semibold">{firstLine(nextUp.caption)}</span></span>
+              </button>
+            )}
+            <section className="flex min-h-0 flex-col rounded-[18px] bg-white p-3 ring-1 ring-[#E4E1D8]">
+              <div className="mb-2 flex items-baseline justify-between px-1">
+                <h2 className="text-[14px] font-semibold" style={{ fontFamily: "var(--font-display)" }}>Drafts</h2>
+                <span className="text-[11px] text-[#6B6A66]">Drag onto the calendar</span>
+              </div>
+              {drafts.length ? (
+                <div className="-mx-1 flex max-h-[380px] flex-col gap-1.5 overflow-y-auto px-1">
+                  {drafts.map((d) => (
+                    <button
+                      key={d.id}
+                      type="button"
+                      draggable
+                      onDragStart={(e) => { e.dataTransfer.setData("text/plain", `draft:${d.id}`); e.dataTransfer.effectAllowed = "move"; }}
+                      onClick={() => setComposer({ post: d })}
+                      className="flex cursor-grab items-center gap-2.5 rounded-xl border border-dashed border-[#D6D2C7] bg-[#FAF9F6] p-2 text-left transition hover:border-[#0E0E0E] active:cursor-grabbing"
+                    >
+                      <PostThumb post={d} size={36} />
+                      <span className="min-w-0 flex-1">
+                        <span className="line-clamp-2 text-[11.5px] font-semibold leading-tight">{firstLine(d.caption)}</span>
+                        <span className="mt-0.5 flex items-center gap-1">{postPlatforms(d, channelOf).map((pl) => <PlatformIcon key={pl} id={pl} size={11} />)}{allClients && <span className="truncate text-[10px] text-[#6B6A66]">{whoOf(d)}</span>}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="px-1 pb-1 text-[12px] leading-relaxed text-[#6B6A66]">Posts you start save here as drafts until they are scheduled.</p>
+              )}
+            </section>
+            <div className="flex flex-wrap gap-x-3 gap-y-1.5 px-1 text-[11px] font-semibold text-[#6B6A66]">
+              {(["SCHEDULED", "PUBLISHED", "FAILED", "DRAFT"] as const).map((k) => <span key={k} className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full" style={{ background: STATUS[k].color }} />{STATUS[k].label}</span>)}
+              {best.length > 0 && <span className="flex items-center gap-1.5"><i className="h-2 w-3 rounded-sm bg-[repeating-linear-gradient(135deg,#FFD70066_0_3px,transparent_3px_6px)]" />Best time</span>}
+            </div>
+          </aside>
+
+          <div className="flex min-w-0 flex-col gap-3">
+            {phone ? (
+              <div className="flex items-center gap-1.5">
+                <h2 className="min-w-0 flex-1 text-[19px] font-semibold leading-none" style={{ fontFamily: "var(--font-display)" }}>
+                  {cursor.toLocaleDateString("en-NG", { month: "long" })} <span className="text-[#9A988F]">{cursor.getFullYear()}</span>
+                </h2>
+                {!sameDay(startOfWeek(cursor), startOfWeek(now)) && <button type="button" onClick={() => setCursor(new Date())} className="h-9 rounded-full bg-white px-3 text-[12.5px] font-bold ring-1 ring-[#E4E1D8] active:scale-95">Today</button>}
+                <button type="button" aria-label={phoneMonth ? "Previous month" : "Previous week"} onClick={() => step(-1)} className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-[18px] ring-1 ring-[#E4E1D8] active:scale-95">‹</button>
+                <button type="button" aria-label={phoneMonth ? "Next month" : "Next week"} onClick={() => step(1)} className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-[18px] ring-1 ring-[#E4E1D8] active:scale-95">›</button>
+                <button type="button" aria-pressed={phoneMonth} aria-label={phoneMonth ? "Show day" : "Show month"} onClick={() => setPhoneMonth((m) => !m)} className={`flex h-9 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-bold ring-1 active:scale-95 ${phoneMonth ? "bg-[#0E0E0E] text-white ring-[#0E0E0E]" : "bg-white ring-[#E4E1D8]"}`}>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>Month
+                </button>
+              </div>
+            ) : (
+            <div className="flex items-center gap-2">
+              <div className="flex items-center rounded-full bg-white ring-1 ring-[#E4E1D8]">
+                <button type="button" aria-label="Previous" onClick={() => step(-1)} className="flex h-10 w-10 items-center justify-center rounded-full text-[18px] hover:bg-[#F4F3EF]">‹</button>
+                <button type="button" onClick={() => setCursor(new Date())} className="h-10 px-2 text-[13px] font-bold">Today</button>
+                <button type="button" aria-label="Next" onClick={() => step(1)} className="flex h-10 w-10 items-center justify-center rounded-full text-[18px] hover:bg-[#F4F3EF]">›</button>
+              </div>
+              <h2 className="min-w-0 truncate text-[16px] font-semibold sm:text-[18px]" style={{ fontFamily: "var(--font-display)" }}>{rangeLabel}</h2>
+              <div className="ml-auto flex rounded-full bg-[#ECEAE3] p-1">
+                {(["week", "month"] as const).map((m) => {
+                  const on = mode === m;
+                  return (
+                    <button key={m} type="button" aria-pressed={on} onClick={() => setMode(m)} className={`h-8 rounded-full px-3 text-[12.5px] font-semibold capitalize ${on ? "bg-white shadow-[0_1px_3px_#0000001f]" : "text-[#555]"}`}>{m}</button>
+                  );
+                })}
+              </div>
+            </div>
+            )}
+
+            {phone ? (
+              <>
+                {phoneMonth && <PhoneMonth month={cursor} posts={planned} selected={cursor} onPick={(d) => { setCursor(d); setPhoneMonth(false); }} />}
+                {!phoneMonth && <PhoneDay day={cursor} onDay={setCursor} posts={planned} channelOf={channelOf} best={allClients ? [] : best} onOpen={onOpen} onCreate={onCreate} />}
+                {!phoneMonth && drafts.length > 0 && (
+                  <button type="button" onClick={() => setView("drafts")} className="flex items-center gap-3 rounded-2xl bg-white p-3 text-left ring-1 ring-[#E4E1D8]">
+                    <span className="flex -space-x-3">{drafts.slice(0, 3).map((d) => <span key={d.id} className="rounded-[9px] ring-2 ring-white"><PostThumb post={d} size={34} /></span>)}</span>
+                    <span className="flex-1 text-[13px] font-semibold">{drafts.length} draft{drafts.length > 1 ? "s" : ""} waiting<span className="block text-[11.5px] font-medium text-[#6B6A66]">Tap to finish and schedule</span></span>
+                    <span className="text-[18px]">›</span>
+                  </button>
+                )}
+              </>
+            ) : mode === "week" ? (
+              <div className="flex h-[calc(100dvh-190px)] min-h-[560px] flex-col">
+              <WeekView weekStart={weekStart} posts={planned} channelOf={channelOf} best={allClients ? [] : best} onOpen={onOpen} onCreate={onCreate} onMove={(p, at) => void patchTime(p, at)} onDropDraft={(id, at) => void scheduleDraft(id, at)} />
+              </div>
+            ) : (
+              <div className="flex h-[calc(100dvh-190px)] min-h-[560px] flex-col">
+                <MonthView month={cursor} posts={planned} channelOf={channelOf} onOpen={onOpen} onCreate={onCreate} onMove={(p, at) => void patchTime(p, at)} onDropDraft={(id, at) => void scheduleDraft(id, at)} />
+              </div>
+            )}
+          </div>
+        </div>
+      ) : view === "feed" ? (
+        allClients ? <p className="rounded-3xl bg-white p-8 text-center text-[13.5px] text-[#6B6A66] ring-1 ring-[#E4E1D8]">Choose one client to plan their Instagram grid.</p> : <FeedGrid account={client?.account ?? null} posts={shown} onSwapped={loadPosts} onOpen={onOpen} />
+      ) : view === "drafts" ? (
+        <DraftList drafts={drafts} channelOf={channelOf} who={allClients ? whoOf : null} onOpen={(d) => setComposer({ post: d })} />
+      ) : (
+        <Queue posts={planned} channelOf={channelOf} whoOf={whoOf} showWho={allClients} onOpen={onOpen} onRetry={(p) => void retry(p)} />
+      )}
+
+      <div aria-hidden className="h-16 lg:hidden" />
+      {/* Phones: a big button to start a post, sitting above the tab bar. */}
+      {!composer && !sheet && (
+        <button
+          type="button"
+          onClick={() => setComposer(view === "calendar" && cursor > now && !sameDay(cursor, now) ? { at: (() => { const t = new Date(cursor); t.setHours(10, 0, 0, 0); return t; })() } : {})}
+          aria-label="Create post"
+          className="fixed right-4 z-30 flex h-14 items-center gap-2 rounded-full bg-[#0E0E0E] pl-4 pr-5 text-[14.5px] font-bold text-white shadow-[0_14px_30px_-10px_#000c] active:scale-95 lg:hidden"
+          style={{ bottom: "calc(76px + env(safe-area-inset-bottom))", fontFamily: "var(--font-display)" }}
+        >
+          <span className="text-[24px] leading-none text-[#FFD701]">+</span> Post
+        </button>
+      )}
+
+      {toast && (
+        <div role="status" className="fixed left-1/2 z-[60] flex max-w-[92vw] -translate-x-1/2 items-center gap-4 rounded-2xl bg-[#0E0E0E] px-4 py-3 text-[13px] font-semibold text-white shadow-[0_16px_40px_-12px_#000c] lg:bottom-6" style={{ bottom: "calc(140px + env(safe-area-inset-bottom))" }}>
+          {toast.text}
+          {toast.undo && <button type="button" onClick={() => { toast.undo?.(); setToast(null); }} className="font-bold text-[#FFD701]">Undo</button>}
+        </div>
+      )}
+
+      {sheet && (
+        <PostSheet
+          key={sheet.id}
+          post={(posts ?? []).find((p) => p.id === sheet.id) ?? sheet}
+          who={whoOf(sheet)}
+          channelOf={channelOf}
+          best={best}
+          onClose={() => setSheet(null)}
+          onEdit={() => { setComposer({ post: sheet }); setSheet(null); }}
+          onDuplicate={() => { setComposer({ copy: { ...sheet, status: "DRAFT" } }); setSheet(null); }}
+          onMove={async (at) => { await patchTime(sheet, at); setSheet(null); }}
+          onRetry={() => retry(sheet)}
+          onDelete={() => remove(sheet)}
+        />
+      )}
+
+      {composer && (
+        <Composer
+          key={composer.post?.id ?? composer.copy?.id ?? composer.hook?.id ?? composer.at?.toISOString() ?? "new"}
+          start={composer}
+          account={composerClient?.account ?? null}
+          channels={composerClient?.channels ?? []}
+          best={composerClient?.account?.id === client?.account?.id ? best : []}
+          autoKeywords={autoKeywords.filter((k) => !k.accountId || k.accountId === composerClient?.account?.id)}
+          onClose={() => { setComposer(null); loadPosts(); }}
+          onSaved={(p, how) => {
+            setComposer(null);
+            loadPosts();
+            if (how === "draft") say("Saved to drafts");
+            else if (how === "now") say("Posting now. It will show as published in a minute.");
+            else { const at = new Date(p.scheduledAt); setCursor(at); say(`Scheduled for ${at.toLocaleDateString("en-NG", { weekday: "short", day: "numeric", month: "short" })}, ${timeLabel(at)}`); }
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function DraftList({ drafts, channelOf, who, onOpen }: { drafts: Post[]; channelOf: Map<string, Channel>; who: ((p: Post) => string) | null; onOpen: (p: Post) => void }) {
+  if (!drafts.length) {
+    return (
+      <div className="flex flex-col items-center rounded-3xl bg-white px-6 py-12 text-center ring-1 ring-[#E4E1D8]">
+        <span className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F4F3EF] text-[24px]">📝</span>
+        <b className="text-[15px]" style={{ fontFamily: "var(--font-display)" }}>No drafts</b>
+        <p className="mt-1 max-w-[260px] text-[12.5px] leading-relaxed text-[#6B6A66]">Anything you start saves here on its own, so you can finish it later on any device.</p>
+      </div>
+    );
+  }
+  return (
+    <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+      {drafts.map((d) => (
+        <button key={d.id} type="button" onClick={() => onOpen(d)} className="flex items-center gap-3 rounded-2xl bg-white p-3 text-left ring-1 ring-[#E4E1D8] active:scale-[0.99]">
+          <PostThumb post={d} size={56} />
+          <span className="min-w-0 flex-1">
+            <span className="line-clamp-2 text-[13.5px] font-semibold leading-snug">{firstLine(d.caption)}</span>
+            <span className="mt-1 flex items-center gap-1.5 text-[11.5px] text-[#6B6A66]">
+              {postPlatforms(d, channelOf).map((pl) => <PlatformIcon key={pl} id={pl} size={13} />)}
+              <span className="truncate">{who ? `${who(d)} · ` : ""}Edited {new Date(d.updatedAt ?? d.scheduledAt).toLocaleDateString("en-NG", { day: "numeric", month: "short" })}</span>
+            </span>
+          </span>
+          <span className="text-[18px] text-[#9A988F]">›</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Queue({ posts, channelOf, whoOf, showWho, onOpen, onRetry }: { posts: Post[]; channelOf: Map<string, Channel>; whoOf: (p: Post) => string; showWho: boolean; onOpen: (p: Post) => void; onRetry: (p: Post) => void }) {
+  const now = new Date();
+  const failed = posts.filter((p) => p.status === "FAILED").sort((a, b) => b.scheduledAt.localeCompare(a.scheduledAt));
+  const coming = posts.filter((p) => p.status === "SCHEDULED" || p.status === "PUBLISHING").sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
+  const done = posts.filter((p) => p.status === "PUBLISHED").sort((a, b) => b.scheduledAt.localeCompare(a.scheduledAt)).slice(0, 30);
+
+  const groups = new Map<string, Post[]>();
+  for (const p of coming) {
+    const d = new Date(p.scheduledAt);
+    const key = sameDay(d, now) ? "Today" : sameDay(d, addDays(now, 1)) ? "Tomorrow" : d.toLocaleDateString("en-NG", { weekday: "long", day: "numeric", month: "long" });
+    groups.set(key, [...(groups.get(key) ?? []), p]);
+  }
+
+  const Row = ({ p, retry }: { p: Post; retry?: boolean }) => {
+    const s = STATUS[p.status] ?? STATUS.SCHEDULED;
+    const links = postLinks(p, channelOf);
+    return (
+      <div className="flex items-center gap-3 rounded-2xl bg-white p-2.5 pr-3 ring-1 ring-[#E9E6DD]">
+        <button type="button" onClick={() => onOpen(p)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+          <PostThumb post={p} size={52} />
+          <span className="min-w-0 flex-1">
+            <span className="line-clamp-1 text-[13.5px] font-semibold">{firstLine(p.caption)}</span>
+            <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11.5px] text-[#6B6A66]">
+              <b className="text-[#0E0E0E]">{timeLabel(new Date(p.scheduledAt))}</b>
+              {postPlatforms(p, channelOf).map((pl) => <PlatformIcon key={pl} id={pl} size={13} />)}
+              {showWho && <span className="truncate">{whoOf(p)}</span>}
+            </span>
+          </span>
+        </button>
+        {retry ? (
+          <button type="button" onClick={() => onRetry(p)} className="h-10 shrink-0 rounded-xl bg-[#0E0E0E] px-3.5 text-[12.5px] font-bold text-[#FFD701]">Retry</button>
+        ) : links[0] ? (
+          <a href={links[0].href} target="_blank" rel="noopener noreferrer" className="hidden h-9 shrink-0 items-center rounded-xl border border-[#E4E1D8] px-3 text-[12px] font-bold sm:flex">View ↗</a>
+        ) : (
+          <span className="hidden shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold sm:inline" style={{ background: s.bg, color: s.color }}>{s.label}</span>
+        )}
+      </div>
+    );
   };
 
-  async function onFiles(files: FileList | null) {
-    if (!files?.length) return;
-    setError(null);
-    setBusy(true);
-    try {
-      const room = 10 - uploads.length;
-      const next: Upload[] = [];
-      for (const file of Array.from(files).slice(0, room)) {
-        const jpeg = await toJpeg(file, sizeId);
-        const res = await fetch("/api/media", { method: "POST", headers: { "Content-Type": "image/jpeg" }, body: jpeg });
-        const payload = await res.json();
-        if (!payload.success) throw new Error(payload.error ?? "Upload failed");
-        next.push({ id: payload.data.id, url: payload.data.url, preview: URL.createObjectURL(jpeg) });
-      }
-      setUploads((u) => [...u, ...next]);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Upload failed");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function onVideo(file: File | undefined) {
-    if (!file) return;
-    setError(null);
-    if (file.size > 300 * 1024 * 1024) return setError("Videos must be under 300 MB");
-    setBusy(true);
-    setProgress(0);
-    try {
-      const result = await blobUpload(`videos/${file.name.replace(/[^A-Za-z0-9._-]/g, "_")}`, file, {
-        access: "public",
-        handleUploadUrl: "/api/blob-upload",
-        contentType: file.type || "video/mp4",
-        onUploadProgress: (e) => setProgress(Math.round(e.percentage)),
-      });
-      const preview = URL.createObjectURL(file);
-      setVideo({ url: result.url, preview });
-      // Read the length so TikTok's maximum can be checked before posting.
-      const probe = document.createElement("video");
-      probe.preload = "metadata";
-      probe.onloadedmetadata = () => {
-        setVideoSeconds(Number.isFinite(probe.duration) ? probe.duration : null);
-        setVideoLandscape(probe.videoWidth > probe.videoHeight);
-      };
-      probe.src = preview;
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Video upload failed");
-    } finally {
-      setBusy(false);
-      setProgress(null);
-    }
-  }
-
-  async function onCover(file: File | undefined) {
-    if (!file) return;
-    setError(null);
-    setBusy(true);
-    try {
-      const jpeg = await toJpeg(file, "story");
-      const res = await fetch("/api/media", { method: "POST", headers: { "Content-Type": "image/jpeg" }, body: jpeg });
-      const payload = await res.json();
-      if (!payload.success) throw new Error(payload.error ?? "Upload failed");
-      setCover({ id: payload.data.id, preview: URL.createObjectURL(jpeg) });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Cover upload failed");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function schedule(now: boolean) {
-    setError(null);
-    setNotice(null);
-    if ((toInstagram || toFacebook) && !account) return setError(accounts.length ? "Choose a client account" : "This workspace has no Instagram account yet. Untick Instagram and Facebook to post to its other channels.");
-    const liOnly = !toInstagram && !toFacebook && chosenChannels.length > 0 && chosenChannels.every((id) => ["linkedin", "telegram", "threads"].includes(channels.find((c) => c.id === id)?.platform ?? ""));
-    if (kind === "IMAGE" && !uploads.length && !(liOnly && caption.trim())) return setError(liOnly ? "Write the post text" : "Add at least one image");
-    if (kind === "REEL" && !video) return setError("Upload a video first");
-    const platforms = [toInstagram ? "instagram" : null, toFacebook ? "facebook" : null].filter(Boolean);
-    const socialConnectionIds = chosenChannels.filter((id) => {
-      const pl = channels.find((c) => c.id === id)?.platform;
-      return channelFits(pl, kind);
-    });
-    if (!platforms.length && !socialConnectionIds.length) return setError("Choose where to post");
-    const toTiktok = socialConnectionIds.some((id) => channels.find((c) => c.id === id)?.platform === "tiktok");
-    const tiktokProblem = toTiktok ? tiktokBlock(tiktok, tiktokState.ready, tiktokState.durationProblem) : null;
-    if (tiktokProblem) return setError(tiktokProblem);
-    const at = now ? new Date() : new Date(when);
-    if (!now && at.getTime() < Date.now() - 60_000) return setError("Pick a time in the future");
-    setBusy(true);
-    try {
-      const res = await fetch("/api/scheduled-posts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          instagramAccountId: account ? accountId : null,
-          caption,
-          mediaAssetIds: kind === "IMAGE" ? uploads.map((u) => u.id) : [],
-          mediaKind: kind,
-          videoUrl: kind === "REEL" ? video?.url : null,
-          coverAssetId: kind === "REEL" ? cover?.id ?? null : null,
-          scheduledAt: at.toISOString(),
-          platforms,
-          socialConnectionIds,
-          youtubePrivacy: socialConnectionIds.some((id) => channels.find((c) => c.id === id)?.platform === "youtube") ? youtubePrivacy : null,
-          tiktokSettings: toTiktok ? tiktok : null,
-          draftId: draft?.id ?? null,
-        }),
-      });
-      const payload = await res.json();
-      if (!payload.success) throw new Error(payload.error ?? "Could not schedule");
-      const tiktokNote = toTiktok ? " TikTok can take a few minutes to process the video before it appears on the profile." : "";
-      setNotice((now ? "Publishing within a minute." : `Scheduled for ${at.toLocaleString()}.`) + tiktokNote);
-      setTiktok(EMPTY_TIKTOK);
-      setVideoSeconds(null);
-      setUploads([]);
-      setVideo(null);
-      setCover(null);
-      setChosenChannels([]);
-      setCaption("");
-      setDraft(null);
-      loadPosts();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not schedule");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function cancel(id: string) {
-    await fetch(`/api/scheduled-posts/${id}`, { method: "DELETE" });
-    loadPosts();
-  }
-
-  async function retry(id: string) {
-    await fetch(`/api/scheduled-posts/${id}`, { method: "POST" });
-    loadPosts();
-  }
-
-  const upcoming = posts.filter((p) => p.status === "SCHEDULED" || p.status === "PUBLISHING").sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
-  const done = posts.filter((p) => p.status === "PUBLISHED" || p.status === "FAILED");
-
-  const field = "w-full rounded-xl border border-border bg-surface px-3 py-2 text-[13px] outline-none focus:border-accent";
-
   return (
-    <div className="mx-auto flex max-w-6xl flex-col gap-5">
-
-      <div className="flex flex-wrap gap-6 items-start">
-        <section className="panel flex flex-col gap-4 rounded-2xl p-5" style={{ flex: "999 1 420px", minWidth: 0 }}>
-          <div className="flex flex-wrap items-end gap-x-6 gap-y-4">
-            <div>
-              <p className="mb-1.5 text-xs font-semibold text-[#444]">Post to</p>
-              <div className="flex flex-wrap items-center gap-2">
-                <IconToggle id="instagram" title={accounts.length ? "Instagram" : "No Instagram account connected"} disabled={!accounts.length} on={toInstagram} onClick={() => setToInstagram((v) => !v)} />
-                <IconToggle id="facebook" title={accounts.length ? "Facebook Page" : "No Instagram account connected"} disabled={!accounts.length} on={toFacebook} onClick={() => setToFacebook((v) => !v)} />
-                {channels
-                  .filter((c) => !c.instagramAccountId || c.instagramAccountId === accountId)
-                  .map((c) => (
-                    <IconToggle
-                      key={c.id}
-                      id={(["tiktok", "linkedin", "telegram", "threads"].includes(c.platform) ? c.platform : "youtube") as "tiktok" | "linkedin" | "telegram" | "threads" | "youtube"}
-                      title={channelFits(c.platform, kind) ? `${PLATFORM_NAME[c.platform] ?? c.platform}: ${c.name}` : c.platform === "linkedin" || c.platform === "telegram" ? `${PLATFORM_NAME[c.platform]} posts text or images for now` : "Needs a video"}
-                      disabled={!channelFits(c.platform, kind)}
-                      on={channelFits(c.platform, kind) && chosenChannels.includes(c.id)}
-                      onClick={() => setChosenChannels((list) => (list.includes(c.id) ? list.filter((x) => x !== c.id) : [...list, c.id]))}
-                    />
-                  ))}
-                <span title={PLATFORM_ORDER.filter((id) => !PLATFORMS[id].live).map((id) => PLATFORMS[id].name).join(", ") + ": coming soon"} className="px-1 text-xs font-semibold text-muted">+{PLATFORM_ORDER.filter((id) => !PLATFORMS[id].live).length} soon</span>
-              </div>
-              {kind === "REEL" && chosenChannels.some((id) => channelOf.get(id)?.platform === "youtube") && (
-                <label className="mt-2 flex items-center gap-2 text-xs font-semibold text-[#444]">
-                  YouTube visibility
-                  <select value={youtubePrivacy} onChange={(e) => setYoutubePrivacy(e.target.value as typeof youtubePrivacy)} className="h-8 rounded-lg border border-border bg-white px-2 text-xs font-semibold">
-                    <option value="public">Public</option>
-                    <option value="unlisted">Unlisted: only people with the link</option>
-                    <option value="private">Private: only the channel</option>
-                  </select>
-                </label>
-              )}
-            </div>
-            <div>
-              <p className="mb-1.5 text-xs font-semibold text-[#444]">Format</p>
-              <div className="flex rounded-xl bg-[#F1EFE8] p-0.5" role="group" aria-label="Post type">
-                {([["IMAGE", "Post"], ["IMAGE", "Carousel"], ["REEL", "Video"], ["STORY", "Story"]] as const).map(([k, l]) => (
-                  <button
-                    key={l}
-                    type="button"
-                    disabled={k === "STORY"}
-                    title={k === "STORY" ? "Stories: coming soon" : l === "Carousel" ? "Add 2 to 10 images" : undefined}
-                    onClick={() => k !== "STORY" && setKind(k)}
-                    aria-pressed={kind === k && (l !== "Carousel" || uploads.length > 1) && (l !== "Post" || uploads.length <= 1)}
-                    className="h-8 rounded-lg px-3 text-[12.5px] font-semibold disabled:opacity-40"
-                    style={kind === k && (k === "REEL" || (l === "Carousel" ? uploads.length > 1 : uploads.length <= 1)) ? { background: "#fff", boxShadow: "0 1px 2px #0002" } : { color: "#555" }}
-                  >
-                    {l}
-                  </button>
-                ))}
-              </div>
-            </div>
-            {kind === "IMAGE" && (
-              <div>
-                <p className="mb-1.5 text-xs font-semibold text-[#444]">Size</p>
-                <select value={sizeId} onChange={(e) => setSizeId(e.target.value as SizeId)} className="h-9 rounded-xl border border-border bg-white px-3 text-[13px] font-medium">
-                  {SIZES.map((sz) => (
-                    <option key={sz.id} value={sz.id}>{sz.label}</option>
-                  ))}
-                </select>
-              </div>
-            )}
-            {accounts.length > 1 && (
-              <div className="ml-auto">
-                <p className="mb-1.5 text-xs font-semibold text-[#444]">Client</p>
-                <select value={accountId} onChange={(e) => { setAccountId(e.target.value); writeClient(e.target.value); }} className="h-9 rounded-xl border border-border bg-white px-3 text-[13px] font-medium">
-                  {accounts.map((a) => (
-                    <option key={a.id} value={a.id}>@{a.username}</option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
-
-          {kind === "REEL" && (
-            <div className="flex flex-col gap-2">
-              <span className="text-xs font-semibold text-[#444]">Video (MP4 or MOV, 9:16 works best, under 300 MB)</span>
-              {video ? (
-                <div className="flex items-center gap-3">
-                  <video src={video.preview} className="h-32 rounded-lg" muted controls />
-                  <button type="button" onClick={() => setVideo(null)} className="text-sm font-semibold underline">Remove</button>
-                </div>
-              ) : (
-                <label className="cursor-pointer rounded-xl border-[1.5px] border-dashed border-[#D6D3C9] bg-[#FCFBF8] px-4 py-6 text-center text-[12.5px] text-muted">
-                  {progress !== null ? `Uploading… ${progress}%` : "Choose a video"}
-                  <input type="file" accept="video/mp4,video/quicktime" className="sr-only" onChange={(e) => { void onVideo(e.target.files?.[0]); e.target.value = ""; }} />
-                </label>
-              )}
-              <span className="pt-2 text-xs font-semibold text-[#444]">Cover (optional, cropped to 9:16)</span>
-              {cover ? (
-                <div className="flex items-center gap-3">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={cover.preview} alt="Cover" className="h-32 rounded-lg" />
-                  <button type="button" onClick={() => setCover(null)} className="text-sm font-semibold underline">Remove</button>
-                </div>
-              ) : (
-                <label className="w-fit rounded-xl border-2 border-dashed border-border px-4 py-3 text-sm text-muted cursor-pointer">
-                  Upload a cover image
-                  <input type="file" accept="image/*" className="sr-only" onChange={(e) => { void onCover(e.target.files?.[0]); e.target.value = ""; }} />
-                </label>
-              )}
-              <span className="text-xs text-muted">Used on Instagram and Facebook. YouTube uses it once the channel is phone verified.</span>
-            </div>
-          )}
-
-          {kind === "IMAGE" && (
-          <div className="flex flex-col gap-2">
-            <div className="flex flex-wrap gap-3">
-              {uploads.map((u, i) => (
-                <div key={u.id} className="relative">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={u.preview} alt={`Image ${i + 1}`} className="h-24 w-24 rounded-lg object-cover" />
-                  <button
-                    type="button"
-                    aria-label={`Remove image ${i + 1}`}
-                    onClick={() => setUploads((list) => list.filter((x) => x.id !== u.id))}
-                    className="absolute -top-2 -right-2 h-7 w-7 rounded-full text-xs font-bold text-white"
-                    style={{ background: BLACK }}
-                  >
-                    ×
-                  </button>
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="flex flex-col gap-5">
+        {failed.length > 0 && (
+          <section className="rounded-3xl bg-[#FDECEA] p-3.5 ring-1 ring-[#F3C2BC]">
+            <h2 className="mb-2.5 px-1 text-[15px] font-semibold text-[#8A1C1C]" style={{ fontFamily: "var(--font-display)" }}>Needs attention · {failed.length}</h2>
+            <div className="flex flex-col gap-2">{failed.map((p) => <Row key={p.id} p={p} retry />)}</div>
+          </section>
+        )}
+        <section>
+          <h2 className="mb-2.5 px-1 text-[15px] font-semibold" style={{ fontFamily: "var(--font-display)" }}>Coming up</h2>
+          {coming.length ? (
+            <div className="flex flex-col gap-4">
+              {[...groups].map(([day, list]) => (
+                <div key={day}>
+                  <p className="mb-1.5 px-1 text-[12px] font-bold text-[#6B6A66]">{day}</p>
+                  <div className="flex flex-col gap-2">{list.map((p) => <Row key={p.id} p={p} />)}</div>
                 </div>
               ))}
-              {uploads.length < 10 && (
-                <label className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-[1.5px] border-dashed border-[#D6D3C9] bg-[#FCFBF8] px-4 text-center text-[12.5px] text-muted ${uploads.length ? "h-24 w-24" : "w-full py-6"}`}>
-                  {busy ? "Uploading…" : uploads.length ? "Add more" : <><b className="text-foreground">Drop images here or click to browse</b><span>1 image for a post, 2 to 10 for a carousel. Choose Video above for a video.</span></>}
-                  <input type="file" accept="image/*" multiple className="sr-only" onChange={(e) => { void onFiles(e.target.files); e.target.value = ""; }} />
-                </label>
-              )}
             </div>
-          </div>
-
+          ) : (
+            <p className="rounded-2xl bg-white p-5 text-[13px] text-[#6B6A66] ring-1 ring-[#E4E1D8]">Nothing is scheduled yet.</p>
           )}
-
-          {draft && (
-            <div className="grid gap-2 rounded-xl border border-border bg-[#FFFBE0] p-3 text-sm">
-              <div className="flex items-start justify-between gap-2">
-                <p><b>From the Production Suite:</b> {draft.script?.title ?? "Saved hook"} · {draft.hook.type} hook. Film it, upload the video above, and the post will be measured against this hook.</p>
-                <button type="button" className="text-xs underline" onClick={() => setDraft(null)}>Remove</button>
-              </div>
-              <p>Opening line: <b>“{draft.hook.spoken}”</b>{draft.hook.onScreen ? <> · on screen: “{draft.hook.onScreen}”</> : null}</p>
-              {draft.script?.beats?.length ? (
-                <details>
-                  <summary className="cursor-pointer font-semibold">Script ({draft.script.lengthSeconds}s, {draft.script.beats.length} beats)</summary>
-                  <ol className="mt-2 grid gap-1.5">
-                    {draft.script.beats.map((b, i) => <li key={i}><span className="text-muted">{b.time}</span> {b.spoken}{b.onScreen ? <span className="text-muted"> · text: {b.onScreen}</span> : null}{b.visual ? <span className="text-muted"> · shot: {b.visual}</span> : null}</li>)}
-                  </ol>
-                </details>
-              ) : null}
-            </div>
-          )}
-
-          <label className="flex flex-col gap-1.5 text-xs font-semibold text-[#444]">
-            Caption
-            <textarea value={caption} onChange={(e) => setCaption(e.target.value)} rows={4} maxLength={2200} className={field} placeholder="Write the caption, hashtags included" />
-            {(() => {
-              const hit = autoKeywords.find((k) => new RegExp(`\\b${k.keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(caption));
-              return (
-                <p className="mt-1 flex justify-between text-xs text-muted">
-                  <span>{hit ? <>Tip: the word <b className="text-foreground">{hit.keyword.toUpperCase()}</b> triggers your &ldquo;{hit.name}&rdquo; automation</> : "\u00a0"}</span>
-                  <span>{caption.length.toLocaleString("en-NG")} / 2,200</span>
-                </p>
-              );
-            })()}
-          </label>
-
-          {tiktokIds.length > 0 && (
-            <TiktokPostPanel connectionIds={tiktokIds} videoSeconds={videoSeconds} value={tiktok} onChange={setTiktok} onReady={onTiktokReady} />
-          )}
-
-          {error && <p className="text-sm" style={{ color: "#B42318" }}>{error}</p>}
-          {notice && <p className="text-sm" style={{ color: "#1F5A1F" }}>{notice}</p>}
-          {tiktokIds.length > 0 && <TiktokDeclaration s={tiktok} />}
-
-          <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
-            <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} aria-label="Publish at" className="h-9 rounded-xl border border-border bg-white px-3 text-[13px] font-medium" />
-            <span className="text-xs text-muted">Lagos time</span>
-            <div className="flex-1" />
-            <button type="button" disabled={busy || !!tiktokBlocked} title={tiktokBlocked ?? undefined} onClick={() => void schedule(true)} className="h-9 rounded-xl border border-border bg-white px-4 text-[13px] font-semibold disabled:opacity-50">
-              Publish now
-            </button>
-            <button type="button" disabled={busy || !!tiktokBlocked} title={tiktokBlocked ?? undefined} onClick={() => void schedule(false)} className="h-9 rounded-xl px-4 text-[13px] font-semibold text-white disabled:opacity-50" style={{ background: BLACK }}>
-              Schedule post
-            </button>
-          </div>
         </section>
-
-        <aside className="flex flex-col items-center gap-2" style={{ flex: "1 1 280px", maxWidth: 320 }}>
-                    <div className="w-full rounded-[36px] p-3" style={{ background: BLACK }}>
-            <div className="rounded-[26px] bg-white overflow-hidden text-[#121212]">
-              <div className="flex items-center gap-2 px-3 py-3">
-                <span className="h-8 w-8 rounded-full flex items-center justify-center text-xs font-bold" style={{ background: YELLOW }}>
-                  {previewName.slice(0, 2).toUpperCase()}
-                </span>
-                <span className="text-sm font-semibold">{previewName}</span>
-              </div>
-              <div className={`${kind === "REEL" && video && videoLandscape && !cover ? "aspect-video" : "aspect-[4/5]"} flex items-center justify-center`} style={{ background: kind === "REEL" && video ? BLACK : "linear-gradient(135deg,#FFE97A,#FFD701 55%,#F4B400)" }}>
-                {kind === "REEL" && cover ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={cover.preview} alt="Cover preview" className="h-full w-full object-cover" />
-                ) : kind === "REEL" && video ? (
-                  <video src={video.preview} className="h-full w-full object-contain" muted autoPlay loop playsInline />
-                ) : uploads[0] ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={uploads[0].preview} alt="Post preview" className="h-full w-full object-cover" />
-                ) : (
-                  <span className="text-lg font-semibold text-[#5a4800]" style={{ fontFamily: "var(--font-display)" }}>Your image</span>
-                )}
-              </div>
-              {uploads.length > 1 && <p className="text-center text-xs text-[#5A5A5A] pt-2">1 of {uploads.length}</p>}
-              <p className="px-3 py-3 text-sm whitespace-pre-line line-clamp-6">
-                <b>{previewName}</b> {caption || "Your caption"}
-              </p>
-            </div>
-          </div>
-        </aside>
       </div>
-
-      <ContentCalendar posts={posts} usernameOf={usernameOf} onlyAccount={accountId} />
-
-      <FeedPlanner accountId={accountId} posts={posts} onMoved={loadPosts} />
-
-      <section className="panel p-5 flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Upcoming</h2>
-        {upcoming.length === 0 && <p className="text-sm text-muted">Nothing scheduled yet.</p>}
-        {upcoming.map((p) => (
-          <PostRow key={p.id} post={p} who={whoOf(p)} channelOf={channelOf} onCancel={p.status === "SCHEDULED" ? () => void cancel(p.id) : undefined} />
-        ))}
-      </section>
-
-      <section className="panel p-5 flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">Published and failed</h2>
-        {done.length === 0 && <p className="text-sm text-muted">No posts yet.</p>}
-        {done.map((p) => (
-          <PostRow key={p.id} post={p} who={whoOf(p)} channelOf={channelOf} onCancel={p.status === "FAILED" ? () => void cancel(p.id) : undefined} onRetry={p.status === "FAILED" ? () => void retry(p.id) : undefined} />
-        ))}
+      <section>
+        <h2 className="mb-2.5 px-1 text-[15px] font-semibold" style={{ fontFamily: "var(--font-display)" }}>Published</h2>
+        {done.length ? <div className="flex flex-col gap-2">{done.map((p) => <Row key={p.id} p={p} />)}</div> : <p className="rounded-2xl bg-white p-5 text-[13px] text-[#6B6A66] ring-1 ring-[#E4E1D8]">Published posts appear here with links to them.</p>}
       </section>
     </div>
   );
-}
-
-function IconToggle({ id, title, on, onClick, disabled }: { id: "instagram" | "facebook" | "youtube" | "tiktok" | "linkedin" | "telegram" | "threads"; title: string; on: boolean; onClick: () => void; disabled?: boolean }) {
-  return (
-    <button
-      type="button"
-      title={title}
-      aria-label={title}
-      aria-pressed={on}
-      disabled={disabled}
-      onClick={onClick}
-      className={`relative flex h-10 w-10 items-center justify-center rounded-xl border-2 transition ${on ? "border-[#0E0E0E] bg-[#FFF6BF]" : "border-border bg-surface opacity-50 grayscale"} disabled:cursor-not-allowed`}
-    >
-      <PlatformIcon id={id} size={24} />
-      {on && <span className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#0E0E0E] text-[10px] font-bold text-[#FFD701]">✓</span>}
-    </button>
-  );
-}
-
-type Channel = { id: string; name: string; platform: string };
-
-const PLATFORM_NAME: Record<string, string> = { youtube: "YouTube", tiktok: "TikTok", linkedin: "LinkedIn", telegram: "Telegram", threads: "Threads" };
-
-/** Whether a connected channel can take this format: YouTube and TikTok need a video, LinkedIn and Telegram text or images, Threads any. */
-function channelFits(platform: string | undefined, kind: string) {
-  if (platform === "threads") return true;
-  if (platform === "linkedin" || platform === "telegram") return kind !== "REEL";
-  return kind === "REEL";
-}
-
-/** A link to the published post on each platform that gives one. */
-function postLinks(post: Post, channelOf: Map<string, Channel>): Array<{ href: string; label: string }> {
-  const links: Array<{ href: string; label: string }> = [];
-  if (post.permalink) links.push({ href: post.permalink, label: "View on Instagram" });
-  for (const [connectionId, externalId] of Object.entries(post.externalPostIds ?? {})) {
-    const platform = channelOf.get(connectionId)?.platform;
-    if (!externalId) continue;
-    if (platform === "linkedin") links.push({ href: `https://www.linkedin.com/feed/update/${externalId}/`, label: "View on LinkedIn" });
-    if (platform === "youtube") links.push({ href: `https://youtu.be/${externalId}`, label: "View on YouTube" });
-  }
-  return links;
-}
-
-function PostRow({ post, who, channelOf, onCancel, onRetry }: { post: Post; who: string; channelOf: Map<string, Channel>; onCancel?: () => void; onRetry?: () => void }) {
-  const s = STATUS_STYLE[post.status] ?? STATUS_STYLE.SCHEDULED;
-  return (
-    <div className="flex flex-wrap items-center gap-4 border-t border-border pt-3">
-      {post.mediaAssetIds[0] ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={`/api/media/${post.mediaAssetIds[0]}`} alt="" className="h-14 w-14 rounded-lg object-cover" />
-      ) : (
-        <span className="h-14 w-14 rounded-lg flex items-center justify-center text-xs font-bold" style={{ background: BLACK, color: YELLOW }}>{post.mediaKind === "REEL" ? "Video" : post.mediaAssetIds?.length ? "Image" : "Text"}</span>
-      )}
-      <div className="flex flex-col min-w-0" style={{ flex: "1 1 220px" }}>
-        <span className="flex flex-wrap items-center gap-1.5 text-sm font-semibold">
-          {who} · {new Date(post.scheduledAt).toLocaleString()}
-          {(post.platforms ?? []).map((p) => <PlatformIcon key={p} id={p === "facebook" ? "facebook" : "instagram"} size={16} />)}
-          {[...new Set((post.socialConnectionIds ?? []).map((id) => channelOf.get(id)?.platform).filter((pl): pl is "youtube" | "tiktok" | "linkedin" | "telegram" | "threads" => pl === "youtube" || pl === "tiktok" || pl === "linkedin" || pl === "telegram" || pl === "threads"))].map((pl) => (
-            <PlatformIcon key={pl} id={pl} size={16} />
-          ))}
-        </span>
-        <span className="text-sm text-muted truncate">{post.caption || "No caption"}{post.mediaAssetIds.length > 1 ? ` · carousel of ${post.mediaAssetIds.length}` : ""}</span>
-        {post.errorMessage && <span className="text-xs font-semibold" style={{ color: post.errorMessage.startsWith("Needs attention") ? "#9A5B00" : "#B42318" }}>{post.status === "FAILED" ? plainReason(post.errorMessage) : post.errorMessage}</span>}
-      </div>
-      <span className="rounded-full px-3 py-1 text-xs font-bold" style={{ background: s.bg, color: s.fg }}>{s.label}</span>
-      {post.status === "PUBLISHED" && (post.socialConnectionIds ?? []).some((id) => channelOf.get(id)?.platform === "tiktok") && <TiktokStatus postId={post.id} />}
-      {postLinks(post, channelOf).map((l) => (
-        <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold underline">{l.label}</a>
-      ))}
-      {onRetry && (
-        <button type="button" onClick={onRetry} className="rounded-full px-3 py-1 text-xs font-bold" style={{ background: BLACK, color: YELLOW }}>
-          Retry now
-        </button>
-      )}
-      {onCancel && (
-        <button type="button" onClick={onCancel} className="text-sm font-semibold underline">
-          {post.status === "FAILED" ? "Remove" : "Cancel"}
-        </button>
-      )}
-    </div>
-  );
-}
-
-/** Where TikTok is with this upload, asked for on demand. */
-function TiktokStatus({ postId }: { postId: string }) {
-  const [text, setText] = useState<string | null>(null);
-  const NAMES: Record<string, string> = { PROCESSING_UPLOAD: "TikTok is processing the video", PROCESSING_DOWNLOAD: "TikTok is processing the video", SEND_TO_USER_INBOX: "Sent to the TikTok inbox", PUBLISH_COMPLETE: "Live on TikTok", FAILED: "TikTok could not post it" };
-  async function check() {
-    setText("Checking…");
-    const p = await fetch(`/api/tiktok/status?postId=${postId}`).then((r) => r.json()).catch(() => null);
-    const rows = (p?.success ? p.data : []) as Array<{ name: string; status: string; reason: string | null }>;
-    setText(rows.length ? rows.map((r) => `${r.name}: ${NAMES[r.status] ?? r.status}${r.reason ? ` (${r.reason})` : ""}`).join(" · ") : "TikTok did not answer");
-  }
-  return text ? <span className="text-xs text-muted">{text}</span> : <button type="button" onClick={() => void check()} className="text-sm font-semibold underline">TikTok status</button>;
 }

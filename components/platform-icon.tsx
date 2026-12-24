@@ -20,11 +20,11 @@ export const PLATFORMS = {
 export type PlatformId = keyof typeof PLATFORMS;
 export const PLATFORM_ORDER = Object.keys(PLATFORMS) as PlatformId[];
 
-export function PlatformIcon({ id, size = 20 }: { id: PlatformId; size?: number }) {
+export function PlatformIcon({ id, size = 20, color }: { id: PlatformId; size?: number; color?: string }) {
   const p = PLATFORMS[id];
   return (
     <svg role="img" aria-label={p.name} width={size} height={size} viewBox="0 0 24 24" style={{ flexShrink: 0 }}>
-      <path d={p.path} fill={id === "snapchat" ? "#000" : p.color} />
+      <path d={p.path} fill={color ?? (id === "snapchat" ? "#000" : p.color)} />
     </svg>
   );
 }

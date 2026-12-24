@@ -10,7 +10,7 @@ export async function GET() {
   return withWorkspace(async () => ok({ ready: aiReady() }));
 }
 
-// POST { tool: caption | reply | summary | ideas, ... }
+// POST { tool: caption | rewrite | reply | summary | ideas, ... }
 export async function POST(req: NextRequest) {
   return withWorkspace(async (ws) => {
     const b = await req.json();
@@ -24,6 +24,18 @@ Goal: ${b.goal || "engagement"}. Tone: ${b.tone || "match the brand's past capti
 ${past.length ? `Match the voice of these past captions:\n${past.map((p, i) => `${i + 1}. ${p.caption.slice(0, 500)}`).join("\n")}` : ""}
 Each caption: a strong first line hook, short paragraphs, 3 to 8 relevant hashtags at the end. Return JSON: {"captions": ["...", "...", "..."]}`;
       const out = await generate(prompt, { json: true });
+      try { return ok(JSON.parse(out)); } catch { return ok({ captions: [out] }); }
+    }
+
+    if (b.tool === "rewrite") {
+      const draft = String(b.caption ?? "").slice(0, 2500);
+      if (!draft.trim()) return bad("Write a caption first, then ask for a rewrite.");
+      const past = acct ? await prisma.scheduledPost.findMany({ where: { instagramAccountId: acct.id, caption: { not: "" }, status: { in: ["PUBLISHED", "SCHEDULED"] } }, orderBy: { createdAt: "desc" }, take: 8, select: { caption: true } }) : [];
+      const prompt = `Rewrite this social media caption for ${acct ? `@${acct.username} (${acct.name ?? ""})` : "our client"} in three different ways, keeping every fact, name, price, date and link exactly as given. Never add facts.
+Caption: ${draft}
+${past.length ? `Match the voice of these past captions:\n${past.map((p, i) => `${i + 1}. ${p.caption.slice(0, 400)}`).join("\n")}` : "Voice: warm, human and plain, never corporate."}
+Rules: a strong first line, short connected sentences, no em dashes or en dashes, keep any hashtags at the end. Option 1 stays close to the original, option 2 is shorter and punchier, option 3 is warmer and more personal. Return JSON: {"captions": ["...", "...", "..."]}`;
+      const out = await generate(prompt, { json: true, temperature: 0.7 });
       try { return ok(JSON.parse(out)); } catch { return ok({ captions: [out] }); }
     }
 

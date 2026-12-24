@@ -83,13 +83,13 @@ export async function youtubeAccessToken(connectionId: string): Promise<string> 
 export type YoutubePrivacy = "public" | "unlisted" | "private";
 
 /** Uploads a video URL to YouTube with a resumable upload, at the chosen visibility. Returns the video id. */
-export async function uploadToYoutube(connectionId: string, videoUrl: string, caption: string, privacy: YoutubePrivacy = "public"): Promise<string> {
+export async function uploadToYoutube(connectionId: string, videoUrl: string, caption: string, privacy: YoutubePrivacy = "public", titleOverride?: string | null): Promise<string> {
   const token = await youtubeAccessToken(connectionId);
   const source = await fetch(videoUrl);
   if (!source.ok || !source.body) throw new Error("Could not read the video file");
   const length = source.headers.get("content-length");
   const firstLine = caption.split("\n").find((l) => l.trim()) ?? "New video";
-  const title = firstLine.replace(/[<>]/g, "").slice(0, 100);
+  const title = (titleOverride?.trim() || firstLine).replace(/[<>]/g, "").slice(0, 100);
 
   const init = await fetch("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status", {
     method: "POST",

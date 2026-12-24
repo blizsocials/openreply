@@ -110,7 +110,7 @@ async function publishOne(postId: string) {
     if (!connection) throw new Error("A connected account was removed");
     if (connection.platform === "youtube") {
       if (!post.videoUrl) throw new Error("YouTube needs a video");
-      done[connectionId] = await uploadToYoutube(connection.id, post.videoUrl, post.caption, post.youtubePrivacy === "unlisted" || post.youtubePrivacy === "private" ? post.youtubePrivacy : "public");
+      done[connectionId] = await uploadToYoutube(connection.id, post.videoUrl, post.caption, post.youtubePrivacy === "unlisted" || post.youtubePrivacy === "private" ? post.youtubePrivacy : "public", post.youtubeTitle);
       if (post.coverAssetId) {
         // A custom thumbnail needs a verified YouTube channel; never fail the post over it.
         await setYoutubeThumbnail(connection.id, done[connectionId], `${getBaseUrl()}/api/media/${post.coverAssetId}`).catch(() => {});

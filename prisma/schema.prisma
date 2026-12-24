@@ -491,6 +491,8 @@ model ScheduledPost {
   socialConnectionIds String[] @default([])
   /// YouTube visibility for this upload: public, unlisted or private. Empty means public.
   youtubePrivacy     String?
+  /// YouTube title; empty means the caption's first line.
+  youtubeTitle       String?
   /// What the team chose on the Post to TikTok form (audience, interactions, commercial disclosure).
   tiktokSettings     Json?
   externalPostIds    Json?
@@ -499,6 +501,7 @@ model ScheduledPost {
   coverAssetId       String?
   facebookPostId     String?
   scheduledAt        DateTime
+  /// DRAFT (not published, kept for later), SCHEDULED, PUBLISHING, PUBLISHED or FAILED.
   status             String    @default("SCHEDULED")
   attempts           Int       @default(0)
   publishedMediaId   String?

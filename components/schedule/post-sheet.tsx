@@ -1,0 +1,177 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { PlatformIcon } from "@/components/platform-icon";
+import { plainReason } from "@/lib/publishing/reasons";
+import { PostThumb } from "./calendar";
+import { PLATFORM_LABEL, postPlatforms, STATUS, timeLabel, toLocalInput, upcomingBest, type BestSlot, type Channel, type Post } from "./types";
+
+/**
+ * Blizsocials Schedule: one post's details and actions. A bottom sheet on
+ * phones, a side panel on computers. Moving a post works here by tapping,
+ * since phones cannot drag on the calendar.
+ */
+
+export function postLinks(post: Post, channelOf: Map<string, Channel>): Array<{ href: string; label: string; platform: string }> {
+  const links: Array<{ href: string; label: string; platform: string }> = [];
+  if (post.permalink) links.push({ href: post.permalink, label: "Instagram", platform: "instagram" });
+  for (const [connectionId, externalId] of Object.entries(post.externalPostIds ?? {})) {
+    const platform = channelOf.get(connectionId)?.platform;
+    if (!externalId || !platform) continue;
+    if (platform === "linkedin") links.push({ href: `https://www.linkedin.com/feed/update/${externalId}/`, label: "LinkedIn", platform });
+    if (platform === "youtube") links.push({ href: `https://youtu.be/${externalId}`, label: "YouTube", platform });
+    if (platform === "threads" && externalId.startsWith("http")) links.push({ href: externalId, label: "Threads", platform });
+  }
+  return links;
+}
+
+const TIKTOK_NAMES: Record<string, string> = { PROCESSING_UPLOAD: "processing the video", PROCESSING_DOWNLOAD: "processing the video", SEND_TO_USER_INBOX: "sent to the TikTok inbox", PUBLISH_COMPLETE: "live on TikTok", FAILED: "TikTok could not post it" };
+
+export default function PostSheet({
+  post,
+  who,
+  channelOf,
+  best,
+  onClose,
+  onEdit,
+  onDuplicate,
+  onMove,
+  onRetry,
+  onDelete,
+}: {
+  post: Post;
+  who: string;
+  channelOf: Map<string, Channel>;
+  best: BestSlot[];
+  onClose: () => void;
+  onEdit: () => void;
+  onDuplicate: () => void;
+  onMove: (at: Date) => Promise<void>;
+  onRetry: () => Promise<void>;
+  onDelete: () => Promise<void>;
+}) {
+  const s = STATUS[post.status] ?? STATUS.SCHEDULED;
+  const at = new Date(post.scheduledAt);
+  const [moving, setMoving] = useState(false);
+  const [openedAt] = useState(() => Date.now());
+  const [when, setWhen] = useState(() => toLocalInput(at.getTime() > openedAt ? at : new Date(openedAt + 3600_000)));
+  const [busy, setBusy] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [tiktok, setTiktok] = useState<string | null>(null);
+  const platforms = postPlatforms(post, channelOf);
+  const links = postLinks(post, channelOf);
+  const editable = post.status === "DRAFT" || post.status === "SCHEDULED";
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  async function run(name: string, fn: () => Promise<void>) {
+    setBusy(name);
+    try { await fn(); } finally { setBusy(null); }
+  }
+
+  async function checkTiktok() {
+    setTiktok("Checking…");
+    const p = await fetch(`/api/tiktok/status?postId=${post.id}`).then((r) => r.json()).catch(() => null);
+    const rows = (p?.success ? p.data : []) as Array<{ name: string; status: string; reason: string | null }>;
+    setTiktok(rows.length ? rows.map((r) => `${r.name}: ${TIKTOK_NAMES[r.status] ?? r.status}${r.reason ? ` (${r.reason})` : ""}`).join(". ") : "TikTok did not answer");
+  }
+
+  const btn = "flex h-12 items-center justify-center gap-2 rounded-xl px-4 text-[13.5px] font-bold transition active:scale-[0.98] disabled:opacity-50 sm:h-11";
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-stretch sm:justify-end" role="dialog" aria-modal="true" aria-label="Post details">
+      <button type="button" aria-label="Close" onClick={onClose} className="absolute inset-0 bg-[#0E0E0E]/45" />
+      <div className="relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[26px] bg-white shadow-[0_-20px_60px_-20px_#0007] sm:m-3 sm:max-h-none sm:w-[420px] sm:rounded-[22px]">
+        <div className="flex justify-center pt-2.5 sm:hidden"><span className="h-1.5 w-10 rounded-full bg-[#DAD6CB]" /></div>
+        <header className="flex items-start gap-3 px-5 pb-3 pt-3 sm:pt-5">
+          <PostThumb post={post} size={56} />
+          <div className="min-w-0 flex-1">
+            <span className="inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold" style={{ background: s.bg, color: s.color }}>{s.label}</span>
+            <p className="mt-1 text-[15px] font-semibold leading-tight" style={{ fontFamily: "var(--font-display)" }}>
+              {post.status === "DRAFT" ? "Draft, not scheduled" : at.toLocaleDateString("en-NG", { weekday: "long", day: "numeric", month: "long" })}
+            </p>
+            {post.status !== "DRAFT" && <p className="text-[12.5px] text-[#6B6A66]">{timeLabel(at)} Lagos time · {who}</p>}
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close" className="hidden h-9 w-9 items-center justify-center rounded-xl border border-[#E4E1D8] sm:flex">✕</button>
+        </header>
+
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-4">
+          {platforms.length > 0 && (
+            <div className="mb-3 flex flex-wrap gap-1.5">
+              {platforms.map((pl) => (
+                <span key={pl} className="flex items-center gap-1.5 rounded-full bg-[#F4F3EF] px-2.5 py-1 text-[12px] font-semibold"><PlatformIcon id={pl} size={13} />{PLATFORM_LABEL[pl]}</span>
+              ))}
+            </div>
+          )}
+
+          {post.status === "FAILED" && post.errorMessage && (
+            <p className="mb-3 rounded-xl bg-[#FDECEA] px-3.5 py-3 text-[13px] leading-relaxed text-[#8A1C1C]"><b>What went wrong:</b> {plainReason(post.errorMessage)}</p>
+          )}
+          {post.status !== "FAILED" && post.errorMessage && (
+            <p className="mb-3 rounded-xl bg-[#FFF1D6] px-3.5 py-3 text-[13px] leading-relaxed text-[#7A4A05]">{post.errorMessage}</p>
+          )}
+
+          <p className="whitespace-pre-line rounded-2xl bg-[#FAF9F6] p-3.5 text-[13.5px] leading-relaxed">{post.caption || <span className="text-[#9A988F]">No caption</span>}</p>
+          {post.youtubeTitle && <p className="mt-2 text-[12.5px] text-[#6B6A66]"><b className="text-[#0E0E0E]">YouTube title:</b> {post.youtubeTitle}</p>}
+
+          {links.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {links.map((l) => (
+                <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" className="flex h-10 items-center gap-1.5 rounded-xl border border-[#E4E1D8] px-3 text-[12.5px] font-bold">
+                  <PlatformIcon id={l.platform as "instagram"} size={14} />View on {l.label} ↗
+                </a>
+              ))}
+            </div>
+          )}
+          {post.status === "PUBLISHED" && platforms.includes("tiktok") && (
+            <div className="mt-3 text-[12.5px]">{tiktok ? <p className="text-[#6B6A66]">{tiktok}</p> : <button type="button" onClick={() => void checkTiktok()} className="font-bold underline underline-offset-4">Check TikTok status</button>}</div>
+          )}
+
+          {post.status === "SCHEDULED" && moving && (
+            <div className="mt-4 rounded-2xl border border-[#E4E1D8] p-3.5">
+              <p className="mb-2 text-[12px] font-bold text-[#444]">Move to</p>
+              <div className="flex flex-wrap gap-2">
+                {upcomingBest(best, new Date(), 3).map((d) => (
+                  <button key={d.toISOString()} type="button" onClick={() => setWhen(toLocalInput(d))} className={`min-h-11 rounded-xl border px-3 text-left text-[12.5px] font-semibold leading-tight ${when === toLocalInput(d) ? "border-[#0E0E0E] bg-[#FFF6C2]" : "border-[#E4E1D8]"}`}>
+                    {d.toLocaleDateString("en-NG", { weekday: "short", day: "numeric" })}, {timeLabel(d)}<span className="block text-[10.5px] text-[#7A6300]">★ Best time</span>
+                  </button>
+                ))}
+                <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} aria-label="New date and time" className="min-h-11 flex-1 rounded-xl border border-[#E4E1D8] px-3 text-[13px] font-semibold" />
+              </div>
+              <div className="mt-3 flex gap-2">
+                <button type="button" onClick={() => setMoving(false)} className={`${btn} flex-1 border border-[#E4E1D8]`}>Cancel</button>
+                <button type="button" disabled={!!busy || new Date(when).getTime() < openedAt + 60_000} onClick={() => void run("move", async () => { await onMove(new Date(when)); setMoving(false); })} className={`${btn} flex-[2] bg-[#0E0E0E] text-white`}>{busy === "move" ? "Moving…" : "Move post"}</button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <footer className="border-t border-[#E4E1D8] px-5 pt-3" style={{ paddingBottom: "max(14px, env(safe-area-inset-bottom))" }}>
+          {confirmDelete ? (
+            <div className="flex flex-col gap-2">
+              <p className="text-[13px] font-semibold">{post.status === "DRAFT" ? "Delete this draft? It cannot be brought back." : "Cancel this post? It will not go out, and it cannot be brought back."}</p>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => setConfirmDelete(false)} className={`${btn} flex-1 border border-[#E4E1D8]`}>Keep it</button>
+                <button type="button" disabled={!!busy} onClick={() => void run("delete", onDelete)} className={`${btn} flex-1 bg-[#B42318] text-white`}>{busy === "delete" ? "Removing…" : post.status === "DRAFT" ? "Delete draft" : "Cancel post"}</button>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              {editable && <button type="button" onClick={onEdit} className={`${btn} col-span-2 bg-[#0E0E0E] text-white`}>{post.status === "DRAFT" ? "Continue editing" : "Edit post"}</button>}
+              {post.status === "FAILED" && <button type="button" disabled={!!busy} onClick={() => void run("retry", onRetry)} className={`${btn} col-span-2 bg-[#0E0E0E] text-[#FFD701]`}>{busy === "retry" ? "Retrying…" : "Retry now"}</button>}
+              {post.status === "SCHEDULED" && !moving && <button type="button" onClick={() => setMoving(true)} className={`${btn} border border-[#E4E1D8]`}>Move</button>}
+              <button type="button" onClick={onDuplicate} className={`${btn} border border-[#E4E1D8] ${post.status === "SCHEDULED" ? "" : post.status === "PUBLISHED" || post.status === "PUBLISHING" ? "col-span-2" : ""}`}>Duplicate</button>
+              {(post.status === "DRAFT" || post.status === "SCHEDULED" || post.status === "FAILED") && (
+                <button type="button" onClick={() => setConfirmDelete(true)} className={`${btn} ${post.status === "SCHEDULED" ? "col-span-2" : ""} text-[#B42318]`}>{post.status === "DRAFT" ? "Delete draft" : post.status === "FAILED" ? "Remove" : "Cancel post"}</button>
+              )}
+            </div>
+          )}
+        </footer>
+      </div>
+    </div>
+  );
+}
