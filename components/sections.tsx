@@ -18,7 +18,7 @@ export const SECTION_GROUPS: Array<{ title: string; sections: Section[] }> = [
     sections: [
       { label: "Results", icon: "results", tabs: [{ href: "/dashboard", label: "Automation results" }, { href: "/overview", label: "Account growth" }, { href: "/reports", label: "Client reports" }] },
       { label: "Schedule", icon: "schedule", tabs: [{ href: "/schedule", label: "Schedule" }] },
-      { label: "Inbox", icon: "inbox", tabs: [{ href: "/inbox", label: "Instagram and Facebook" }, { href: "/whatsapp", label: "WhatsApp" }] },
+      { label: "Inbox", icon: "inbox", tabs: [{ href: "/inbox", label: "Instagram and Facebook" }, { href: "/whatsapp", label: "WhatsApp" }, { href: "/social-inbox", label: "LinkedIn and Telegram" }] },
       { label: "Automations", icon: "automations", tabs: [{ href: "/campaigns", label: "Automations" }, { href: "/mercy", label: "Mercy, the DM sales agent" }, { href: "/logs", label: "DM logs" }] },
       { label: "Ads", icon: "ads", tabs: [{ href: "/ads", label: "Ads" }] },
     ],

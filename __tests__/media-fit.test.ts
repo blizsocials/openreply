@@ -39,7 +39,10 @@ describe("fit per platform", () => {
   it("LinkedIn takes text or images, not video", () => {
     expect(fitFor("linkedin", text(40)).state).toBe("ok");
     expect(fitFor("linkedin", text(0)).state).toBe("block");
-    expect(fitFor("linkedin", video(1280, 720, 30)).state).toBe("block");
+    // LinkedIn takes native video (3 seconds to 30 minutes); Telegram still takes text or images.
+    expect(fitFor("linkedin", video(1280, 720, 30)).state).toBe("ok");
+    expect(fitFor("linkedin", video(1280, 720, 2)).state).toBe("block");
+    expect(fitFor("telegram", video(1280, 720, 30)).state).toBe("block");
   });
   it("Threads takes anything but warns over 500 characters", () => {
     expect(fitFor("threads", text(120)).state).toBe("ok");

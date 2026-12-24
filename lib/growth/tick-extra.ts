@@ -13,6 +13,8 @@ export async function everyMinute() {
   await processBroadcasts();
   await flushAcademyLeads();
   await processStudyQueue(); // one viral creator studied at a time
+  const { pollTelegram } = await import("@/lib/connect/telegram-inbox");
+  await pollTelegram().catch((e: unknown) => console.error("[Telegram inbox]", e instanceof Error ? e.message : e)); // new Telegram messages for the inbox
 }
 
 export async function everyHour() {

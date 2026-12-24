@@ -142,9 +142,10 @@ async function publishOne(postId: string) {
       done[connectionId] = await postToTiktok(connection.id, post.videoUrl, captionFor(post.caption, settings, "tiktok"), (post.tiktokSettings as TiktokSettings | null) ?? null);
     }
     if (connection.platform === "linkedin") {
-      if (post.mediaKind === "REEL") throw new Error("LinkedIn video posting is not switched on yet; post text or images");
       const liToken = await linkedinAccessToken(connection.id);
-      done[connectionId] = await linkedinPublish(liToken, connection.externalId, captionFor(post.caption, settings, "linkedin"), { imageUrls: media });
+      const isVideo = post.mediaKind === "REEL";
+      if (isVideo && !post.videoUrl) throw new Error("LinkedIn needs the video file");
+      done[connectionId] = await linkedinPublish(liToken, connection.externalId, captionFor(post.caption, settings, "linkedin"), isVideo ? { videoUrl: post.videoUrl } : { imageUrls: media });
     }
     if (connection.platform === "threads") {
       const images = post.mediaKind === "REEL" ? [] : media;

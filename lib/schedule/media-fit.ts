@@ -128,6 +128,12 @@ export function fitFor(platform: SchedulePlatform, m: MediaFacts, format: "POST"
     case "linkedin":
     case "telegram": {
       const name = platform === "linkedin" ? "LinkedIn" : "Telegram";
+      if (m.kind === "VIDEO" && platform === "linkedin") {
+        if (secs != null && secs < 3) return block("Too short", "LinkedIn videos must be at least 3 seconds.");
+        if (secs != null && secs > 1800) return block("Too long", "LinkedIn videos can be up to 30 minutes.");
+        if (tooLong) return captionWarn!;
+        return ok("Video", "Posts as a native LinkedIn video. LinkedIn takes a few minutes to process it.");
+      }
       if (m.kind === "VIDEO") return block("Text or images only", `${name} posting from here takes text or images for now.`);
       if (m.kind === "TEXT" && !m.captionLength) return block("Write the post", `${name} needs the post text.`);
       if (tooLong) return captionWarn!;
