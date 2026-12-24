@@ -10,8 +10,35 @@ import { decryptToken, encryptToken } from "@/lib/meta/oauth";
 
 // r_organization_admin is not enabled on this app; rw_organization_admin already covers reading admin data.
 export const LINKEDIN_SCOPES = ["r_organization_social", "w_organization_social", "rw_organization_admin"];
-const VERSION = "202511";
 const REST = "https://api.linkedin.com/rest";
+
+// LinkedIn retires each monthly API version about a year after release, and a
+// retired version fails every call ("Requested version ... is not active").
+// Pick a version a few months old, and if LinkedIn says it is not available,
+// step back a month at a time, remembering whichever one works.
+function versionFor(monthsBack: number): string {
+  const d = new Date();
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() - monthsBack);
+  return `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+let workingVersion: string | null = null;
+
+async function liFetch(url: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}): Promise<Response> {
+  const tries = workingVersion ? [workingVersion] : [];
+  for (let back = 3; back <= 11; back++) tries.push(versionFor(back));
+  let last: Response | null = null;
+  for (const version of [...new Set(tries)]) {
+    const res = await fetch(url, { ...init, headers: { ...(init.headers ?? {}), "LinkedIn-Version": version, "X-Restli-Protocol-Version": "2.0.0" } });
+    if (res.status === 426 || (res.status === 400 && /version/i.test(await res.clone().text().catch(() => "")))) {
+      last = res;
+      continue;
+    }
+    workingVersion = version;
+    return res;
+  }
+  return last as Response;
+}
 
 export function linkedinAuthUrl(redirectUri: string, state: string) {
   const url = new URL("https://www.linkedin.com/oauth/v2/authorization");
@@ -41,9 +68,7 @@ export function exchangeLinkedinCode(code: string, redirectUri: string) {
 }
 
 export async function linkedinGet<T>(path: string, token: string): Promise<T> {
-  const res = await fetch(`${REST}${path}`, {
-    headers: { Authorization: `Bearer ${token}`, "LinkedIn-Version": VERSION, "X-Restli-Protocol-Version": "2.0.0" },
-  });
+  const res = await liFetch(`${REST}${path}`, { headers: { Authorization: `Bearer ${token}` } });
   const data = (await res.json().catch(() => ({}))) as T & { message?: string };
   if (!res.ok) throw new Error(`LinkedIn: ${(data as { message?: string }).message ?? res.status}`);
   return data;
@@ -84,8 +109,8 @@ export async function linkedinAccessToken(connectionId: string): Promise<string>
 
 /** Upload one image for the Page and return its LinkedIn image URN. */
 export async function linkedinUploadImage(token: string, pageId: string, imageUrl: string): Promise<string> {
-  const headers = { Authorization: `Bearer ${token}`, "LinkedIn-Version": VERSION, "X-Restli-Protocol-Version": "2.0.0", "Content-Type": "application/json" };
-  const init = await fetch(`${REST}/images?action=initializeUpload`, {
+  const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+  const init = await liFetch(`${REST}/images?action=initializeUpload`, {
     method: "POST",
     headers,
     body: JSON.stringify({ initializeUploadRequest: { owner: `urn:li:organization:${pageId}` } }),
@@ -123,9 +148,9 @@ export async function linkedinPublish(token: string, pageId: string, text: strin
   } else if (opts.link) {
     body.content = { article: { source: opts.link, title: text.slice(0, 200) } };
   }
-  const res = await fetch(`${REST}/posts`, {
+  const res = await liFetch(`${REST}/posts`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${token}`, "LinkedIn-Version": VERSION, "X-Restli-Protocol-Version": "2.0.0", "Content-Type": "application/json" },
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error(`LinkedIn: ${((await res.json().catch(() => ({}))) as { message?: string }).message ?? res.status}`);
