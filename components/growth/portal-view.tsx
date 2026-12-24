@@ -78,7 +78,7 @@ export function PortalView({ token, data }: { token: string; data: PortalData })
         )}
 
         {tab === "feed" && data.feed && (
-          <PortalFeed username={data.account.username} posts={posts as never} live={data.feed.live} onDecide={sendDecision} />
+          <PortalFeed token={token} username={data.account.username} posts={posts as never} live={data.feed.live} onDecide={sendDecision} onChanged={(id, patch) => setPosts((ps) => ps.map((p) => (p.id === id ? { ...p, ...patch } as typeof p : p)))} />
         )}
 
         {tab === "ask" && (

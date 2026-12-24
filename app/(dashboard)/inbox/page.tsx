@@ -140,6 +140,8 @@ export default function InboxPage() {
   const [showInfo, setShowInfo] = useState(true);
   const [showEmoji, setShowEmoji] = useState(false);
   const [showSaved, setShowSaved] = useState(false);
+  // AI reply ideas belong to one conversation and vanish when another is opened.
+  const [ideas, setIdeas] = useState<{ key: string; v: string[] | "loading" } | null>(null);
   const [seen, setSeen] = useState<Record<string, string>>(() => readLocal("inbox:seen", {}));
   const [savedReplies, setSavedReplies] = useState<string[]>(() =>
     readLocal("inbox:savedReplies", ["Thank you so much! 🙏", "Please check your DM, we just sent you the details.", "We'll get back to you shortly."])
@@ -253,6 +255,8 @@ export default function InboxPage() {
 
   const all = useMemo(() => [...igDms, ...fbDms, ...igComments, ...fbComments], [igDms, fbDms, igComments, fbComments]);
   const active = all.find((t) => t.key === activeKey) ?? null;
+  const suggestions = ideas && ideas.key === activeKey ? ideas.v : null;
+  const setSuggestions = (v: string[] | "loading" | null) => setIdeas(v === null ? null : { key: activeKey ?? "", v });
 
   const loadThread = useCallback(async (t: Thread, silent: boolean) => {
     if (t.kind !== "dm") return;
@@ -526,6 +530,22 @@ export default function InboxPage() {
                   <div className="mb-2 flex gap-4 text-xs font-semibold text-muted">
                     <button type="button" onClick={() => { setShowEmoji((v) => !v); setShowSaved(false); }}>😊 Emoji</button>
                     <button type="button" onClick={() => { setShowSaved((v) => !v); setShowEmoji(false); }}>🔖 Saved replies</button>
+                    <button
+                      type="button"
+                      className="text-[#0E0E0E]"
+                      disabled={suggestions === "loading"}
+                      onClick={async () => {
+                        setShowEmoji(false); setShowSaved(false);
+                        const last = [...messages].reverse().find((m) => !m.fromMe)?.text ?? active.fullText ?? active.preview;
+                        setSuggestions("loading");
+                        try {
+                          const r = await fetch("/api/ai", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tool: "reply", instagramAccountId: accountId && accountId !== "all" ? accountId : null, message: last, kind: active.kind, channel: active.platform === "ig" ? "Instagram" : "Facebook", history: messages.slice(-10).map((m) => ({ fromMe: m.fromMe, text: m.text })) }) });
+                          const p = await r.json();
+                          setSuggestions(p.success ? (p.data.replies as string[]).filter(Boolean).slice(0, 3) : null);
+                          if (!p.success) window.alert(p.error ?? "The AI could not suggest a reply right now.");
+                        } catch { setSuggestions(null); }
+                      }}
+                    >{suggestions === "loading" ? "✦ Thinking…" : "✦ Suggest a reply"}</button>
                     <span className="ml-auto font-normal">
                       {active.kind === "comment" ? "Replies post publicly under the comment" : `Replying on ${active.platform === "ig" ? "Instagram" : "Messenger"}`}
                     </span>
@@ -533,6 +553,15 @@ export default function InboxPage() {
                   {showEmoji && (
                     <div className="absolute bottom-full left-3 z-20 mb-2 grid grid-cols-6 gap-1 rounded-xl border border-border bg-white p-2 shadow-lg">
                       {EMOJIS.map((e) => <button key={e} type="button" className="rounded p-1 text-xl hover:bg-zinc-100" onClick={() => { setDraft((d) => d + e); setShowEmoji(false); }}>{e}</button>)}
+                    </div>
+                  )}
+                  {Array.isArray(suggestions) && (
+                    <div className="absolute bottom-full left-3 right-3 z-20 mb-2 rounded-xl border border-border bg-white p-2 shadow-lg">
+                      <p className="px-2 pb-1 text-[11px] font-semibold text-muted">Tap one to edit it before sending. Check any facts first.</p>
+                      {suggestions.map((r, i) => (
+                        <button key={i} type="button" className="block w-full rounded-lg px-2 py-2 text-left text-sm leading-snug hover:bg-zinc-50" onClick={() => { setDraft(r); setSuggestions(null); }}>{r}</button>
+                      ))}
+                      <button type="button" className="mt-1 w-full rounded-lg px-2 py-1.5 text-xs font-semibold text-muted" onClick={() => setSuggestions(null)}>Close</button>
                     </div>
                   )}
                   {showSaved && (

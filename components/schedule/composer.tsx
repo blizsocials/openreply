@@ -381,6 +381,23 @@ export default function Composer({
     }
   }
 
+  // Cover choices for clients who like to pick (shown in their portal's feed).
+  async function addCoverOptions(list: FileList | null) {
+    const files = Array.from(list ?? []).filter((f) => f.type.startsWith("image/"));
+    const room = 6 - (settings.instagram?.coverOptions?.length ?? 0);
+    if (!files.length || room <= 0) return;
+    setBusy(true); setError(null);
+    try {
+      const ids: string[] = [];
+      for (const f of files.slice(0, room)) ids.push(await uploadImage(await toJpeg(f, video ? "tall" : shape)));
+      patch((x) => { x.instagram = { ...(x.instagram ?? {}), coverOptions: [...(x.instagram?.coverOptions ?? []), ...ids] }; });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Upload failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function rewrite() {
     setRewriting(true);
     setRewrites(null);
@@ -808,6 +825,27 @@ export default function Composer({
                   className={`${field} font-normal`}
                 />
               </label>
+              <div className="flex flex-col gap-1.5 text-[12px] font-bold text-[#444]">
+                <span className="flex justify-between gap-3">Cover options for the client <span className="text-right font-medium text-[#9A988F]">They pick one in their portal feed</span></span>
+                {settings.instagram?.coverByClient && <span className="font-semibold text-[#1F7A3A]">The client chose the {video ? "cover" : "picture"} in their portal.</span>}
+                <div className="flex flex-wrap gap-2">
+                  {(settings.instagram?.coverOptions ?? []).map((id) => (
+                    <span key={id} className="relative h-20 w-16 overflow-hidden rounded-lg bg-[#111]">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={`/api/media/${id}`} alt="Cover option" className="h-full w-full object-cover" />
+                      {(video ? cover?.id : images[0]?.id) === id && <span className="absolute inset-x-0 bottom-0 bg-[#FFD701] text-center text-[9.5px] font-extrabold">Chosen</span>}
+                      <button type="button" aria-label="Remove option" onClick={() => patch((x) => { x.instagram = { ...(x.instagram ?? {}), coverOptions: (x.instagram?.coverOptions ?? []).filter((o) => o !== id) }; })} className="absolute right-0.5 top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-black/60 text-[10px] text-white">✕</button>
+                    </span>
+                  ))}
+                  {(settings.instagram?.coverOptions?.length ?? 0) < 6 && (
+                    <label className="flex h-20 w-16 cursor-pointer flex-col items-center justify-center rounded-lg border-[1.5px] border-dashed border-[#BDB9AE] text-[18px] font-normal text-[#6B6A66]">
+                      +<span className="text-[10px] font-semibold">Add</span>
+                      <input type="file" accept="image/*" multiple hidden onChange={(e) => { void addCoverOptions(e.target.files); e.target.value = ""; }} />
+                    </label>
+                  )}
+                </div>
+                <span className="font-medium text-[#9A988F]">Only for clients who see their feed. Until they pick, the {video ? "cover" : "first image"} stays as it is.</span>
+              </div>
             </div>
           )}
 

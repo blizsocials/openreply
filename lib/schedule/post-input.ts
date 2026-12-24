@@ -67,7 +67,7 @@ export async function checkPost(input: PostInput, workspaceId: string): Promise<
   if (conns.length !== input.socialConnectionIds.length) return fail("Connected account not found");
   const settings: PlatformSettings | null = cleanSettings(input.platformSettings as PlatformSettings | null);
 
-  const assetIds = [...input.mediaAssetIds, ...(input.coverAssetId ? [input.coverAssetId] : [])];
+  const assetIds = [...new Set([...input.mediaAssetIds, ...(input.coverAssetId ? [input.coverAssetId] : []), ...(settings?.instagram?.coverOptions ?? [])])];
   if (assetIds.length) {
     const owned = await prisma.mediaAsset.count({ where: { id: { in: assetIds }, workspaceId } });
     if (owned !== assetIds.length) return fail("Image not found");

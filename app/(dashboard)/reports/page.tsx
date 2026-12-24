@@ -242,6 +242,7 @@ export default function ReportsPage() {
               {platform === "youtube" && <p className="rounded-xl bg-[#FFF1F1] p-3 text-xs text-[#9B2B2B]">YouTube: subscribers, videos, views, likes and comments come straight from the channel. Watch time and audience details need YouTube Analytics access, which comes with Google&apos;s verification.</p>}
               {platform === "instagram" && !a.insightsAvailable && <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800">Instagram did not share reach and views for this account, so those show as 0. Reconnect the client with insights permission to fill them in.</p>}
               <div className="rounded-xl p-4 text-sm leading-relaxed" style={{ background: "#FFFBE3", border: "1px solid #F3E3A0" }}><b>In one minute.</b> {platform === "facebook" || platform === "youtube" ? summary.replace(`@${name}`, a.account.username || title || `@${name}`).replace(/reached [^ ]+ accounts( \([^)]*\))? and /, platform === "youtube" ? `had ${fmt(a.totals.views)} views and ` : "") : summary}</div>
+              <AiSummary key={`${client}:${platform}:${range.from}:${range.to}`} client={client.startsWith("conn:") ? null : client} numbers={{ platform, period: label(range), comparedWith: label(prev), now: a.totals, before: b?.totals ?? null, followers: a.followers, account: a.account?.username }} />
 
               <Block title="Audience summary">
                 <Metric label={platform === "youtube" ? "Subscribers" : "Total followers"} value={followersAt(a, range) ?? a.followers} prev={followersAt(b, prev)} />
@@ -691,6 +692,47 @@ function ThreadsReport({ client, range, prev, rangeLabel, prevLabel }: { client:
         <Metric label="Reposts" value={o.reposts} prev={before?.reposts ?? null} />
         <Metric label="Quotes" value={o.quotes} prev={before?.quotes ?? null} />
       </Block>
+    </div>
+  );
+}
+
+/** Drafts the summary to send the client, in Diana's voice, from the numbers on screen. Editable before copying. */
+function AiSummary({ client, numbers }: { client: string | null; numbers: Record<string, unknown> }) {
+  const [text, setText] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  async function write() {
+    setBusy(true); setErr(null);
+    try {
+      const r = await fetch("/api/ai", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tool: "summary", instagramAccountId: client, numbers }) });
+      const p = await r.json();
+      if (!p.success) throw new Error(p.error ?? "The AI could not write it right now.");
+      setText(p.data.text as string);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "The AI could not write it right now.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="rounded-xl border border-border bg-white p-4 print:hidden">
+      {text === null ? (
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="min-w-0 flex-1 text-sm text-muted">Need words for the client? Draft their summary from these numbers, in your voice, ready to edit and send.</p>
+          <button type="button" disabled={busy} onClick={() => void write()} className="h-10 rounded-lg bg-[#0E0E0E] px-4 text-sm font-bold text-white disabled:opacity-60">{busy ? "Writing…" : "✦ Write the summary for the client"}</button>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <p className="text-sm font-semibold">Summary for the client <span className="font-normal text-muted">Check every number against the report before sending.</span></p>
+          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={8} className="w-full rounded-lg border border-border p-3 text-sm leading-relaxed" />
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => { void navigator.clipboard?.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1500); }} className="h-10 rounded-lg bg-[#FFD701] px-4 text-sm font-bold">{copied ? "Copied" : "Copy"}</button>
+            <button type="button" disabled={busy} onClick={() => void write()} className="h-10 rounded-lg border border-border px-4 text-sm font-semibold">{busy ? "Writing…" : "Write it again"}</button>
+          </div>
+        </div>
+      )}
+      {err && <p className="mt-2 text-sm text-red-700">{err}</p>}
     </div>
   );
 }

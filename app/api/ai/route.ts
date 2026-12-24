@@ -40,10 +40,15 @@ Rules: a strong first line, short connected sentences, no em dashes or en dashes
     }
 
     if (b.tool === "reply") {
-      const prompt = `A customer wrote to ${acct ? `@${acct.username}` : "our client"} on ${b.channel || "Instagram"}:
+      // The conversation so far and the client's brand voice (Growth Studio), when there is one.
+      const history = Array.isArray(b.history) ? (b.history as Array<{ fromMe?: boolean; text?: string }>).slice(-10).map((m) => `${m.fromMe ? "Us" : "Them"}: ${String(m.text ?? "").slice(0, 400)}`).join("\n") : "";
+      const [voice] = acct ? await prisma.$queryRaw<{ profile: unknown }[]>`SELECT profile FROM growth.voices WHERE workspace_id=${ws} AND instagram_account_id=${acct.id}`.catch(() => []) : [];
+      const prompt = `A customer wrote to ${acct ? `@${acct.username}` : "our client"} on ${b.channel || "Instagram"}${b.kind === "comment" ? " as a public comment, so the reply is public too" : ""}:
 "${String(b.message ?? "").slice(0, 1500)}"
+${history ? `The conversation so far, oldest first:\n${history}` : ""}
+${voice ? `The brand's voice: ${JSON.stringify(voice.profile).slice(0, 2500)}` : ""}
 ${b.context ? `What the business wants you to know: ${String(b.context).slice(0, 1500)}` : ""}
-Suggest 3 short replies the team could send: one friendly, one that moves toward a sale or booking, one that asks a helpful question. Do not promise prices or facts that were not given. Return JSON: {"replies": ["...", "...", "..."]}`;
+Suggest 3 short replies the team could send, in the brand's voice: one friendly, one that moves toward a sale or booking, one that asks a helpful question. Answer what they actually asked. Do not promise prices or facts that were not given. Return JSON: {"replies": ["...", "...", "..."]}`;
       const out = await generate(prompt, { json: true, temperature: 0.7 });
       try { return ok(JSON.parse(out)); } catch { return ok({ replies: [out] }); }
     }

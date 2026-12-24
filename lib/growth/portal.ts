@@ -82,6 +82,10 @@ export async function portalData(token: string) {
         when: p.scheduledAt, status: p.status, kind: p.mediaKind,
         media: p.mediaAssetIds.slice(0, 4).map((m) => `/api/media/${m}`),
         cover: p.coverAssetId ? `/api/media/${p.coverAssetId}` : null,
+        // The asset now on the grid tile, and the choices the team offered.
+        tileId: p.mediaKind === "REEL" ? p.coverAssetId : p.mediaAssetIds[0] ?? null,
+        coverOptions: (settings?.instagram?.coverOptions ?? []).map((id) => ({ id, url: `/api/media/${id}` })),
+        coverByClient: !!settings?.instagram?.coverByClient,
         carousel: p.mediaAssetIds.length > 1,
         story: formatFor(settings, "instagram") === "STORY",
         videoUrl: p.videoUrl, permalink: p.permalink, platforms: p.platforms,
@@ -99,6 +103,66 @@ export async function portalData(token: string) {
       WHERE workspace_id=${acct.workspaceId} AND instagram_account_id=${acct.id} AND status IN ('sent','accepted','declined') AND sent_at >= now() - interval '3 days'
       ORDER BY sent_at DESC LIMIT 6`.catch(() => []),
   };
+}
+
+/**
+ * The client picks the picture that shows on their grid for a coming post: one
+ * of the options the team offered, or one they uploaded. For a video it becomes
+ * the cover; for a post, the first image.
+ */
+export async function chooseCover(token: string, postId: string, assetId: string) {
+  const link = await prisma.portalLink.findUnique({ where: { token } });
+  if (!link?.enabled) throw new Error("This link is not active");
+  const post = await prisma.scheduledPost.findFirst({ where: { id: postId, instagramAccountId: link.instagramAccountId, workspaceId: link.workspaceId, status: { in: ["SCHEDULED", "DRAFT"] } } });
+  if (!post) throw new Error("This post can no longer be changed.");
+  const settings = ((post.platformSettings as PlatformSettings | null) ?? {}) as PlatformSettings;
+  const options = settings.instagram?.coverOptions ?? [];
+  if (!options.includes(assetId)) throw new Error("Choose one of the covers shown.");
+  const reel = post.mediaKind === "REEL";
+  const media = reel ? post.mediaAssetIds : [assetId, ...post.mediaAssetIds.filter((m) => m !== assetId).slice(post.mediaAssetIds.includes(assetId) ? 0 : 1)];
+  // Keep what was there before as an option, so the client can change their mind.
+  const previous = reel ? post.coverAssetId : post.mediaAssetIds[0];
+  const nextOptions = [...new Set([...options, ...(previous ? [previous] : [])])].slice(0, 7);
+  await prisma.scheduledPost.update({
+    where: { id: post.id },
+    data: {
+      ...(reel ? { coverAssetId: assetId } : { mediaAssetIds: media }),
+      platformSettings: { ...settings, instagram: { ...(settings.instagram ?? {}), coverOptions: nextOptions, coverByClient: true } },
+    } as never,
+  });
+  await prisma.operationalEvent.create({ data: { workspaceId: link.workspaceId, source: "SYSTEM", level: "INFO", message: `${link.clientName} chose the ${reel ? "cover" : "picture"} for the post on ${post.scheduledAt.toLocaleString("en-NG", { timeZone: "Africa/Lagos", dateStyle: "medium", timeStyle: "short" })}`, payload: { kind: "portal_cover", postId } } }).catch(() => null);
+}
+
+/** The client uploads their own cover (a JPEG the browser already cropped). It is added and chosen. */
+export async function uploadCover(token: string, postId: string, jpeg: Buffer) {
+  const link = await prisma.portalLink.findUnique({ where: { token } });
+  if (!link?.enabled) throw new Error("This link is not active");
+  if (jpeg.length < 4 || jpeg.length > 4 * 1024 * 1024 || jpeg[0] !== 0xff || jpeg[1] !== 0xd8 || jpeg[2] !== 0xff) throw new Error("Upload a JPEG or PNG photo under 4 MB.");
+  const post = await prisma.scheduledPost.findFirst({ where: { id: postId, instagramAccountId: link.instagramAccountId, workspaceId: link.workspaceId, status: { in: ["SCHEDULED", "DRAFT"] } } });
+  if (!post) throw new Error("This post can no longer be changed.");
+  const asset = await prisma.mediaAsset.create({ data: { workspaceId: link.workspaceId, mimeType: "image/jpeg", size: jpeg.length, data: jpeg }, select: { id: true } });
+  const settings = ((post.platformSettings as PlatformSettings | null) ?? {}) as PlatformSettings;
+  const options = [...new Set([...(settings.instagram?.coverOptions ?? []), asset.id])].slice(-7);
+  await prisma.scheduledPost.update({ where: { id: post.id }, data: { platformSettings: { ...settings, instagram: { ...(settings.instagram ?? {}), coverOptions: options } } } as never });
+  await chooseCover(token, postId, asset.id);
+  return asset.id;
+}
+
+/** The client rearranges their coming feed: two Instagram posts swap their times. */
+export async function swapPosts(token: string, aId: string, bId: string) {
+  const link = await prisma.portalLink.findUnique({ where: { token } });
+  if (!link?.enabled) throw new Error("This link is not active");
+  if (aId === bId) return;
+  const posts = await prisma.scheduledPost.findMany({ where: { id: { in: [aId, bId] }, instagramAccountId: link.instagramAccountId, workspaceId: link.workspaceId, status: "SCHEDULED" } });
+  if (posts.length !== 2) throw new Error("One of these posts can no longer be moved.");
+  const [a, b] = posts[0].id === aId ? posts : [posts[1], posts[0]];
+  if (Math.min(a.scheduledAt.getTime(), b.scheduledAt.getTime()) < Date.now() + 15 * 60_000) throw new Error("A post going out in the next 15 minutes cannot be moved now.");
+  await prisma.$transaction([
+    prisma.scheduledPost.update({ where: { id: a.id }, data: { scheduledAt: b.scheduledAt } }),
+    prisma.scheduledPost.update({ where: { id: b.id }, data: { scheduledAt: a.scheduledAt } }),
+  ]);
+  const t = (d: Date) => d.toLocaleString("en-NG", { timeZone: "Africa/Lagos", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  await prisma.operationalEvent.create({ data: { workspaceId: link.workspaceId, source: "SYSTEM", level: "INFO", message: `${link.clientName} rearranged their feed: two posts swapped (${t(a.scheduledAt)} and ${t(b.scheduledAt)})`, payload: { kind: "portal_swap", posts: [a.id, b.id] } } }).catch(() => null);
 }
 
 /** The client's answer to a trend the team sent: yes makes an urgent, approved draft for the team. */
@@ -207,7 +271,7 @@ export async function decidePlan(token: string, planId: string, status: "approve
   // Approved: its posts land in Schedule as drafts, already approved, for the team to add media.
   const drafted = status === "approved" ? await draftsFromPlan(link.workspaceId, planId, { approved: true }).catch((e) => { console.warn("[Portal] plan drafts failed", e instanceof Error ? e.message : e); return null; }) : null;
   const to = await reportRecipients(link.workspaceId);
-  const fb = Object.entries(decided.post_feedback ?? {}).sort((a, b) => Number(a[0]) - Number(b[0]));
+  const fb = Object.entries((decided.post_feedback ?? {}) as Record<string, PlanFeedback>).sort((a, b) => Number(a[0]) - Number(b[0]));
   const notesOnPosts = fb.filter(([, f]) => f.reaction === "change" && f.note).map(([i, f]) => {
     const p = decided.posts?.[Number(i)];
     return `- ${p?.day ?? "Post"}${p?.date ? ` ${p.date}` : ""} (${(p?.hook ?? "").slice(0, 60)}): ${f.note}`;

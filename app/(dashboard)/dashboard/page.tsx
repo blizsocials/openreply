@@ -15,7 +15,6 @@
 import ResultsOverview from "@/components/results-overview";
 import { useEffect, useState } from "react";
 import AccountSelect from "@/components/account-select";
-import ResultsTabs from "@/components/dashboard/results-tabs";
 import ShareReport from "@/components/dashboard/share-report";
 import {
   AttentionPanel,
@@ -165,8 +164,6 @@ export default function DashboardPage() {
           {clientLabel} · last {periodLabel}
         </p>
       </div>
-
-      <ResultsTabs />
 
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between print:hidden">
         <p className="text-sm text-muted">

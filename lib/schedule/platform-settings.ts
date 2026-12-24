@@ -12,7 +12,13 @@ export type PostFormat = "POST" | "STORY";
 export type PlatformSettings = {
   /** A platform's own caption. Missing or empty means the main caption. */
   captions?: Partial<Record<SchedulePlatform, string>>;
-  instagram?: { format?: PostFormat; firstComment?: string; collaborators?: string[] };
+  instagram?: {
+    format?: PostFormat; firstComment?: string; collaborators?: string[];
+    /** Cover choices offered to the client in their portal (image ids). For a video it is the cover; for a post, the first image. */
+    coverOptions?: string[];
+    /** The client chose the cover (or uploaded it) in their portal. */
+    coverByClient?: boolean;
+  };
   facebook?: { format?: PostFormat };
   pinterest?: { boardId?: string; boardName?: string; title?: string; link?: string; altText?: string };
 };
@@ -25,6 +31,8 @@ export const platformSettingsSchema = z.object({
     format: z.enum(["POST", "STORY"]).optional(),
     firstComment: z.string().max(2200).optional(),
     collaborators: z.array(username).max(3, "Instagram allows up to 3 collaborators").optional(),
+    coverOptions: z.array(z.string().min(1).max(40)).max(6, "Offer up to 6 cover options").optional(),
+    coverByClient: z.boolean().optional(),
   }).optional(),
   facebook: z.object({ format: z.enum(["POST", "STORY"]).optional() }).optional(),
   pinterest: z.object({
@@ -46,6 +54,8 @@ export function cleanSettings(s: PlatformSettings | null | undefined): PlatformS
     ...(s.instagram?.format === "STORY" ? { format: "STORY" as const } : {}),
     ...(s.instagram?.firstComment?.trim() ? { firstComment: s.instagram.firstComment.trim() } : {}),
     ...(s.instagram?.collaborators?.length ? { collaborators: [...new Set(s.instagram.collaborators.map((u) => u.trim().replace(/^@+/, "")).filter(Boolean))] } : {}),
+    ...(s.instagram?.coverOptions?.length ? { coverOptions: [...new Set(s.instagram.coverOptions)].slice(0, 6) } : {}),
+    ...(s.instagram?.coverByClient ? { coverByClient: true } : {}),
   };
   if (Object.keys(ig).length) out.instagram = ig;
   if (s.facebook?.format === "STORY") out.facebook = { format: "STORY" };

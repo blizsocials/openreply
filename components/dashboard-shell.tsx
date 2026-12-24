@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Sidebar from "@/components/sidebar";
 import TopBar from "@/components/top-bar";
 import MobileTabBar from "@/components/mobile-tab-bar";
+import { SectionTabs } from "@/components/sections";
 
 interface DashboardShellProps {
   children: React.ReactNode;
@@ -63,6 +64,7 @@ export default function DashboardShell({
             whole page sideways on a phone. */}
         <main className="relative flex-1 overflow-y-auto overflow-x-hidden">
           <div className={`mx-auto px-4 pb-24 pt-5 sm:pt-6 lg:px-8 lg:pb-8 ${collapsed ? "max-w-[1560px]" : "max-w-7xl"}`}>
+            <SectionTabs />
             {children}
           </div>
         </main>

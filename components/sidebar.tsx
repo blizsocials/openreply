@@ -12,45 +12,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { onClientChange, readClient, writeClient } from "@/lib/client-selection";
+import { SECTION_GROUPS, sectionOf } from "@/components/sections";
 
-const navGroups = [
-  {
-    title: "Work",
-    items: [
-      { label: "Results", href: "/dashboard", icon: "results" },
-      { label: "Client reports", href: "/reports", icon: "reports" },
-      { label: "Metrics", href: "/overview", icon: "results" },
-      { label: "Schedule", href: "/schedule", icon: "schedule" },
-      { label: "Inbox", href: "/inbox", icon: "inbox" },
-      { label: "Automations", href: "/campaigns", icon: "automations" },
-      { label: "Ads", href: "/ads", icon: "ads" },
-      { label: "DM logs", href: "/logs", icon: "logs" },
-    ],
-  },
-  {
-    title: "Grow",
-    items: [
-      { label: "Production Suite", href: "/production", icon: "production" },
-      { label: "Growth Studio", href: "/growth-studio", icon: "studio" },
-      { label: "Rewards", href: "/rewards", icon: "rewards" },
-      { label: "Contacts", href: "/contacts", icon: "contacts" },
-      { label: "Email", href: "/email", icon: "email" },
-      { label: "WhatsApp", href: "/whatsapp", icon: "whatsapp" },
-      { label: "Competitor watch", href: "/competitors", icon: "competitors" },
-      { label: "Client portal", href: "/portal", icon: "portal" },
-      { label: "Mercy (DM sales agent)", href: "/mercy", icon: "mercy" },
-      { label: "AI assistant", href: "/assistant", icon: "assistant" },
-    ],
-  },
-  {
-    title: "Manage",
-    items: [
-      { label: "Clients", href: "/clients", icon: "clients" },
-      { label: "Settings", href: "/settings", icon: "settings" },
-      { label: "Diagnostics", href: "/diagnostics", icon: "diagnostics" },
-    ],
-  },
-] as const;
+// The menu: one item per section; related pages are tabs inside it (components/sections.tsx).
 
 interface SidebarProps {
   isOpen: boolean;
@@ -187,29 +151,31 @@ export default function Sidebar({
         </div>
 
         <nav className={`flex-1 overflow-y-auto px-3 py-3 ${collapsed ? "lg:px-2.5" : ""}`} onScroll={hideTip}>
-          {navGroups.map((group) => (
+          {SECTION_GROUPS.map((group) => (
             <div key={group.title} className="mb-3">
               <p className={`px-3 pb-1 pt-2 text-[10.5px] font-semibold uppercase tracking-wider ${rail}`} style={{ color: "#7C7C7C" }}>{group.title}</p>
               {collapsed && <span aria-hidden className="mx-auto mb-2 mt-1 hidden h-px w-8 bg-white/15 lg:block" />}
               <div className="space-y-0.5">
-                {group.items.filter(item => !item.href.startsWith("/rewards") || showRewards).map((item) => {
-                  const isActive = pathname === item.href || pathname.startsWith(item.href + "/");
+                {group.sections.filter((section) => section.staffOnly !== "rewards" || showRewards).map((section) => {
+                  const isActive = sectionOf(pathname) === section;
+                  const href = section.tabs[0].href;
                   return (
                     <Link
-                      key={item.href}
-                      href={item.href}
+                      key={section.label}
+                      href={href}
                       onClick={() => { onClose(); hideTip(); }}
-                      onMouseEnter={showTip(item.label)}
+                      onMouseEnter={showTip(section.label)}
                       onMouseLeave={hideTip}
-                      onFocus={showTip(item.label)}
+                      onFocus={showTip(section.label)}
                       onBlur={hideTip}
-                      aria-label={collapsed ? item.label : undefined}
+                      aria-label={collapsed ? section.label : undefined}
                       aria-current={isActive ? "page" : undefined}
                       className={`flex h-9 items-center gap-2.5 rounded-lg px-3 text-[13.5px] ${collapsed ? "lg:h-10 lg:justify-center lg:px-0" : ""} ${isActive ? "font-semibold text-[#0E0E0E]" : "font-medium text-[#D0D0D0] hover:bg-white/10 hover:text-white"}`}
                       style={isActive ? { background: "#FFD701" } : undefined}
                     >
-                      <NavIcon name={item.icon} size={collapsed ? 19 : 17} />
-                      <span className={rail}>{item.label}</span>
+                      <NavIcon name={section.icon as never} size={collapsed ? 19 : 17} />
+                      <span className={rail}>{section.label}</span>
+                      {section.tabs.length > 1 && !collapsed && <span className={`ml-auto text-[10.5px] font-semibold ${isActive ? "text-[#0E0E0E]/60" : "text-white/35"}`}>{section.tabs.length}</span>}
                     </Link>
                   );
                 })}

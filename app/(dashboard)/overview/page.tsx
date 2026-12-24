@@ -12,7 +12,6 @@ import type { Locale } from "@/lib/i18n";
 import { useI18n } from "@/lib/i18n/provider";
 import { useEffect, useState } from "react";
 import AccountSelect from "@/components/account-select";
-import ResultsTabs from "@/components/dashboard/results-tabs";
 import DateRangePicker from "@/components/date-range-picker";
 import AllClientsTotals from "@/components/all-clients-totals";
 import StatCard from "@/components/stat-card";
@@ -115,7 +114,6 @@ export default function OverviewPage() {
   if (loading && !data) {
     return (
       <div className="space-y-6">
-        <ResultsTabs />
         <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4" role="status">
           <span className="sr-only">Loading account growth</span>
           {[...Array(6)].map((_, i) => (
@@ -132,7 +130,6 @@ export default function OverviewPage() {
   if (error) {
     return (
       <div className="space-y-6">
-      <ResultsTabs />
       <div className="panel rounded p-8 text-center">
         <p className="text-sm text-error">{error === "Failed to load overview" ? t("Failed to load overview") : error}</p>
         {error.includes("connect") && (
@@ -155,7 +152,6 @@ export default function OverviewPage() {
 
   return (
     <div className="space-y-8">
-      <ResultsTabs />
       {accounts.length > 1 && <AllClientsTotals accounts={accounts} rangeQuery={rangeQuery} />}
       {data.limitations?.map(note => <p key={note} className="text-sm text-muted">{note}</p>)}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
