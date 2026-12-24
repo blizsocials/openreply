@@ -4,12 +4,16 @@ import { requireEnv } from "@/lib/env";
 import { decryptToken, encryptToken } from "@/lib/meta/oauth";
 
 /**
- * Blizsocials Pinterest connection (API v5) for reporting. Read-only scopes:
- * we read the account, its boards and Pins, and its ad accounts' results.
- * Organic and paid results are always fetched and reported separately.
+ * Blizsocials Pinterest connection (API v5): reporting and posting. We read
+ * the account, its boards, Pins and ad results, and create Pins on a board
+ * the team chooses. Organic and paid results are always reported separately.
+ *
+ * While the Pinterest app is on Trial access, Pins it creates are visible
+ * only to the connected account (Pinterest calls them Sandbox Pins). Standard
+ * access, granted after Pinterest reviews a demo, makes them public.
  */
 
-export const PINTEREST_SCOPES = ["user_accounts:read", "boards:read", "pins:read", "ads:read"];
+export const PINTEREST_SCOPES = ["user_accounts:read", "boards:read", "boards:write", "pins:read", "pins:write", "ads:read"];
 const API = "https://api.pinterest.com/v5";
 
 export function pinterestAuthUrl(redirectUri: string, state: string) {
@@ -162,4 +166,86 @@ export async function pinterestRecentPins(token: string, limit = 6): Promise<{ b
       image: p.media?.images?.["236x"]?.url ?? p.media?.images?.["150x150"]?.url ?? null,
     })),
   };
+}
+
+export type PinterestBoard = { id: string; name: string; privacy?: string };
+
+/** Every board the connected account can pin to, by name. */
+export async function pinterestBoards(token: string): Promise<PinterestBoard[]> {
+  const out: PinterestBoard[] = [];
+  let bookmark: string | undefined;
+  for (let page = 0; page < 5; page++) {
+    const r = await pinterestGet<{ items?: PinterestBoard[]; bookmark?: string | null }>("/boards", token, { page_size: "100", ...(bookmark ? { bookmark } : {}) });
+    out.push(...(r.items ?? []).map((b) => ({ id: b.id, name: b.name, privacy: b.privacy })));
+    if (!r.bookmark) break;
+    bookmark = r.bookmark;
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+async function pinterestPost<T>(path: string, token: string, body: unknown): Promise<T> {
+  const res = await fetch(`${API}${path}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = (await res.json().catch(() => ({}))) as T & { message?: string; code?: number };
+  if (!res.ok) throw new Error(`Pinterest: ${(data as { message?: string }).message ?? res.status}`);
+  return data;
+}
+
+/** Uploads a video to Pinterest and waits until it is ready to pin. */
+async function uploadPinterestVideo(token: string, videoUrl: string): Promise<string> {
+  const reg = await pinterestPost<{ media_id: string; upload_url: string; upload_parameters: Record<string, string> }>("/media", token, { media_type: "video" });
+  const file = await fetch(videoUrl);
+  if (!file.ok) throw new Error("The video file can no longer be reached. Upload it again.");
+  const form = new FormData();
+  for (const [k, v] of Object.entries(reg.upload_parameters ?? {})) form.set(k, v);
+  form.set("file", new Blob([await file.arrayBuffer()], { type: file.headers.get("content-type") ?? "video/mp4" }), "video.mp4");
+  const up = await fetch(reg.upload_url, { method: "POST", body: form });
+  if (!up.ok) throw new Error(`Pinterest could not take the video (${up.status})`);
+  for (let i = 0; i < 60; i++) {
+    const m = await pinterestGet<{ status?: string }>(`/media/${reg.media_id}`, token);
+    if (m.status === "succeeded") return reg.media_id;
+    if (m.status === "failed") throw new Error("Pinterest could not process the video");
+    await new Promise((r) => setTimeout(r, 5000));
+  }
+  throw new Error("Pinterest took too long to process the video");
+}
+
+export type NewPin = {
+  boardId: string;
+  description: string;
+  title?: string;
+  link?: string;
+  altText?: string;
+  imageUrls: string[];
+  videoUrl?: string | null;
+  coverUrl?: string | null;
+};
+
+/** Creates a Pin (image, carousel of 2 to 5, or video) and returns its id. */
+export async function createPin(connectionId: string, pin: NewPin): Promise<string> {
+  const token = await pinterestAccessToken(connectionId);
+  let media_source: Record<string, unknown>;
+  if (pin.videoUrl) {
+    const mediaId = await uploadPinterestVideo(token, pin.videoUrl);
+    // Pinterest needs a cover for a video Pin; without one it takes the first second.
+    media_source = { source_type: "video_id", media_id: mediaId, ...(pin.coverUrl ? { cover_image_url: pin.coverUrl } : { cover_image_key_frame_time: 1 }) };
+  } else if (pin.imageUrls.length > 1) {
+    media_source = { source_type: "multiple_image_urls", items: pin.imageUrls.slice(0, 5).map((url) => ({ url, ...(pin.altText ? { alt_text: pin.altText } : {}) })) };
+  } else if (pin.imageUrls[0]) {
+    media_source = { source_type: "image_url", url: pin.imageUrls[0] };
+  } else {
+    throw new Error("Pinterest needs an image or a video");
+  }
+  const created = await pinterestPost<{ id: string }>("/pins", token, {
+    board_id: pin.boardId,
+    description: pin.description.slice(0, 500),
+    ...(pin.title ? { title: pin.title.slice(0, 100) } : {}),
+    ...(pin.link ? { link: pin.link } : {}),
+    ...(pin.altText && pin.imageUrls.length <= 1 ? { alt_text: pin.altText.slice(0, 500) } : {}),
+    media_source,
+  });
+  return created.id;
 }

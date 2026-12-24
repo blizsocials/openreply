@@ -9,6 +9,8 @@ import { postToThreads } from "@/lib/connect/threads";
 import { telegramToken, telegramPublish } from "@/lib/connect/telegram";
 import { linkedinAccessToken, linkedinPublish } from "@/lib/connect/linkedin";
 import { alertPostFailed } from "@/lib/publishing/alerts";
+import { createPin } from "@/lib/connect/pinterest";
+import { captionFor, formatFor, type PlatformSettings } from "@/lib/schedule/platform-settings";
 
 /**
  * Blizsocials scheduler: publishes posts whose time has come.
@@ -90,6 +92,23 @@ async function publishToFacebook(accessToken: string, urls: string[], caption: s
   return res.id;
 }
 
+/** Posts a Story to the client's Facebook Page: one photo, or one video up to 60 seconds. */
+async function publishFacebookStory(accessToken: string, imageUrl: string | null, videoUrl: string | null): Promise<string> {
+  const fb = decodeFacebookLoginToken(accessToken);
+  if (!fb) throw new Error("Facebook posting needs the account connected with Continue with Facebook");
+  if (videoUrl) {
+    const start = await fbGraph<{ video_id: string; upload_url: string }>(`${fb.page}/video_stories`, fb.t, { upload_phase: "start" });
+    const up = await fetch(start.upload_url, { method: "POST", headers: { Authorization: `OAuth ${fb.t}`, file_url: videoUrl } });
+    if (!up.ok) throw new Error(`Facebook could not take the Story video (${up.status})`);
+    const done = await fbGraph<{ post_id?: string }>(`${fb.page}/video_stories`, fb.t, { upload_phase: "finish", video_id: start.video_id });
+    return done.post_id ?? start.video_id;
+  }
+  if (!imageUrl) throw new Error("A Facebook Story needs an image or a video");
+  const photo = await fbGraph<{ id: string }>(`${fb.page}/photos`, fb.t, { url: imageUrl, published: "false" });
+  const story = await fbGraph<{ post_id?: string }>(`${fb.page}/photo_stories`, fb.t, { photo_id: photo.id });
+  return story.post_id ?? photo.id;
+}
+
 async function publishOne(postId: string) {
   const post = await prisma.scheduledPost.findUnique({ where: { id: postId } });
   if (!post) return;
@@ -100,6 +119,8 @@ async function publishOne(postId: string) {
   const needsMeta = platforms.includes("instagram") || platforms.includes("facebook");
   if (needsMeta && !account) throw new Error("Instagram account is no longer connected");
   const token = account ? decryptToken(account.accessToken) : "";
+  const settings = (post.platformSettings as PlatformSettings | null) ?? null;
+  const media = post.mediaAssetIds.map((id: string) => `${getBaseUrl()}/api/media/${id}`);
 
   // Other platforms (YouTube now). Each finished id is recorded so a retry
   // never uploads twice.
@@ -110,7 +131,7 @@ async function publishOne(postId: string) {
     if (!connection) throw new Error("A connected account was removed");
     if (connection.platform === "youtube") {
       if (!post.videoUrl) throw new Error("YouTube needs a video");
-      done[connectionId] = await uploadToYoutube(connection.id, post.videoUrl, post.caption, post.youtubePrivacy === "unlisted" || post.youtubePrivacy === "private" ? post.youtubePrivacy : "public", post.youtubeTitle);
+      done[connectionId] = await uploadToYoutube(connection.id, post.videoUrl, captionFor(post.caption, settings, "youtube"), post.youtubePrivacy === "unlisted" || post.youtubePrivacy === "private" ? post.youtubePrivacy : "public", post.youtubeTitle);
       if (post.coverAssetId) {
         // A custom thumbnail needs a verified YouTube channel; never fail the post over it.
         await setYoutubeThumbnail(connection.id, done[connectionId], `${getBaseUrl()}/api/media/${post.coverAssetId}`).catch(() => {});
@@ -118,22 +139,34 @@ async function publishOne(postId: string) {
     }
     if (connection.platform === "tiktok") {
       if (!post.videoUrl) throw new Error("TikTok needs a video");
-      done[connectionId] = await postToTiktok(connection.id, post.videoUrl, post.caption, (post.tiktokSettings as TiktokSettings | null) ?? null);
+      done[connectionId] = await postToTiktok(connection.id, post.videoUrl, captionFor(post.caption, settings, "tiktok"), (post.tiktokSettings as TiktokSettings | null) ?? null);
     }
     if (connection.platform === "linkedin") {
       if (post.mediaKind === "REEL") throw new Error("LinkedIn video posting is not switched on yet; post text or images");
-      const imageUrls = post.mediaAssetIds.map((id: string) => `${getBaseUrl()}/api/media/${id}`);
       const liToken = await linkedinAccessToken(connection.id);
-      done[connectionId] = await linkedinPublish(liToken, connection.externalId, post.caption, { imageUrls });
+      done[connectionId] = await linkedinPublish(liToken, connection.externalId, captionFor(post.caption, settings, "linkedin"), { imageUrls: media });
     }
     if (connection.platform === "threads") {
-      const images = post.mediaKind === "REEL" ? [] : post.mediaAssetIds.map((id: string) => `${getBaseUrl()}/api/media/${id}`);
-      done[connectionId] = await postToThreads(connection.id, post.caption, { images, video: post.mediaKind === "REEL" ? post.videoUrl : null });
+      const images = post.mediaKind === "REEL" ? [] : media;
+      done[connectionId] = await postToThreads(connection.id, captionFor(post.caption, settings, "threads"), { images, video: post.mediaKind === "REEL" ? post.videoUrl : null });
     }
     if (connection.platform === "telegram") {
       if (post.mediaKind === "REEL") throw new Error("Telegram video posting is not switched on yet; post text or images");
-      const imageUrls = post.mediaAssetIds.map((id: string) => `${getBaseUrl()}/api/media/${id}`);
-      done[connectionId] = await telegramPublish(await telegramToken(connection.id), connection.externalId, post.caption, imageUrls);
+      done[connectionId] = await telegramPublish(await telegramToken(connection.id), connection.externalId, captionFor(post.caption, settings, "telegram"), media);
+    }
+    if (connection.platform === "pinterest") {
+      const pin = settings?.pinterest ?? {};
+      if (!pin.boardId) throw new Error("Choose a Pinterest board for this post");
+      done[connectionId] = await createPin(connection.id, {
+        boardId: pin.boardId,
+        description: captionFor(post.caption, settings, "pinterest"),
+        title: pin.title,
+        link: pin.link,
+        altText: pin.altText,
+        imageUrls: post.mediaKind === "REEL" ? [] : media,
+        videoUrl: post.mediaKind === "REEL" ? post.videoUrl : null,
+        coverUrl: post.coverAssetId ? `${getBaseUrl()}/api/media/${post.coverAssetId}` : null,
+      });
     }
     await prisma.scheduledPost.update({ where: { id: post.id }, data: { externalPostIds: done } });
   }
@@ -142,15 +175,17 @@ async function publishOne(postId: string) {
   // retry never posts twice.
   if (platforms.includes("facebook") && !post.facebookPostId) {
     let fbId: string;
-    if (post.mediaKind === "REEL" && post.videoUrl) {
+    const fbCaption = captionFor(post.caption, settings, "facebook");
+    if (formatFor(settings, "facebook") === "STORY") {
+      fbId = await publishFacebookStory(token, media[0] ?? null, post.mediaKind === "REEL" ? post.videoUrl : null);
+    } else if (post.mediaKind === "REEL" && post.videoUrl) {
       const fb = decodeFacebookLoginToken(token);
       if (!fb) throw new Error("Facebook posting needs the account connected with Continue with Facebook");
-      const res = await fbGraph<{ id: string }>(`${fb.page}/videos`, fb.t, { file_url: post.videoUrl, description: post.caption });
+      const res = await fbGraph<{ id: string }>(`${fb.page}/videos`, fb.t, { file_url: post.videoUrl, description: fbCaption });
       fbId = res.id;
       if (post.coverAssetId) await setFacebookThumbnail(res.id, fb.t, `${getBaseUrl()}/api/media/${post.coverAssetId}`).catch(() => {});
     } else {
-      const urlsForFb = post.mediaAssetIds.map((id: string) => `${getBaseUrl()}/api/media/${id}`);
-      fbId = await publishToFacebook(token, urlsForFb, post.caption);
+      fbId = await publishToFacebook(token, media, fbCaption);
     }
     await prisma.scheduledPost.update({ where: { id: post.id }, data: { facebookPostId: fbId } });
   }
@@ -163,17 +198,21 @@ async function publishOne(postId: string) {
   }
   if (!account) throw new Error("Instagram account is no longer connected");
   const ig = account.instagramId;
-  const urls = post.mediaAssetIds.map((id: string) => `${getBaseUrl()}/api/media/${id}`);
+  const urls = media;
+  const igCaption = captionFor(post.caption, settings, "instagram");
+  const story = formatFor(settings, "instagram") === "STORY";
+  const collaborators: Record<string, string> = !story && settings?.instagram?.collaborators?.length ? { collaborators: JSON.stringify(settings.instagram.collaborators.slice(0, 3)) } : {};
 
   // A retry after a crash: the earlier attempt may have reached Instagram
   // before we could record it. Look for it first so we never post twice.
-  if (post.attempts > 1) {
+  // Stories carry no caption to match on, so this check is for feed posts and Reels.
+  if (post.attempts > 1 && !story) {
     const recent = await graph<{ data?: Array<{ id: string; caption?: string; timestamp?: string; permalink?: string }> }>(
       "GET", `${ig}/media`, token, { fields: "id,caption,timestamp,permalink", limit: "10" },
     ).catch(() => ({ data: [] }));
     const since = post.scheduledAt.getTime() - 6 * 60 * 60 * 1000;
     const match = (recent.data ?? []).find(
-      (m) => (m.caption ?? "").trim() === post.caption.trim() && m.timestamp && new Date(m.timestamp).getTime() >= since,
+      (m) => (m.caption ?? "").trim() === igCaption.trim() && m.timestamp && new Date(m.timestamp).getTime() >= since,
     );
     if (match) {
       await prisma.scheduledPost.update({
@@ -185,7 +224,14 @@ async function publishOne(postId: string) {
   }
 
   let creationId: string;
-  if (post.mediaKind === "REEL" && post.videoUrl) {
+  if (story) {
+    // Stories: one image or one video, no caption.
+    const container = await graph<{ id: string }>("POST", `${ig}/media`, token, post.mediaKind === "REEL" && post.videoUrl
+      ? { media_type: "STORIES", video_url: post.videoUrl }
+      : { media_type: "STORIES", image_url: urls[0] ?? "" });
+    creationId = container.id;
+    if (post.mediaKind === "REEL") await waitUntilReady(creationId, token, 100);
+  } else if (post.mediaKind === "REEL" && post.videoUrl) {
     // Use the container prepared before the posting time when it still
     // matches the post and Instagram has not rejected or expired it.
     const prepared = await usablePrepared(post, token);
@@ -200,7 +246,8 @@ async function publishOne(postId: string) {
   } else if (urls.length === 1) {
     const container = await graph<{ id: string }>("POST", `${ig}/media`, token, {
       image_url: urls[0],
-      caption: post.caption,
+      caption: igCaption,
+      ...collaborators,
     });
     creationId = container.id;
   } else {
@@ -216,7 +263,8 @@ async function publishOne(postId: string) {
     const container = await graph<{ id: string }>("POST", `${ig}/media`, token, {
       media_type: "CAROUSEL",
       children: children.join(","),
-      caption: post.caption,
+      caption: igCaption,
+      ...collaborators,
     });
     creationId = container.id;
   }
@@ -231,9 +279,19 @@ async function publishOne(postId: string) {
     // Published fine; the link is a nicety.
   }
 
+  // The first comment (often the hashtags). The post is already out, so a
+  // failure here is noted on the post instead of failing it.
+  let note: string | null = null;
+  const firstComment = !story ? settings?.instagram?.firstComment?.trim() : "";
+  if (firstComment) {
+    await graph("POST", `${published.id}/comments`, token, { message: firstComment.slice(0, 2200) }).catch((e: unknown) => {
+      note = `Posted, but the first comment could not be added (${e instanceof Error ? e.message : "Instagram refused it"}). Add it on Instagram.`;
+    });
+  }
+
   await prisma.scheduledPost.update({
     where: { id: post.id },
-    data: { status: "PUBLISHED", publishedMediaId: published.id, permalink, publishedAt: new Date(), errorMessage: null },
+    data: { status: "PUBLISHED", publishedMediaId: published.id, permalink, publishedAt: new Date(), errorMessage: note },
   });
 }
 
@@ -248,21 +306,25 @@ const PREPARE_AHEAD_MS = 10 * 60 * 1000;
 /** Instagram containers expire after 24 hours; stay well inside that. */
 const CONTAINER_MAX_AGE_MS = 20 * 60 * 60 * 1000;
 
-type ReelPost = { caption: string; videoUrl: string | null; coverAssetId: string | null };
+type ReelPost = { caption: string; videoUrl: string | null; coverAssetId: string | null; platformSettings: unknown };
 
 function reelParams(post: ReelPost): Record<string, string> {
+  const settings = (post.platformSettings as PlatformSettings | null) ?? null;
+  const collaborators = settings?.instagram?.collaborators?.slice(0, 3) ?? [];
   return {
     media_type: "REELS",
     video_url: post.videoUrl ?? "",
-    caption: post.caption,
+    caption: captionFor(post.caption, settings, "instagram"),
     share_to_feed: "true",
     ...(post.coverAssetId ? { cover_url: `${getBaseUrl()}/api/media/${post.coverAssetId}` } : {}),
+    ...(collaborators.length ? { collaborators: JSON.stringify(collaborators) } : {}),
   };
 }
 
 /** What the container was made from; an edit to any of these makes it stale. */
 function reelKey(post: ReelPost): string {
-  return createHash("sha256").update(JSON.stringify([post.caption, post.videoUrl, post.coverAssetId])).digest("hex").slice(0, 32);
+  const p = reelParams(post);
+  return createHash("sha256").update(JSON.stringify([p.caption, post.videoUrl, post.coverAssetId, p.collaborators ?? ""])).digest("hex").slice(0, 32);
 }
 
 async function usablePrepared(
@@ -293,6 +355,8 @@ export async function prepareUpcomingReels(): Promise<number> {
   let prepared = 0;
   for (const post of soon) {
     if (!post.videoUrl) continue;
+    // A Story is made at its time (it is not a Reel container).
+    if (formatFor(post.platformSettings as PlatformSettings | null, "instagram") === "STORY") continue;
     const key = reelKey(post);
     if (post.igContainerId && post.igContainerKey === key) continue;
     try {
@@ -344,6 +408,54 @@ export async function recoverStuckPosts(): Promise<number> {
   return recovered;
 }
 
+/**
+ * Evergreen posts: once a repeating post is out, the same post is scheduled
+ * again N days after its planned time (skipping ahead past now if the system
+ * was down), until the end date. Only the next one exists at any time, and a
+ * second call never makes a duplicate.
+ */
+export async function scheduleRepeat(postId: string): Promise<string | null> {
+  const post = await prisma.scheduledPost.findUnique({ where: { id: postId } });
+  if (!post || post.status !== "PUBLISHED" || !post.repeatEveryDays) return null;
+  const rootId = post.repeatOfId ?? post.id;
+  const step = post.repeatEveryDays * 24 * 60 * 60 * 1000;
+  // Retries move scheduledAt forward by minutes; the series keeps its own time of day.
+  const planned = post.publishedAt && Math.abs(post.publishedAt.getTime() - post.scheduledAt.getTime()) < 6 * 3600_000 ? post.scheduledAt : post.publishedAt ?? post.scheduledAt;
+  let next = planned.getTime() + step;
+  while (next < Date.now() + 5 * 60_000) next += step;
+  if (post.repeatUntil && next > post.repeatUntil.getTime()) return null;
+  const exists = await prisma.scheduledPost.findFirst({
+    where: { workspaceId: post.workspaceId, OR: [{ repeatOfId: rootId }, { id: rootId }], status: { in: ["SCHEDULED", "PUBLISHING", "DRAFT"] }, scheduledAt: { gt: planned } },
+    select: { id: true },
+  });
+  if (exists) return exists.id;
+  const copy = await prisma.scheduledPost.create({
+    data: {
+      workspaceId: post.workspaceId,
+      instagramAccountId: post.instagramAccountId,
+      caption: post.caption,
+      mediaAssetIds: post.mediaAssetIds,
+      platforms: post.platforms,
+      socialConnectionIds: post.socialConnectionIds,
+      youtubePrivacy: post.youtubePrivacy,
+      youtubeTitle: post.youtubeTitle,
+      tiktokSettings: post.tiktokSettings ?? undefined,
+      platformSettings: post.platformSettings ?? undefined,
+      tags: post.tags,
+      teamNote: post.teamNote,
+      mediaKind: post.mediaKind,
+      videoUrl: post.videoUrl,
+      coverAssetId: post.coverAssetId,
+      scheduledAt: new Date(next),
+      status: "SCHEDULED",
+      repeatEveryDays: post.repeatEveryDays,
+      repeatUntil: post.repeatUntil,
+      repeatOfId: rootId,
+    } as never,
+  });
+  return copy.id;
+}
+
 async function publishClaimed(item: { id: string; attempts: number }): Promise<"published" | "failed" | "skipped"> {
   // Claim it so two workers never publish the same post twice.
   const claimed = await prisma.scheduledPost.updateMany({
@@ -353,6 +465,7 @@ async function publishClaimed(item: { id: string; attempts: number }): Promise<"
   if (!claimed.count) return "skipped";
   try {
     await publishOne(item.id);
+    await scheduleRepeat(item.id).catch((e) => console.warn("[Scheduler] could not schedule the repeat", item.id, e instanceof Error ? e.message : e));
     return "published";
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";

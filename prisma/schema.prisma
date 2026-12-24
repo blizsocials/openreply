@@ -495,6 +495,19 @@ model ScheduledPost {
   youtubeTitle       String?
   /// What the team chose on the Post to TikTok form (audience, interactions, commercial disclosure).
   tiktokSettings     Json?
+  /// Each platform's extras: its own caption, Post or Story, Instagram first comment and
+  /// collaborators, Pinterest board, title and link. See lib/schedule/platform-settings.ts.
+  platformSettings   Json?
+  /// Labels the team filters by, e.g. content pillar or campaign.
+  tags               String[]  @default([])
+  /// A note for the team; never posted.
+  teamNote           String?
+  /// Evergreen: after this post goes out, the same post is scheduled again this many days later.
+  repeatEveryDays    Int?
+  /// No more repeats after this moment.
+  repeatUntil        DateTime?
+  /// The first post of a repeating series; empty for the first one itself.
+  repeatOfId         String?
   externalPostIds    Json?
   mediaKind          String    @default("IMAGE")
   videoUrl           String?
@@ -710,6 +723,21 @@ model PortalLink {
   createdAt          DateTime @default(now())
 
   @@index([workspaceId])
+}
+
+/// Per-client settings. clientKey is the Instagram account id, or "conn:<client name>"
+/// for a client with no Instagram (the same keys the Schedule and Reports pages use).
+model ClientSetting {
+  id          String   @id @default(cuid())
+  workspaceId String
+  clientKey   String
+  /// IANA time zone such as Europe/London; empty means Lagos.
+  timeZone    String?
+  /// Room for later per-client defaults without another database change.
+  settings    Json?
+  updatedAt   DateTime @updatedAt
+
+  @@unique([workspaceId, clientKey])
 }
 
 model PostApproval {

@@ -24,6 +24,10 @@ export type PreviewProps = {
   youtubeTitle?: string;
   youtubePrivacy?: string;
   isShort?: boolean;
+  format?: "POST" | "STORY";
+  pinTitle?: string;
+  pinLink?: string;
+  firstComment?: string;
 };
 
 function Avatar({ name, size = 30, ring }: { name: string; size?: number; ring?: string }) {
@@ -89,6 +93,38 @@ export function Preview(p: PreviewProps) {
   const hasMedia = !!(media.video || media.images.length);
   const handle = p.handle || p.name;
 
+  if (p.format === "STORY" && (p.platform === "instagram" || p.platform === "facebook")) {
+    return (
+      <Phone>
+        {hasMedia ? <Media media={media} fit="cover" /> : <span className="flex h-full items-center justify-center text-[12px] text-white/60">Add an image or a video</span>}
+        <div className="absolute inset-x-0 top-0 bg-gradient-to-b from-black/50 to-transparent p-2.5 pb-8">
+          <span className="flex gap-1"><i className="h-[2.5px] flex-1 rounded-full bg-white" /></span>
+          <span className="mt-2 flex items-center gap-2 text-[12px] font-semibold text-white"><Avatar name={p.name} size={26} ring={p.platform === "instagram" ? "#E1306C" : "#1877F2"} />{handle}<span className="font-normal text-white/70">now</span></span>
+        </div>
+        <div className="absolute inset-x-3 bottom-3 flex items-center gap-2">
+          <span className="flex-1 rounded-full border border-white/60 px-3 py-2 text-[11.5px] text-white/80">Send message</span>
+          <span className="text-[16px] text-white">♡</span>
+        </div>
+      </Phone>
+    );
+  }
+  if (p.platform === "pinterest") {
+    const host = (() => { try { return p.pinLink ? new URL(p.pinLink).hostname.replace(/^www\./, "") : ""; } catch { return ""; } })();
+    return (
+      <div className="mx-auto w-full max-w-[260px]">
+        <div className="relative overflow-hidden rounded-[22px] bg-[#EDEAE2]" style={{ aspectRatio: media.video ? "9/16" : "2/3" }}>
+          {hasMedia ? <Media media={media} fit="cover" /> : <span className="flex h-full items-center justify-center text-[12px] text-[#9A988F]">Add an image or a video</span>}
+          <span className="absolute right-2.5 top-2.5 rounded-full bg-[#E60023] px-3.5 py-2 text-[12px] font-bold text-white">Save</span>
+          {media.images.length > 1 && <span className="absolute bottom-2.5 left-1/2 flex -translate-x-1/2 gap-1">{media.images.slice(0, 5).map((_, i) => <i key={i} className={`h-1.5 w-1.5 rounded-full ${i ? "bg-white/60" : "bg-white"}`} />)}</span>}
+          {host && <span className="absolute bottom-2.5 left-2.5 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-semibold">↗ {host}</span>}
+        </div>
+        <p className="mt-2 line-clamp-2 px-1 text-[13px] font-semibold leading-snug">{p.pinTitle || <span className="text-[#9A988F]">Add a title so people find it in search</span>}</p>
+        <p className="mt-0.5 line-clamp-2 px-1 text-[11.5px] text-[#6B6A66]">{p.caption}</p>
+        <span className="mt-1.5 flex items-center gap-1.5 px-1 text-[11.5px] font-semibold"><Avatar name={p.name} size={20} />{handle}</span>
+      </div>
+    );
+  }
+
   if (p.platform === "instagram" && media.video) {
     return (
       <Phone>
@@ -107,7 +143,10 @@ export function Preview(p: PreviewProps) {
         <div className="flex items-center gap-2 px-3 py-2.5 text-[12.5px] font-semibold"><Avatar name={p.name} size={28} ring="#E1306C" />{handle}</div>
         <div className="aspect-[4/5] bg-[#F1EFE8]">{hasMedia ? <Media media={media} fit="cover" /> : <span className="flex h-full items-center justify-center text-[12px] text-[#9A988F]">Add an image</span>}</div>
         <Dots n={media.images.length} />
-        <div className="px-3 pb-3 pt-1"><Caption text={p.caption} name={handle} /></div>
+        <div className="px-3 pb-3 pt-1">
+          <Caption text={p.caption} name={handle} />
+          {p.firstComment?.trim() && <p className="mt-1.5 line-clamp-2 text-[12px] leading-snug text-[#6B6A66]"><b className="text-[#0E0E0E]">{handle}</b> {p.firstComment}</p>}
+        </div>
       </div>
     );
   }

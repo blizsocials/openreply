@@ -37,6 +37,23 @@ export function PostThumb({ post, size = 34 }: { post: Post; size?: number }) {
   );
 }
 
+/** Small signs on a post: the client's answer, a repeat, a team note, a Story. */
+export function PostMarks({ post, size = 11 }: { post: Post; size?: number }) {
+  const a = post.approval?.status;
+  const story = post.platformSettings?.instagram?.format === "STORY" || post.platformSettings?.facebook?.format === "STORY";
+  return (
+    <>
+      {a === "APPROVED" && <span title="Client approved" className="font-bold text-[#1F7A3A]" style={{ fontSize: size }}>✓</span>}
+      {a === "CHANGES" && (size <= 11
+        ? <span title="Client asked for changes" aria-label="Client asked for changes" className="flex shrink-0 items-center justify-center rounded-full font-extrabold text-white" style={{ width: size + 3, height: size + 3, fontSize: size - 2, background: "#B42318" }}>!</span>
+        : <span title="Client asked for changes" className="rounded px-1 font-bold text-white" style={{ fontSize: size - 1.5, background: "#B42318" }}>Changes</span>)}
+      {story && <span title="Story" className="rounded border border-current px-[3px] font-bold leading-none" style={{ fontSize: size - 2.5 }}>STORY</span>}
+      {post.repeatEveryDays ? <span title={`Repeats every ${post.repeatEveryDays} days`} style={{ fontSize: size }}>↻</span> : null}
+      {post.teamNote ? <span title={`Team note: ${post.teamNote}`} style={{ fontSize: size }}>✎</span> : null}
+    </>
+  );
+}
+
 function firstLine(text: string) {
   return (text.split("\n").find((l) => l.trim()) ?? "").trim() || "No caption yet";
 }
@@ -61,6 +78,7 @@ function Card({ post, channelOf, onOpen, compact }: { post: Post; channelOf: Map
         <span className="mt-0.5 flex items-center gap-[3px] text-[10px] font-semibold text-[#6B6A66]">
           {postPlatforms(post, channelOf).map((pl) => <PlatformIcon key={pl} id={pl} size={11} />)}
           <span className="ml-0.5 truncate" style={post.status === "FAILED" ? { color: "#B42318" } : undefined}>{label}</span>
+          <PostMarks post={post} size={10.5} />
         </span>
       </span>
     </button>
@@ -366,8 +384,9 @@ function PhoneCard({ post, channelOf, onOpen }: { post: Post; channelOf: Map<str
       </span>
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 text-[13.5px] font-semibold leading-snug">{firstLine(post.caption)}</span>
-        <span className="mt-1.5 flex items-center gap-1.5">
+        <span className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1">
           <span className="flex items-center gap-1">{postPlatforms(post, channelOf).map((pl) => <PlatformIcon key={pl} id={pl} size={14} />)}</span>
+          <span className="flex items-center gap-1 text-[#6B6A66]"><PostMarks post={post} size={12} /></span>
           <span className="ml-auto rounded-full px-2 py-0.5 text-[10.5px] font-bold" style={{ background: s.bg, color: s.color }}>{s.label}</span>
         </span>
       </span>

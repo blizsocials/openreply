@@ -5,6 +5,10 @@ import { metaFetch } from "@/lib/meta/facebook-login";
 import { linkedinAccessToken } from "@/lib/connect/linkedin";
 import { tiktokAccessToken } from "@/lib/connect/tiktok";
 import { youtubeAccessToken } from "@/lib/connect/youtube";
+import { pinterestAccessToken } from "@/lib/connect/pinterest";
+import { threadsAccessToken } from "@/lib/connect/threads";
+import { settingsProblem, type PlatformSettings } from "@/lib/schedule/platform-settings";
+import type { SchedulePlatform } from "@/lib/schedule/media-fit";
 import { alertPostWarning } from "@/lib/publishing/alerts";
 
 /**
@@ -32,7 +36,7 @@ async function igGet<T>(path: string, token: string, params: Record<string, stri
   return data;
 }
 
-type Due = { id: string; instagramAccountId: string | null; mediaAssetIds: string[]; mediaKind: string; videoUrl: string | null; socialConnectionIds: string[]; platforms: string[]; scheduledAt: Date; errorMessage: string | null };
+type Due = { id: string; instagramAccountId: string | null; mediaAssetIds: string[]; mediaKind: string; videoUrl: string | null; socialConnectionIds: string[]; platforms: string[]; scheduledAt: Date; errorMessage: string | null; platformSettings: unknown };
 
 /** Returns the problems found for one post, in plain words. */
 async function checkPost(post: Due, accountProblem: Map<string, string | null>, scheduledPerAccount: Map<string, number>): Promise<string[]> {
@@ -53,21 +57,28 @@ async function checkPost(post: Due, accountProblem: Map<string, string | null>, 
     problems.push("Instagram needs at least one image or a video.");
   }
 
+  const platformsHere: string[] = [...post.platforms];
   for (const connectionId of post.socialConnectionIds) {
     const c = await prisma.socialConnection.findUnique({ where: { id: connectionId }, select: { platform: true, name: true } });
     if (!c) {
       problems.push("One of the selected accounts was disconnected. Reconnect it or untick it.");
       continue;
     }
+    platformsHere.push(c.platform);
     if ((c.platform === "youtube" || c.platform === "tiktok") && !post.videoUrl) problems.push(`${c.name} (${c.platform}) needs a video.`);
     try {
       if (c.platform === "youtube") await youtubeAccessToken(connectionId);
       if (c.platform === "tiktok") await tiktokAccessToken(connectionId);
       if (c.platform === "linkedin") await linkedinAccessToken(connectionId);
+      if (c.platform === "pinterest") await pinterestAccessToken(connectionId);
+      if (c.platform === "threads") await threadsAccessToken(connectionId);
     } catch {
       problems.push(`${c.name} (${c.platform}) login has expired. Reconnect it on the Clients page.`);
     }
   }
+
+  const extras = settingsProblem(post.platformSettings as PlatformSettings | null, { platforms: platformsHere as SchedulePlatform[], images: post.mediaAssetIds.length, isVideo: post.mediaKind === "REEL" });
+  if (extras) problems.push(`${extras}.`);
 
   const planned = post.instagramAccountId ? scheduledPerAccount.get(post.instagramAccountId) ?? 0 : 0;
   if (post.platforms.includes("instagram") && planned > IG_DAILY_LIMIT)
@@ -79,7 +90,7 @@ export async function runPreflight(): Promise<{ checked: number; flagged: number
   const now = Date.now();
   const due: Due[] = await prisma.scheduledPost.findMany({
     where: { status: "SCHEDULED", scheduledAt: { gte: new Date(now), lte: new Date(now + WINDOW_MS) } },
-    select: { id: true, instagramAccountId: true, mediaAssetIds: true, mediaKind: true, videoUrl: true, socialConnectionIds: true, platforms: true, scheduledAt: true, errorMessage: true },
+    select: { id: true, instagramAccountId: true, mediaAssetIds: true, mediaKind: true, videoUrl: true, socialConnectionIds: true, platforms: true, scheduledAt: true, errorMessage: true, platformSettings: true },
     take: 300,
   });
 

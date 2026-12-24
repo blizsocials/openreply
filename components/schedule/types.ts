@@ -1,5 +1,6 @@
 import type { SchedulePlatform } from "@/lib/schedule/media-fit";
 import type { TiktokSettings } from "@/components/tiktok-post-panel";
+import type { PlatformSettings } from "@/lib/schedule/platform-settings";
 
 export type Account = { id: string; username: string; name?: string | null; profilePictureUrl?: string | null };
 
@@ -21,6 +22,14 @@ export type Post = {
   youtubePrivacy?: string | null;
   youtubeTitle?: string | null;
   tiktokSettings?: TiktokSettings | null;
+  platformSettings?: PlatformSettings | null;
+  tags?: string[];
+  teamNote?: string | null;
+  repeatEveryDays?: number | null;
+  repeatUntil?: string | null;
+  repeatOfId?: string | null;
+  /** The client's answer from their portal. */
+  approval?: { status: "APPROVED" | "CHANGES" | string; note: string; decidedAt: string | null } | null;
   status: string;
   permalink: string | null;
   errorMessage: string | null;
@@ -40,9 +49,10 @@ export const PLATFORM_LABEL: Record<string, string> = {
   linkedin: "LinkedIn",
   threads: "Threads",
   telegram: "Telegram",
+  pinterest: "Pinterest",
 };
 
-export const POSTABLE: SchedulePlatform[] = ["instagram", "facebook", "youtube", "tiktok", "linkedin", "threads", "telegram"];
+export const POSTABLE: SchedulePlatform[] = ["instagram", "facebook", "youtube", "tiktok", "linkedin", "threads", "pinterest", "telegram"];
 
 /** Every platform a post goes to, in a stable order. */
 export function postPlatforms(p: Post, channelOf: Map<string, Channel>): SchedulePlatform[] {

@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { PlatformIcon } from "@/components/platform-icon";
 import { plainReason } from "@/lib/publishing/reasons";
 import { PostThumb } from "./calendar";
+import { captionFor, formatFor } from "@/lib/schedule/platform-settings";
+import { LAGOS, zonedTimeLabel, zoneName } from "@/lib/schedule/time-zone";
 import { PLATFORM_LABEL, postPlatforms, STATUS, timeLabel, toLocalInput, upcomingBest, type BestSlot, type Channel, type Post } from "./types";
 
 /**
@@ -15,12 +17,14 @@ import { PLATFORM_LABEL, postPlatforms, STATUS, timeLabel, toLocalInput, upcomin
 export function postLinks(post: Post, channelOf: Map<string, Channel>): Array<{ href: string; label: string; platform: string }> {
   const links: Array<{ href: string; label: string; platform: string }> = [];
   if (post.permalink) links.push({ href: post.permalink, label: "Instagram", platform: "instagram" });
+  if (post.facebookPostId && /^\d+_\d+$/.test(post.facebookPostId)) links.push({ href: `https://www.facebook.com/${post.facebookPostId}`, label: "Facebook", platform: "facebook" });
   for (const [connectionId, externalId] of Object.entries(post.externalPostIds ?? {})) {
     const platform = channelOf.get(connectionId)?.platform;
     if (!externalId || !platform) continue;
     if (platform === "linkedin") links.push({ href: `https://www.linkedin.com/feed/update/${externalId}/`, label: "LinkedIn", platform });
     if (platform === "youtube") links.push({ href: `https://youtu.be/${externalId}`, label: "YouTube", platform });
     if (platform === "threads" && externalId.startsWith("http")) links.push({ href: externalId, label: "Threads", platform });
+    if (platform === "pinterest") links.push({ href: `https://www.pinterest.com/pin/${externalId}/`, label: "Pinterest", platform });
   }
   return links;
 }
@@ -32,23 +36,27 @@ export default function PostSheet({
   who,
   channelOf,
   best,
+  timeZone = LAGOS,
   onClose,
   onEdit,
   onDuplicate,
   onMove,
   onRetry,
   onDelete,
+  onStopRepeat,
 }: {
   post: Post;
   who: string;
   channelOf: Map<string, Channel>;
   best: BestSlot[];
+  timeZone?: string;
   onClose: () => void;
   onEdit: () => void;
   onDuplicate: () => void;
   onMove: (at: Date) => Promise<void>;
   onRetry: () => Promise<void>;
   onDelete: () => Promise<void>;
+  onStopRepeat: () => Promise<void>;
 }) {
   const s = STATUS[post.status] ?? STATUS.SCHEDULED;
   const at = new Date(post.scheduledAt);
@@ -94,7 +102,7 @@ export default function PostSheet({
             <p className="mt-1 text-[15px] font-semibold leading-tight" style={{ fontFamily: "var(--font-display)" }}>
               {post.status === "DRAFT" ? "Draft, not scheduled" : at.toLocaleDateString("en-NG", { weekday: "long", day: "numeric", month: "long" })}
             </p>
-            {post.status !== "DRAFT" && <p className="text-[12.5px] text-[#6B6A66]">{timeLabel(at)} Lagos time · {who}</p>}
+            {post.status !== "DRAFT" && <p className="text-[12.5px] text-[#6B6A66]">{timeLabel(at)} Lagos time{timeZone !== LAGOS ? `, ${zonedTimeLabel(at, timeZone)} in ${zoneName(timeZone)}` : ""} · {who}</p>}
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="hidden h-9 w-9 items-center justify-center rounded-xl border border-[#E4E1D8] sm:flex">✕</button>
         </header>
@@ -115,7 +123,32 @@ export default function PostSheet({
             <p className="mb-3 rounded-xl bg-[#FFF1D6] px-3.5 py-3 text-[13px] leading-relaxed text-[#7A4A05]">{post.errorMessage}</p>
           )}
 
+          {post.approval?.status === "CHANGES" && (
+            <p className="mb-3 rounded-xl bg-[#FDECEA] px-3.5 py-3 text-[13px] leading-relaxed text-[#5C1414]"><b>The client asked for changes.</b>{post.approval.note ? <> “{post.approval.note}”</> : null}</p>
+          )}
+          {post.approval?.status === "APPROVED" && <p className="mb-3 rounded-xl bg-[#E7F5EA] px-3.5 py-2.5 text-[13px] font-semibold text-[#1F5A2E]">✓ The client approved this post</p>}
+          {post.teamNote && <p className="mb-3 rounded-xl border border-dashed border-[#D6D2C7] px-3.5 py-2.5 text-[13px] leading-relaxed"><b>Team note:</b> {post.teamNote}</p>}
+
           <p className="whitespace-pre-line rounded-2xl bg-[#FAF9F6] p-3.5 text-[13.5px] leading-relaxed">{post.caption || <span className="text-[#9A988F]">No caption</span>}</p>
+          {platforms.filter((pl) => post.platformSettings?.captions?.[pl]?.trim()).map((pl) => (
+            <details key={pl} className="mt-2 rounded-xl border border-[#E4E1D8] px-3.5 py-2.5 text-[13px]">
+              <summary className="flex cursor-pointer items-center gap-1.5 font-semibold"><PlatformIcon id={pl} size={13} />{PLATFORM_LABEL[pl]} has its own caption</summary>
+              <p className="mt-2 whitespace-pre-line leading-relaxed">{captionFor(post.caption, post.platformSettings, pl)}</p>
+            </details>
+          ))}
+          {(formatFor(post.platformSettings, "instagram") === "STORY" || formatFor(post.platformSettings, "facebook") === "STORY") && (
+            <p className="mt-2 text-[12.5px] text-[#6B6A66]">Goes out as a Story on {[formatFor(post.platformSettings, "instagram") === "STORY" && platforms.includes("instagram") ? "Instagram" : "", formatFor(post.platformSettings, "facebook") === "STORY" && platforms.includes("facebook") ? "Facebook" : ""].filter(Boolean).join(" and ")}.</p>
+          )}
+          {post.platformSettings?.instagram?.firstComment && <p className="mt-2 text-[12.5px] text-[#6B6A66]"><b className="text-[#0E0E0E]">First comment:</b> {post.platformSettings.instagram.firstComment}</p>}
+          {post.platformSettings?.instagram?.collaborators?.length ? <p className="mt-1 text-[12.5px] text-[#6B6A66]"><b className="text-[#0E0E0E]">Collaborators:</b> {post.platformSettings.instagram.collaborators.map((u) => `@${u}`).join(", ")}</p> : null}
+          {platforms.includes("pinterest") && post.platformSettings?.pinterest?.boardName && <p className="mt-1 text-[12.5px] text-[#6B6A66]"><b className="text-[#0E0E0E]">Pinterest board:</b> {post.platformSettings.pinterest.boardName}{post.platformSettings.pinterest.link ? `, links to ${post.platformSettings.pinterest.link}` : ""}</p>}
+          {post.tags?.length ? <div className="mt-3 flex flex-wrap gap-1.5">{post.tags.map((t) => <span key={t} className="rounded-full bg-[#0E0E0E] px-2.5 py-1 text-[11.5px] font-semibold text-white">{t}</span>)}</div> : null}
+          {post.repeatEveryDays ? (
+            <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-[#F4F3EF] px-3.5 py-2.5 text-[12.5px]">
+              <span>↻ Repeats every {post.repeatEveryDays === 7 ? "week" : `${post.repeatEveryDays} days`}{post.repeatUntil ? ` until ${new Date(post.repeatUntil).toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" })}` : ""}</span>
+              <button type="button" disabled={!!busy} onClick={() => void run("stop", onStopRepeat)} className="shrink-0 font-bold underline underline-offset-4 disabled:opacity-50">{busy === "stop" ? "Stopping…" : "Stop repeating"}</button>
+            </div>
+          ) : null}
           {post.youtubeTitle && <p className="mt-2 text-[12.5px] text-[#6B6A66]"><b className="text-[#0E0E0E]">YouTube title:</b> {post.youtubeTitle}</p>}
 
           {links.length > 0 && (

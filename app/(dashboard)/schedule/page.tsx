@@ -6,6 +6,8 @@ import { PlatformIcon } from "@/components/platform-icon";
 import { MonthView, PhoneDay, PhoneMonth, PostThumb, WeekView } from "@/components/schedule/calendar";
 import Composer, { type ComposerStart, type HookDraft } from "@/components/schedule/composer";
 import FeedGrid from "@/components/schedule/feed-grid";
+import { PostMarks } from "@/components/schedule/calendar";
+import { COMMON_ZONES, LAGOS, relativeToLagos, zoneName } from "@/lib/schedule/time-zone";
 import PostSheet, { postLinks } from "@/components/schedule/post-sheet";
 import { addDays, POSTABLE, postPlatforms, sameDay, startOfWeek, STATUS, timeLabel, type Account, type BestSlot, type Channel, type Post } from "@/components/schedule/types";
 import type { SchedulePlatform } from "@/lib/schedule/media-fit";
@@ -51,6 +53,9 @@ export default function SchedulePage() {
   const [composer, setComposer] = useState<ComposerStart | null>(null);
   const [sheet, setSheet] = useState<Post | null>(null);
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
+  const [zones, setZones] = useState<Record<string, { timeZone: string | null }>>({});
+  const [zoneOpen, setZoneOpen] = useState(false);
+  const [tagFilter, setTagFilter] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const say = useCallback((text: string, undo?: () => void) => {
@@ -78,6 +83,10 @@ export default function SchedulePage() {
       if (id === "all") setAllClients(true);
       else { setAllClients(false); setClientKey(id); }
     });
+  }, []);
+
+  useEffect(() => {
+    fetch("/api/client-settings").then((r) => r.json()).then((p) => p.success && setZones(p.data)).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -114,7 +123,16 @@ export default function SchedulePage() {
     if (c.account && p.instagramAccountId === c.account.id) return true;
     return (p.socialConnectionIds ?? []).some((id) => c.channels.some((ch) => ch.id === id));
   }, []);
-  const shown = useMemo(() => (posts ?? []).filter((p) => allClients || belongs(p, client)), [posts, allClients, client, belongs]);
+  const clientPosts = useMemo(() => (posts ?? []).filter((p) => allClients || belongs(p, client)), [posts, allClients, client, belongs]);
+  const allTags = useMemo(() => {
+    const count = new Map<string, number>();
+    for (const p of clientPosts) for (const t of p.tags ?? []) count.set(t, (count.get(t) ?? 0) + 1);
+    return [...count].sort((a, b) => b[1] - a[1]).map(([t]) => t);
+  }, [clientPosts]);
+  const activeTag = tagFilter && allTags.includes(tagFilter) ? tagFilter : null;
+  const shown = useMemo(() => (activeTag ? clientPosts.filter((p) => (p.tags ?? []).includes(activeTag)) : clientPosts), [clientPosts, activeTag]);
+  const zoneOf = useCallback((key: string | null | undefined) => (key && zones[key]?.timeZone) || LAGOS, [zones]);
+  const clientZone = allClients ? LAGOS : zoneOf(clientKey);
   const planned = shown.filter((p) => p.status !== "DRAFT");
   const drafts = shown.filter((p) => p.status === "DRAFT").sort((a, b) => (b.updatedAt ?? b.scheduledAt).localeCompare(a.updatedAt ?? a.scheduledAt));
 
@@ -210,6 +228,12 @@ export default function SchedulePage() {
         youtubePrivacy: d.youtubePrivacy ?? null,
         youtubeTitle: d.youtubeTitle ?? null,
         tiktokSettings: d.tiktokSettings ?? null,
+        platformSettings: d.platformSettings ?? null,
+        tags: d.tags ?? [],
+        teamNote: d.teamNote ?? null,
+        repeatEveryDays: d.repeatEveryDays ?? null,
+        repeatUntil: d.repeatUntil ?? null,
+        baseUpdatedAt: d.updatedAt ?? null,
       }),
     });
     const body = await res.json().catch(() => ({}));
@@ -228,6 +252,23 @@ export default function SchedulePage() {
     setSheet(null);
     say(p.status === "DRAFT" ? "Draft deleted" : "Post cancelled");
     loadPosts();
+  }
+
+  async function stopRepeat(p: Post) {
+    const res = await fetch(`/api/scheduled-posts/${p.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ stopRepeat: true }) });
+    say(res.ok ? "This post will not repeat again" : "Could not stop the repeat. Try again.");
+    setSheet(null);
+    loadPosts();
+  }
+
+  async function saveZone(tz: string) {
+    if (!clientKey || allClients) return;
+    const res = await fetch("/api/client-settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clientKey, timeZone: tz }) });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || !body.success) { say(body.error ?? "Could not save the time zone"); return; }
+    setZones((z) => ({ ...z, [clientKey]: { timeZone: body.data.timeZone } }));
+    setZoneOpen(false);
+    say(tz === LAGOS ? "Times for this client are in Lagos time" : `Times for this client are now in ${zoneName(tz)} time`);
   }
 
   async function retry(p: Post) {
@@ -282,6 +323,25 @@ export default function SchedulePage() {
             </select>
             <span aria-hidden className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[11px]">▼</span>
           </label>
+          {!allClients && client && (
+            <div className="relative shrink-0">
+              <button type="button" onClick={() => setZoneOpen((o) => !o)} aria-expanded={zoneOpen} aria-label={`Client time zone: ${zoneName(clientZone)}`} className={`flex h-11 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-semibold lg:h-10 ${clientZone !== LAGOS ? "border-[#0E0E0E] bg-[#FFF6C2]" : "border-[#E4E1D8] bg-white"}`}>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+                <span className="max-w-[90px] truncate">{zoneName(clientZone)}</span>
+              </button>
+              {zoneOpen && (
+                <div className="absolute left-0 top-full z-40 mt-2 w-[280px] rounded-2xl bg-white p-3 shadow-[0_20px_50px_-15px_#0006] ring-1 ring-[#E4E1D8] max-lg:-left-24">
+                  <p className="text-[13px] font-semibold" style={{ fontFamily: "var(--font-display)" }}>{client.label}&apos;s time zone</p>
+                  <p className="mt-0.5 text-[11.5px] leading-relaxed text-[#6B6A66]">Post times for this client are set on their clock. The calendar stays in Lagos time.</p>
+                  <select value={clientZone} onChange={(e) => void saveZone(e.target.value)} aria-label="Time zone" className="mt-2.5 h-11 w-full rounded-xl border border-[#E4E1D8] bg-white px-2.5 text-[13px] font-semibold">
+                    <optgroup label="Common">{COMMON_ZONES.map((z) => <option key={z.id} value={z.id}>{z.label}</option>)}</optgroup>
+                    <optgroup label="All time zones">{(typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : []).filter((z) => !COMMON_ZONES.some((c) => c.id === z)).map((z) => <option key={z} value={z}>{z.replace(/_/g, " ")}</option>)}</optgroup>
+                  </select>
+                  {clientZone !== LAGOS && <p className="mt-2 text-[11.5px] font-semibold text-[#7A6300]">{zoneName(clientZone)} is {relativeToLagos(clientZone)} right now.</p>}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="-mx-4 flex gap-1 overflow-x-auto px-4 lg:mx-0 lg:ml-2 lg:rounded-full lg:bg-[#ECEAE3] lg:p-1 lg:px-1" role="tablist" aria-label="Schedule views">
@@ -399,6 +459,18 @@ export default function SchedulePage() {
             </div>
             )}
 
+
+            {allTags.length > 0 && (
+              <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5 lg:mx-0 lg:flex-wrap lg:px-0" role="group" aria-label="Filter by tag">
+                <button type="button" aria-pressed={!activeTag} onClick={() => setTagFilter(null)} className={`h-8 shrink-0 rounded-full px-3 text-[12px] font-semibold ${!activeTag ? "bg-[#0E0E0E] text-white" : "bg-white ring-1 ring-[#E4E1D8]"}`}>All posts</button>
+                {allTags.map((t) => (
+                  <button key={t} type="button" aria-pressed={activeTag === t} onClick={() => setTagFilter(activeTag === t ? null : t)} className={`h-8 shrink-0 rounded-full px-3 text-[12px] font-semibold ${activeTag === t ? "bg-[#0E0E0E] text-white" : "bg-white ring-1 ring-[#E4E1D8]"}`}>{t}</button>
+                ))}
+              </div>
+            )}
+            {clientZone !== LAGOS && (
+              <p className="flex items-center gap-1.5 text-[12px] text-[#6B6A66]"><span className="h-1.5 w-1.5 rounded-full bg-[#E0B400]" />The calendar is in Lagos time. {client?.label} is in {zoneName(clientZone)}, {relativeToLagos(clientZone)}.</p>
+            )}
             {phone ? (
               <>
                 {phoneMonth && <PhoneMonth month={cursor} posts={planned} selected={cursor} onPick={(d) => { setCursor(d); setPhoneMonth(false); }} />}
@@ -458,23 +530,28 @@ export default function SchedulePage() {
           who={whoOf(sheet)}
           channelOf={channelOf}
           best={best}
+          timeZone={zoneOf(clients.find((c) => belongs(sheet, c))?.key)}
           onClose={() => setSheet(null)}
           onEdit={() => { setComposer({ post: sheet }); setSheet(null); }}
           onDuplicate={() => { setComposer({ copy: { ...sheet, status: "DRAFT" } }); setSheet(null); }}
           onMove={async (at) => { await patchTime(sheet, at); setSheet(null); }}
           onRetry={() => retry(sheet)}
           onDelete={() => remove(sheet)}
+          onStopRepeat={() => stopRepeat(sheet)}
         />
       )}
 
       {composer && (
         <Composer
-          key={composer.post?.id ?? composer.copy?.id ?? composer.hook?.id ?? composer.at?.toISOString() ?? "new"}
+          key={composer.post ? `${composer.post.id}:${composer.post.updatedAt ?? ""}` : composer.copy?.id ?? composer.hook?.id ?? composer.at?.toISOString() ?? "new"}
           start={composer}
           account={composerClient?.account ?? null}
           channels={composerClient?.channels ?? []}
           best={composerClient?.account?.id === client?.account?.id ? best : []}
           autoKeywords={autoKeywords.filter((k) => !k.accountId || k.accountId === composerClient?.account?.id)}
+          timeZone={zoneOf(composerClient?.key)}
+          allTags={allTags}
+          onReload={(p) => { loadPosts(); setComposer({ post: p }); }}
           onClose={() => { setComposer(null); loadPosts(); }}
           onSaved={(p, how) => {
             setComposer(null);
@@ -543,6 +620,7 @@ function Queue({ posts, channelOf, whoOf, showWho, onOpen, onRetry }: { posts: P
             <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11.5px] text-[#6B6A66]">
               <b className="text-[#0E0E0E]">{timeLabel(new Date(p.scheduledAt))}</b>
               {postPlatforms(p, channelOf).map((pl) => <PlatformIcon key={pl} id={pl} size={13} />)}
+              <PostMarks post={p} size={12} />
               {showWho && <span className="truncate">{whoOf(p)}</span>}
             </span>
           </span>

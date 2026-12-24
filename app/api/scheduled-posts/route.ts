@@ -14,14 +14,19 @@ export async function GET(request: NextRequest) {
     orderBy: { scheduledAt: "desc" },
     take: 400,
   });
-  return NextResponse.json({ success: true, data: posts });
+  // The client's answer from their portal (approved or changes asked), shown on the calendar.
+  const approvals = posts.length
+    ? await prisma.postApproval.findMany({ where: { workspaceId, scheduledPostId: { in: posts.map((p) => p.id) } }, select: { scheduledPostId: true, status: true, note: true, decidedAt: true } })
+    : [];
+  const byPost = new Map(approvals.map((a) => [a.scheduledPostId, { status: a.status, note: a.note, decidedAt: a.decidedAt }]));
+  return NextResponse.json({ success: true, data: posts.map((p) => ({ ...p, approval: byPost.get(p.id) ?? null })) });
 }
 
 export async function POST(request: NextRequest) {
   const workspaceId = await getCurrentWorkspaceId();
   if (!workspaceId) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
   const parsed = postSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ success: false, error: "Some details are missing or too long" }, { status: 400 });
+  if (!parsed.success) return NextResponse.json({ success: false, error: parsed.error.issues[0]?.message ?? "Some details are missing or too long" }, { status: 400 });
   const input = parsed.data;
   const checked = await checkPost(input, workspaceId);
   if (!checked.ok) return NextResponse.json({ success: false, error: checked.error }, { status: checked.status });

@@ -1,6 +1,9 @@
 import { z } from "zod";
+import { Prisma } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/db/client";
 import { tiktokSettingsProblem } from "@/lib/connect/tiktok";
+import { cleanSettings, platformSettingsSchema, settingsProblem, type PlatformSettings } from "@/lib/schedule/platform-settings";
+import type { SchedulePlatform } from "@/lib/schedule/media-fit";
 
 /**
  * One set of checks for creating and editing a post. A DRAFT is saved with
@@ -31,6 +34,16 @@ export const postSchema = z.object({
     brandedContent: z.boolean(),
   }).optional().nullable(),
   draftId: z.string().uuid().optional().nullable(),
+  platformSettings: platformSettingsSchema.optional().nullable(),
+  tags: z.array(z.string().trim().min(1).max(30)).max(10, "Up to 10 tags").default([]),
+  teamNote: z.string().max(1000).optional().nullable(),
+  /** Evergreen: post again every N days. */
+  repeatEveryDays: z.number().int().min(1).max(365).optional().nullable(),
+  repeatUntil: z.string().datetime().optional().nullable(),
+  /** The post's updatedAt when the editor loaded it; a mismatch means someone else changed it. */
+  baseUpdatedAt: z.string().datetime().optional().nullable(),
+  /** Save anyway over someone else's change (they chose "Keep mine"). */
+  overwrite: z.boolean().optional(),
 });
 
 export type PostInput = z.infer<typeof postSchema>;
@@ -52,6 +65,7 @@ export async function checkPost(input: PostInput, workspaceId: string): Promise<
     ? await prisma.socialConnection.findMany({ where: { id: { in: input.socialConnectionIds }, workspaceId }, select: { platform: true } })
     : [];
   if (conns.length !== input.socialConnectionIds.length) return fail("Connected account not found");
+  const settings: PlatformSettings | null = cleanSettings(input.platformSettings as PlatformSettings | null);
 
   const assetIds = [...input.mediaAssetIds, ...(input.coverAssetId ? [input.coverAssetId] : [])];
   if (assetIds.length) {
@@ -73,7 +87,12 @@ export async function checkPost(input: PostInput, workspaceId: string): Promise<
       const problem = tiktokSettingsProblem(input.tiktokSettings);
       if (problem) return fail(problem);
     }
+    const every = [...input.platforms, ...conns.map((c) => c.platform)] as SchedulePlatform[];
+    const extrasProblem = settingsProblem(settings, { platforms: every, images: input.mediaAssetIds.length, isVideo });
+    if (extrasProblem) return fail(extrasProblem);
+    if (input.repeatEveryDays && input.repeatUntil && input.scheduledAt && new Date(input.repeatUntil) <= new Date(input.scheduledAt)) return fail("The repeat end date must be after the first post");
     const textOnly = input.platforms.length === 0 && conns.every((c) => ["linkedin", "telegram", "threads"].includes(c.platform));
+    if (conns.some((c) => c.platform === "pinterest") && !isVideo && !input.mediaAssetIds.length) return fail("Pinterest needs an image or a video");
     if (!isVideo && !input.mediaAssetIds.length && !(textOnly && input.caption.trim())) return fail(textOnly ? "Write the post text" : "Add at least one image");
   }
 
@@ -92,7 +111,13 @@ export async function checkPost(input: PostInput, workspaceId: string): Promise<
       coverAssetId: isVideo ? input.coverAssetId ?? null : null,
       youtubePrivacy: input.youtubePrivacy ?? null,
       youtubeTitle: input.youtubeTitle?.trim() || null,
-      tiktokSettings: input.tiktokSettings ?? undefined,
+      // DbNull clears a value on edit; undefined would keep the old one.
+      tiktokSettings: input.tiktokSettings ?? Prisma.DbNull,
+      platformSettings: settings ?? Prisma.DbNull,
+      tags: [...new Set(input.tags.map((t) => t.trim()))].slice(0, 10),
+      teamNote: input.teamNote?.trim() || null,
+      repeatEveryDays: input.repeatEveryDays ?? null,
+      repeatUntil: input.repeatEveryDays && input.repeatUntil ? new Date(input.repeatUntil) : null,
       scheduledAt: input.scheduledAt ? new Date(input.scheduledAt) : new Date(),
       errorMessage: null,
     },

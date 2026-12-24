@@ -4,7 +4,7 @@
  * and covered by tests.
  */
 
-export type SchedulePlatform = "instagram" | "facebook" | "youtube" | "tiktok" | "linkedin" | "threads" | "telegram";
+export type SchedulePlatform = "instagram" | "facebook" | "youtube" | "tiktok" | "linkedin" | "threads" | "telegram" | "pinterest";
 
 export type VideoFacts = { seconds: number | null; width: number; height: number; bytes: number };
 
@@ -67,19 +67,36 @@ export const CAPTION_LIMIT: Record<SchedulePlatform, number> = {
   linkedin: 3000,
   threads: 500,
   telegram: 4096,
+  // A Pin's description.
+  pinterest: 500,
 };
 
 const ok = (label: string, detail = ""): Fit => ({ state: "ok", label, detail });
 const warn = (label: string, detail: string): Fit => ({ state: "warn", label, detail });
 const block = (label: string, detail: string): Fit => ({ state: "block", label, detail });
 
-/** How this post will land on one platform. "block" means the platform cannot take it. */
-export function fitFor(platform: SchedulePlatform, m: MediaFacts): Fit {
+/**
+ * How this post will land on one platform. "block" means the platform cannot
+ * take it. `format` is STORY when Instagram or Facebook should get a Story.
+ */
+export function fitFor(platform: SchedulePlatform, m: MediaFacts, format: "POST" | "STORY" = "POST"): Fit {
   const v = m.video;
   const shape = v ? shapeOf(v.width, v.height) : null;
   const secs = v?.seconds ?? null;
   const tooLong = m.captionLength > CAPTION_LIMIT[platform];
-  const captionWarn = tooLong ? warn("Caption too long", `${platform === "threads" ? "Threads" : "This platform"} takes ${CAPTION_LIMIT[platform].toLocaleString("en-NG")} characters; the rest will be cut.`) : null;
+  const captionWarn = tooLong ? warn("Caption too long", `${platform === "threads" ? "Threads" : platform === "pinterest" ? "A Pin description" : "This platform"} takes ${CAPTION_LIMIT[platform].toLocaleString("en-NG")} characters; the rest will be cut.`) : null;
+
+  if (format === "STORY" && (platform === "instagram" || platform === "facebook")) {
+    const name = platform === "instagram" ? "Instagram" : "Facebook";
+    if (m.kind === "TEXT") return block("Needs media", `A ${name} Story needs an image or a video.`);
+    if (m.kind === "CAROUSEL") return block("One item only", `A ${name} Story takes one image or one video. Choose Post for a carousel.`);
+    if (m.kind === "VIDEO") {
+      if (secs != null && secs < 3) return block("Too short", `${name} Story videos must be at least 3 seconds.`);
+      if (secs != null && secs > 60) return block("Too long", `${name} Story videos can be up to 60 seconds.`);
+      return shape === "vertical" ? ok("Story", "Vertical, fills the screen. Stories show no caption.") : warn("Story with bars", `This ${shape} video shows with bars on a Story. Stories show no caption.`);
+    }
+    return ok("Story", "Crop to Tall 9:16 to fill the screen. Stories show no caption.");
+  }
 
   switch (platform) {
     case "instagram": {
@@ -115,6 +132,16 @@ export function fitFor(platform: SchedulePlatform, m: MediaFacts): Fit {
       if (m.kind === "TEXT" && !m.captionLength) return block("Write the post", `${name} needs the post text.`);
       if (tooLong) return captionWarn!;
       return ok(m.kind === "TEXT" ? "Text post" : m.kind === "CAROUSEL" ? `${m.images} images` : "Image post");
+    }
+    case "pinterest": {
+      if (m.kind === "TEXT") return block("Needs media", "Pinterest needs an image or a video.");
+      if (m.kind === "CAROUSEL" && m.images > 5) return block("Too many images", "Pinterest carousels take 2 to 5 images.");
+      if (m.kind === "VIDEO") {
+        if (secs != null && secs < 4) return block("Too short", "Pinterest videos must be at least 4 seconds.");
+        if (secs != null && secs > 900) return block("Too long", "Pinterest videos can be up to 15 minutes.");
+      }
+      if (tooLong) return captionWarn!;
+      return ok(m.kind === "VIDEO" ? "Video Pin" : m.kind === "CAROUSEL" ? `Carousel Pin of ${m.images}` : "Image Pin", m.kind === "IMAGE" ? "Tall 2:3 images get the most room on Pinterest." : "");
     }
     case "threads": {
       if (m.kind === "TEXT" && !m.captionLength) return block("Write the post", "Threads needs the post text.");

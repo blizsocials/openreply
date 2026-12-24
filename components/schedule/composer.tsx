@@ -5,8 +5,10 @@ import { upload as blobUpload } from "@vercel/blob/client";
 import { PlatformIcon } from "@/components/platform-icon";
 import { TiktokPostPanel, TiktokDeclaration, tiktokBlock, EMPTY_TIKTOK, type TiktokSettings } from "@/components/tiktok-post-panel";
 import { CAPTION_LIMIT, describeMedia, durationLabel, fitFor, mediaKindOf, ratioLabel, shapeOf, sizeLabel, type Fit, type MediaFacts, type SchedulePlatform, type VideoFacts } from "@/lib/schedule/media-fit";
+import { captionFor, formatFor, type PlatformSettings, type PostFormat } from "@/lib/schedule/platform-settings";
+import { dateToZonedInput, LAGOS, relativeToLagos, zonedInputToDate, zonedTimeLabel, zoneName } from "@/lib/schedule/time-zone";
 import { Preview, PlatformTab } from "./previews";
-import { PLATFORM_LABEL, POSTABLE, timeLabel, toLocalInput, upcomingBest, type Account, type BestSlot, type Channel, type Post } from "./types";
+import { PLATFORM_LABEL, POSTABLE, timeLabel, upcomingBest, type Account, type BestSlot, type Channel, type Post } from "./types";
 
 /**
  * Blizsocials Schedule composer. One caption and one set of media for every
@@ -75,20 +77,30 @@ export default function Composer({
   channels,
   best,
   autoKeywords,
+  timeZone = LAGOS,
+  allTags = [],
   onClose,
   onSaved,
+  onReload,
 }: {
   start: ComposerStart;
   account: Account | null;
   channels: Channel[];
   best: BestSlot[];
   autoKeywords: Array<{ keyword: string; name: string }>;
+  /** The client's time zone: post times are read and written on their clock. */
+  timeZone?: string;
+  /** Tags already used, offered as suggestions. */
+  allTags?: string[];
   onClose: () => void;
   onSaved: (post: Post, how: "draft" | "scheduled" | "now") => void;
+  /** Reopen the editor on someone else's newer version of this post. */
+  onReload?: (post: Post) => void;
 }) {
+  const tz = timeZone || LAGOS;
+  const abroad = tz !== LAGOS;
   const source = start.post ?? start.copy ?? null;
   const editing = !!start.post;
-  const [postId, setPostId] = useState<string | null>(start.post?.id ?? null);
   const [status, setStatus] = useState<string>(start.post?.status ?? "DRAFT");
 
   // Who can receive this post: the client's Instagram (and its Facebook Page) and its other channels.
@@ -118,11 +130,21 @@ export default function Composer({
   const [ytPrivacy, setYtPrivacy] = useState<"public" | "unlisted" | "private">((source?.youtubePrivacy as "public" | "unlisted" | "private") ?? "public");
   const [tiktok, setTiktok] = useState<TiktokSettings>(source?.tiktokSettings ?? EMPTY_TIKTOK);
   const [tiktokState, setTiktokState] = useState<{ ready: boolean; durationProblem: string | null }>({ ready: false, durationProblem: null });
+  const [settings, setSettings] = useState<PlatformSettings>(() => (source?.platformSettings as PlatformSettings | null) ?? {});
+  const [tags, setTags] = useState<string[]>(source?.tags ?? []);
+  const [tagDraft, setTagDraft] = useState("");
+  const [teamNote, setTeamNote] = useState(source?.teamNote ?? "");
+  const [repeatEvery, setRepeatEvery] = useState<number | null>(source?.repeatEveryDays ?? null);
+  const [repeatUntil, setRepeatUntil] = useState<string>(() => (source?.repeatUntil ? dateToZonedInput(new Date(source.repeatUntil), timeZone || LAGOS).slice(0, 10) : ""));
+  const [conflict, setConflict] = useState<Post | null>(null);
+  const [boards, setBoards] = useState<{ forId: string; list: Array<{ id: string; name: string }>; error?: string } | null>(null);
+  const patch = (fn: (s: PlatformSettings) => void) => setSettings((cur) => { const next = structuredClone(cur); fn(next); return next; });
   const onTiktokReady = useCallback((ready: boolean, durationProblem: string | null) => setTiktokState({ ready, durationProblem }), []);
 
   const initialAt = start.at ?? (start.post ? new Date(start.post.scheduledAt) : null);
   const [mode, setMode] = useState<"now" | "schedule">("schedule");
-  const [when, setWhen] = useState<string>(() => toLocalInput(initialAt && initialAt.getTime() > Date.now() ? initialAt : upcomingBest(best)[0] ?? new Date(Math.ceil((Date.now() + 3600_000) / 3600_000) * 3600_000)));
+  // The time as the client's clock shows it ("2026-12-24T19:00").
+  const [when, setWhen] = useState<string>(() => dateToZonedInput(initialAt && initialAt.getTime() > Date.now() ? initialAt : upcomingBest(best)[0] ?? new Date(Math.ceil((Date.now() + 3600_000) / 3600_000) * 3600_000), timeZone || LAGOS));
 
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
@@ -145,10 +167,24 @@ export default function Composer({
     return () => { live = false; };
   }, [source?.mediaKind, source?.videoUrl]);
 
+  // The chosen Pinterest account's boards, for the board picker.
+  const pinConnId = dests.find((d) => d.platform === "pinterest" && chosen.has(d.key))?.connectionId ?? null;
+  useEffect(() => {
+    if (!pinConnId || boards?.forId === pinConnId) return;
+    let live = true;
+    fetch(`/api/pinterest/boards?connectionId=${pinConnId}`).then((r) => r.json()).then((p) => {
+      if (live) setBoards({ forId: pinConnId, list: p.success ? p.data : [], error: p.success ? undefined : p.error ?? "Pinterest did not answer" });
+    }).catch(() => live && setBoards({ forId: pinConnId, list: [], error: "Pinterest did not answer" }));
+    return () => { live = false; };
+  }, [pinConnId, boards?.forId]);
+
   const facts: MediaFacts = { kind: mediaKindOf(images.length, !!video), images: images.length, video: video?.facts ?? null, captionLength: caption.length };
   const chosenDests = dests.filter((d) => chosen.has(d.key));
   const tiktokIds = chosenDests.filter((d) => d.platform === "tiktok").map((d) => d.connectionId!);
-  const fits = new Map<string, Fit>(dests.map((d) => [d.key, fitFor(d.platform, facts)]));
+  // Each platform is judged on its own caption and format (a Story, say).
+  const fits = new Map<string, Fit>(dests.map((d) => [d.key, fitFor(d.platform, { ...facts, captionLength: captionFor(caption, settings, d.platform).length }, formatFor(settings, d.platform))]));
+  const pinDest = chosenDests.find((d) => d.platform === "pinterest");
+  const pinProblem = pinDest && !settings.pinterest?.boardId ? "Choose a Pinterest board" : pinDest && settings.pinterest?.link && !/^https?:\/\/\S+\.\S+/.test(settings.pinterest.link) ? "The Pinterest link must start with https://" : null;
   const tiktokProblem = tiktokIds.length ? tiktokBlock(tiktok, tiktokState.ready, tiktokState.durationProblem) : null;
 
   const platformsShown = useMemo(() => {
@@ -161,7 +197,7 @@ export default function Composer({
   const started = !!(images.length || video || caption.trim());
   const shownState = (f: Fit): "ok" | "warn" | "block" | "todo" => (f.state === "block" && !started ? "todo" : f.state);
   const blocks = chosenDests.map((d) => ({ d, f: fits.get(d.key)! })).filter((x) => x.f.state === "block");
-  const problem = !chosenDests.length ? "Choose where to post" : progress != null || busy ? null : blocks[0] ? blocks[0].f.detail : tiktokProblem;
+  const problem = !chosenDests.length ? "Choose where to post" : progress != null || busy ? null : blocks[0] ? blocks[0].f.detail : tiktokProblem ?? pinProblem;
   const hasContent = !!(caption.trim() || images.length || video);
   const canEdit = !editing || status === "DRAFT" || status === "SCHEDULED";
 
@@ -177,27 +213,67 @@ export default function Composer({
       mediaKind: isVideo ? "REEL" : "IMAGE",
       videoUrl: video?.url ?? null,
       coverAssetId: isVideo ? cover?.id ?? null : null,
-      scheduledAt: now ? new Date().toISOString() : new Date(when).toISOString(),
+      scheduledAt: now ? new Date().toISOString() : zonedInputToDate(when, tz).toISOString(),
       platforms,
       socialConnectionIds,
       youtubePrivacy: chosenDests.some((d) => d.platform === "youtube") ? ytPrivacy : null,
       youtubeTitle: chosenDests.some((d) => d.platform === "youtube") ? ytTitle.trim() || null : null,
       tiktokSettings: tiktokIds.length ? tiktok : null,
       draftId: start.hook?.id ?? null,
+      platformSettings: settings,
+      tags,
+      teamNote: teamNote.trim() || null,
+      repeatEveryDays: repeatEvery,
+      repeatUntil: repeatEvery && repeatUntil ? zonedInputToDate(`${repeatUntil}T23:59`, tz).toISOString() : null,
     };
   }
 
-  async function save(next: "DRAFT" | "SCHEDULED", now = false): Promise<Post | null> {
-    const res = await fetch(postId ? `/api/scheduled-posts/${postId}` : "/api/scheduled-posts", {
-      method: postId ? "PUT" : "POST",
+  // Saves run one at a time, each reading the latest post id and version, so an
+  // automatic draft save and a press of Schedule can never create the post twice
+  // or mistake our own earlier save for someone else's change.
+  const idRef = useRef<string | null>(start.post?.id ?? null);
+  const baseRef = useRef<string | null>(start.post?.updatedAt ?? null);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+
+  function save(next: "DRAFT" | "SCHEDULED", now = false, overwrite = false): Promise<Post | null> {
+    const body = payload(next, now);
+    const run = queue.current.catch(() => {}).then(() => send(body, overwrite));
+    queue.current = run;
+    return run;
+  }
+
+  async function send(body: ReturnType<typeof payload>, overwrite: boolean): Promise<Post | null> {
+    if (conflict && !overwrite) throw new Error("Someone else changed this post. Choose which version to keep first.");
+    const id = idRef.current;
+    const res = await fetch(id ? `/api/scheduled-posts/${id}` : "/api/scheduled-posts", {
+      method: id ? "PUT" : "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload(next, now)),
+      body: JSON.stringify({ ...body, baseUpdatedAt: baseRef.current, overwrite }),
     });
     const p = await res.json().catch(() => ({}));
+    if (res.status === 409 && p.code === "CHANGED") {
+      setConflict(p.data as Post);
+      throw new Error("Someone else changed this post while you were editing");
+    }
     if (!res.ok || !p.success) throw new Error(p.error ?? "Could not save");
-    setPostId(p.data.id);
+    idRef.current = p.data.id;
+    baseRef.current = p.data.updatedAt ?? null;
     setStatus(p.data.status);
+    setConflict(null);
     return p.data as Post;
+  }
+
+  async function keepMine() {
+    setBusy(true);
+    setError(null);
+    try {
+      await save(status === "SCHEDULED" ? "SCHEDULED" : "DRAFT", false, true);
+      setSaved(new Date());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not save");
+    } finally {
+      setBusy(false);
+    }
   }
 
   // Drafts save themselves a moment after each change.
@@ -205,19 +281,19 @@ export default function Composer({
   const firstRun = useRef(true);
   useEffect(() => {
     if (firstRun.current) { firstRun.current = false; return; }
-    if (status !== "DRAFT" || !hasContent || progress != null) return;
+    if (status !== "DRAFT" || !hasContent || progress != null || conflict) return;
     if (autosave.current) clearTimeout(autosave.current);
     autosave.current = setTimeout(() => {
       void save("DRAFT").then(() => setSaved(new Date())).catch(() => {});
     }, 1500);
     return () => { if (autosave.current) clearTimeout(autosave.current); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [caption, images, video, cover, chosen, ytTitle, ytPrivacy, tiktok, when]);
+  }, [caption, images, video, cover, chosen, ytTitle, ytPrivacy, tiktok, when, settings, tags, teamNote, repeatEvery, repeatUntil]);
 
   async function submit(now: boolean) {
     setError(null);
     if (problem) return setError(problem);
-    if (!now && new Date(when).getTime() < Date.now() + 60_000) return setError("Pick a time at least a minute from now, or choose Now");
+    if (!now && zonedInputToDate(when, tz).getTime() < Date.now() + 60_000) return setError("Pick a time at least a minute from now, or choose Now");
     setBusy(true);
     try {
       if (autosave.current) clearTimeout(autosave.current);
@@ -329,15 +405,22 @@ export default function Composer({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, when, caption, chosen, images, video, tiktok]);
+  }, [mode, when, caption, chosen, images, video, tiktok, settings, tags, teamNote, repeatEvery, repeatUntil, conflict]);
 
   const keywordHit = autoKeywords.find((k) => new RegExp(`\\b${k.keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(caption));
   const strictest = chosenDests.length ? Math.min(...chosenDests.map((d) => CAPTION_LIMIT[d.platform])) : 2200;
   const slots = upcomingBest(best, new Date(), 3);
   const count = chosenDests.length;
-  const whenDate = new Date(when);
+  const whenDate = zonedInputToDate(when, tz);
   const previewMedia = { images: images.map((i) => i.preview), video: video?.preview ?? null, cover: cover?.preview ?? null, vertical: video ? shapeOf(video.facts.width, video.facts.height) === "vertical" : false };
   const ytFit = fits.get(chosenDests.find((d) => d.platform === "youtube")?.key ?? "");
+
+  function addTag(raw: string) {
+    const t = raw.trim().replace(/\s+/g, " ").slice(0, 30);
+    setTagDraft("");
+    if (!t) return;
+    setTags((c) => (c.some((x) => x.toLowerCase() === t.toLowerCase()) || c.length >= 10 ? c : [...c, t]));
+  }
 
   const toggle = (d: Dest) => {
     setChosen((cur) => {
@@ -350,8 +433,28 @@ export default function Composer({
 
   const field = "w-full rounded-xl border border-[#E4E1D8] bg-white px-3 py-2.5 text-[14px] outline-none transition focus:border-[#0E0E0E] focus:ring-2 focus:ring-[#FFD701]/60";
 
+  const approval = start.post?.approval ?? null;
   const form = (
     <div className="flex flex-col gap-6">
+      {conflict && (
+        <div className="rounded-2xl border border-[#E0B400] bg-[#FFF6C2] p-3.5 text-[13px] leading-relaxed" role="alert">
+          <b>Someone else changed this post while you were editing.</b> Nothing of yours has been saved over their work. Choose which version to keep.
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            {onReload && <button type="button" onClick={() => onReload(conflict)} className="h-10 rounded-xl bg-[#0E0E0E] px-4 text-[13px] font-bold text-white">Open their version</button>}
+            <button type="button" disabled={busy} onClick={() => void keepMine()} className="h-10 rounded-xl border border-[#0E0E0E] bg-white px-4 text-[13px] font-bold disabled:opacity-50">Keep mine</button>
+          </div>
+        </div>
+      )}
+      {approval && approval.status === "CHANGES" && (
+        <div className="rounded-2xl border border-[#F3C2BC] bg-[#FDECEA] p-3.5 text-[13px] leading-relaxed text-[#5C1414]">
+          <b>The client asked for changes{approval.decidedAt ? ` on ${new Date(approval.decidedAt).toLocaleDateString("en-NG", { day: "numeric", month: "short" })}` : ""}.</b>{approval.note ? <> They said: “{approval.note}”</> : null} Once you change the post, it goes back to them for approval.
+        </div>
+      )}
+      {approval && approval.status === "APPROVED" && (
+        <div className="rounded-2xl border border-[#CFE9D6] bg-[#E7F5EA] p-3.5 text-[13px] leading-relaxed text-[#1F5A2E]">
+          <b>The client approved this post.</b> Changing the caption or media sends it back to them for approval.
+        </div>
+      )}
       {start.hook && (
         <div className="rounded-2xl border border-[#F0DC7A] bg-[#FFFBE6] p-3 text-[13px] leading-relaxed">
           <b>From the Production Suite:</b> {start.hook.script?.title ?? "Saved hook"}, {start.hook.hook.type} hook. Open with <b>“{start.hook.hook.spoken}”</b>{start.hook.hook.onScreen ? <> and put “{start.hook.hook.onScreen}” on screen</> : null}. Results will be measured against this hook.
@@ -474,7 +577,7 @@ export default function Composer({
       <section>
         <div className="mb-2.5 flex items-center gap-2">
           <h3 className="text-[12px] font-bold text-[#444]">Caption</h3>
-          <span className="text-[11.5px] text-[#6B6A66]">One caption for every account</span>
+          <span className="text-[11.5px] text-[#6B6A66]">{Object.keys(settings.captions ?? {}).some((k) => settings.captions?.[k as SchedulePlatform]?.trim()) ? "Used everywhere except where a platform has its own" : "Used on every platform. Give one its own from its preview."}</span>
         </div>
         <div className="rounded-2xl border border-[#E4E1D8] bg-white transition focus-within:border-[#0E0E0E] focus-within:ring-2 focus-within:ring-[#FFD701]/60">
           <textarea
@@ -490,6 +593,14 @@ export default function Composer({
             <span className={`ml-auto ${caption.length > strictest ? "text-[#B42318]" : ""}`}>{caption.length.toLocaleString("en-NG")} / {strictest.toLocaleString("en-NG")}</span>
           </div>
         </div>
+        {chosenDests.some((d) => settings.captions?.[d.platform]?.trim()) && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11.5px] font-semibold text-[#6B6A66]">
+            Own caption on
+            {[...new Set(chosenDests.filter((d) => settings.captions?.[d.platform]?.trim()).map((d) => d.platform))].map((pl) => (
+              <button key={pl} type="button" onClick={() => { setTab(pl); setPhoneView("preview"); }} className="flex items-center gap-1 rounded-full bg-[#F4F3EF] px-2 py-0.5 text-[#0E0E0E]"><PlatformIcon id={pl} size={11} />{PLATFORM_LABEL[pl]}</button>
+            ))}
+          </div>
+        )}
         {keywordHit && <p className="mt-2 text-[12px] text-[#6B6A66]">The word <b className="text-[#0E0E0E]">{keywordHit.keyword.toUpperCase()}</b> triggers your “{keywordHit.name}” automation.</p>}
         {rewrites && (
           <div className="mt-3 flex flex-col gap-2">
@@ -505,7 +616,10 @@ export default function Composer({
       </section>
 
       <section>
-        <div className="mb-2.5 flex items-center gap-2"><h3 className="text-[12px] font-bold text-[#444]">When</h3><span className="text-[11.5px] text-[#6B6A66]">Lagos time</span></div>
+        <div className="mb-2.5 flex flex-wrap items-center gap-2">
+          <h3 className="text-[12px] font-bold text-[#444]">When</h3>
+          <span className="text-[11.5px] text-[#6B6A66]">{abroad ? `${zoneName(tz)} time, the client's clock` : "Lagos time"}</span>
+        </div>
         <div className="flex flex-col gap-3">
           <div className="flex w-full max-w-[260px] rounded-xl bg-[#F1EFE8] p-1" role="group" aria-label="When to post">
             {(["now", "schedule"] as const).map((m) => (
@@ -517,8 +631,8 @@ export default function Composer({
               {slots.map((s) => {
                 const on = Math.abs(s.getTime() - whenDate.getTime()) < 60_000;
                 return (
-                  <button key={s.toISOString()} type="button" onClick={() => setWhen(toLocalInput(s))} className={`min-h-11 rounded-xl border px-3 py-1.5 text-left text-[12.5px] font-semibold leading-tight transition ${on ? "border-[#0E0E0E] bg-[#FFF6C2] shadow-[inset_0_0_0_1px_#0E0E0E]" : "border-[#E4E1D8] bg-white"}`}>
-                    {s.toLocaleDateString("en-NG", { weekday: "short", day: "numeric" })}, {timeLabel(s)}
+                  <button key={s.toISOString()} type="button" onClick={() => setWhen(dateToZonedInput(s, tz))} className={`min-h-11 rounded-xl border px-3 py-1.5 text-left text-[12.5px] font-semibold leading-tight transition ${on ? "border-[#0E0E0E] bg-[#FFF6C2] shadow-[inset_0_0_0_1px_#0E0E0E]" : "border-[#E4E1D8] bg-white"}`}>
+                    {s.toLocaleDateString("en-NG", { weekday: "short", day: "numeric", timeZone: tz })}, {zonedTimeLabel(s, tz)}
                     <span className="block text-[10.5px] font-medium text-[#7A6300]">★ Best time</span>
                   </button>
                 );
@@ -526,7 +640,77 @@ export default function Composer({
               <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} aria-label="Date and time" className="min-h-11 rounded-xl border border-[#E4E1D8] bg-white px-3 text-[13px] font-semibold" />
             </div>
           )}
+          {mode === "schedule" && abroad && !Number.isNaN(whenDate.getTime()) && (
+            <p className="text-[12px] text-[#6B6A66]">That is <b className="text-[#0E0E0E]">{zonedTimeLabel(whenDate, LAGOS)} in Lagos</b>{whenDate.toLocaleDateString("en-NG", { timeZone: LAGOS }) !== whenDate.toLocaleDateString("en-NG", { timeZone: tz }) ? ` on ${whenDate.toLocaleDateString("en-NG", { weekday: "long", timeZone: LAGOS })}` : ""}. {zoneName(tz)} is {relativeToLagos(tz, whenDate)}.</p>
+          )}
           {mode === "schedule" && !slots.length && <p className="text-[11.5px] text-[#6B6A66]">Best times appear once this client has at least 8 Instagram posts to learn from.</p>}
+
+          <div className="rounded-2xl border border-[#E4E1D8] p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[12.5px] font-bold">Repeat</span>
+              <select value={repeatEvery ?? ""} onChange={(e) => setRepeatEvery(e.target.value ? Number(e.target.value) : null)} aria-label="Repeat this post" className="h-10 rounded-xl border border-[#E4E1D8] bg-white px-2.5 text-[13px] font-semibold">
+                <option value="">Don&apos;t repeat</option>
+                <option value="7">Every week</option>
+                <option value="14">Every 2 weeks</option>
+                <option value="30">Every month (30 days)</option>
+                <option value="60">Every 2 months</option>
+                <option value="90">Every 3 months</option>
+                {repeatEvery && ![7, 14, 30, 60, 90].includes(repeatEvery) && <option value={repeatEvery}>Every {repeatEvery} days</option>}
+              </select>
+              {repeatEvery && (
+                <label className="flex items-center gap-2 text-[12.5px] font-semibold text-[#444]">
+                  until
+                  <input type="date" value={repeatUntil} min={when.slice(0, 10)} onChange={(e) => setRepeatUntil(e.target.value)} aria-label="Stop repeating after" className="h-10 rounded-xl border border-[#E4E1D8] bg-white px-2.5 text-[13px] font-semibold" />
+                </label>
+              )}
+            </div>
+            {repeatEvery ? (
+              <p className="mt-2 text-[11.5px] leading-relaxed text-[#6B6A66]">After it goes out, the same post is scheduled again {repeatEvery === 7 ? "a week" : `${repeatEvery} days`} later{repeatUntil ? `, until ${new Date(`${repeatUntil}T12:00`).toLocaleDateString("en-NG", { day: "numeric", month: "long", year: "numeric" })}` : ", with no end date"}. Good for evergreen posts like offers, FAQs and testimonials.{!repeatUntil ? " Set an end date so it never runs forgotten." : ""}</p>
+            ) : null}
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div className="mb-2.5 flex items-center gap-2"><h3 className="text-[12px] font-bold text-[#444]">For the team</h3><span className="text-[11.5px] text-[#6B6A66]">Never posted</span></div>
+        <div className="flex flex-col gap-3">
+          <div>
+            <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#E4E1D8] bg-white px-2 py-1.5 focus-within:border-[#0E0E0E]">
+              {tags.map((t) => (
+                <span key={t} className="flex items-center gap-1 rounded-full bg-[#0E0E0E] py-1 pl-2.5 pr-1 text-[12px] font-semibold text-white">
+                  {t}
+                  <button type="button" aria-label={`Remove tag ${t}`} onClick={() => setTags((c) => c.filter((x) => x !== t))} className="flex h-5 w-5 items-center justify-center rounded-full text-[11px] text-white/70 hover:bg-white/15">✕</button>
+                </span>
+              ))}
+              <input
+                value={tagDraft}
+                list="schedule-tags"
+                onChange={(e) => {
+                  const v = e.target.value;
+                  if (v.endsWith(",")) { addTag(v.slice(0, -1)); return; }
+                  setTagDraft(v);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") { e.preventDefault(); addTag(tagDraft); }
+                  if (e.key === "Backspace" && !tagDraft && tags.length) setTags((c) => c.slice(0, -1));
+                }}
+                onBlur={() => tagDraft.trim() && addTag(tagDraft)}
+                placeholder={tags.length ? "Add another" : "Tags, e.g. Offer, Testimonial, Christmas campaign"}
+                aria-label="Add a tag"
+                className="h-8 min-w-[140px] flex-1 bg-transparent px-1 text-[13.5px] outline-none"
+                disabled={tags.length >= 10}
+              />
+              <datalist id="schedule-tags">{allTags.filter((t) => !tags.includes(t)).map((t) => <option key={t} value={t} />)}</datalist>
+            </div>
+            {allTags.filter((t) => !tags.includes(t)).length > 0 && tags.length < 10 && (
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {allTags.filter((t) => !tags.includes(t)).slice(0, 8).map((t) => (
+                  <button key={t} type="button" onClick={() => addTag(t)} className="rounded-full border border-dashed border-[#BDB9AE] px-2.5 py-1 text-[11.5px] font-semibold text-[#555] hover:border-[#0E0E0E]">+ {t}</button>
+                ))}
+              </div>
+            )}
+          </div>
+          <textarea value={teamNote} onChange={(e) => setTeamNote(e.target.value)} maxLength={1000} rows={2} placeholder="Note for the team, e.g. waiting for the client's photo, or who should check this" aria-label="Note for the team" className={`${field} resize-none`} />
         </div>
       </section>
     </div>
@@ -539,7 +723,9 @@ export default function Composer({
           {platformsShown.map((d) => {
             const f = fits.get(d.key)!;
             const state = d.platform === "tiktok" && tiktokProblem ? "todo" : shownState(f);
-            return <PlatformTab key={d.platform} platform={d.platform} label={d.platform === "instagram" && video ? "Reel" : PLATFORM_LABEL[d.platform]} state={state} active={activeTab === d.platform} onClick={() => setTab(d.platform)} />;
+            const pinTodo = d.platform === "pinterest" && pinProblem;
+            const isStory = formatFor(settings, d.platform) === "STORY";
+            return <PlatformTab key={d.platform} platform={d.platform} label={isStory ? `${PLATFORM_LABEL[d.platform]} Story` : d.platform === "instagram" && video ? "Reel" : PLATFORM_LABEL[d.platform]} state={pinTodo && state === "ok" ? "todo" : state} active={activeTab === d.platform} onClick={() => setTab(d.platform)} />;
           })}
         </div>
       ) : (
@@ -551,11 +737,15 @@ export default function Composer({
             platform={activeDest.platform}
             name={activeDest.name}
             handle={activeDest.handle}
-            caption={caption}
+            caption={captionFor(caption, settings, activeDest.platform)}
             media={previewMedia}
             youtubeTitle={ytTitle}
             youtubePrivacy={ytPrivacy}
             isShort={fits.get(activeDest.key)?.label === "Short"}
+            format={formatFor(settings, activeDest.platform)}
+            pinTitle={settings.pinterest?.title}
+            pinLink={settings.pinterest?.link}
+            firstComment={activeDest.platform === "instagram" ? settings.instagram?.firstComment : undefined}
           />
           {(() => {
             const f = fits.get(activeDest.key)!;
@@ -564,6 +754,94 @@ export default function Composer({
             if (st === "todo") return null;
             return f.detail ? <p className={`rounded-xl px-3 py-2 text-[12px] leading-snug ${tone}`}><b>{f.label}.</b> {f.detail}</p> : null;
           })()}
+          {(activeDest.platform === "instagram" || activeDest.platform === "facebook") && (
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E4E1D8] bg-white p-3.5">
+              <span className="text-[12.5px]"><b>Post as</b><span className="block text-[11.5px] text-[#6B6A66]">{formatFor(settings, activeDest.platform) === "STORY" ? "A Story disappears after 24 hours and shows no caption." : "Stays on the profile with its caption."}</span></span>
+              <div className="flex rounded-xl bg-[#F1EFE8] p-1" role="group" aria-label={`${PLATFORM_LABEL[activeDest.platform]} format`}>
+                {(["POST", "STORY"] as PostFormat[]).map((f) => {
+                  const on = formatFor(settings, activeDest.platform) === f;
+                  return (
+                    <button key={f} type="button" aria-pressed={on} onClick={() => patch((x) => { const k = activeDest.platform as "instagram" | "facebook"; x[k] = { ...(x[k] ?? {}), format: f }; })} className={`h-9 rounded-lg px-3.5 text-[12.5px] font-semibold ${on ? "bg-white shadow-[0_1px_2px_#0002]" : "text-[#555]"}`}>
+                      {f === "POST" ? (activeDest.platform === "instagram" && video ? "Reel" : "Post") : "Story"}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {formatFor(settings, activeDest.platform) !== "STORY" && (
+            <CaptionOverride
+              platform={activeDest.platform}
+              main={caption}
+              value={settings.captions?.[activeDest.platform]}
+              limit={CAPTION_LIMIT[activeDest.platform]}
+              onChange={(v) => patch((x) => {
+                const next = { ...(x.captions ?? {}) };
+                if (v === undefined) delete next[activeDest.platform];
+                else next[activeDest.platform] = v;
+                x.captions = next;
+              })}
+            />
+          )}
+
+          {activeDest.platform === "instagram" && formatFor(settings, "instagram") !== "STORY" && (
+            <div className="flex flex-col gap-3 rounded-2xl border border-[#E4E1D8] bg-white p-3.5">
+              <p className="flex items-center gap-2 text-[13px] font-semibold" style={{ fontFamily: "var(--font-display)" }}><PlatformIcon id="instagram" size={15} />Instagram extras</p>
+              <label className="flex flex-col gap-1.5 text-[12px] font-bold text-[#444]">
+                <span className="flex justify-between gap-3">First comment <span className="text-right font-medium text-[#9A988F]">Posted right after, e.g. hashtags</span></span>
+                <textarea value={settings.instagram?.firstComment ?? ""} maxLength={2200} rows={2} onChange={(e) => patch((x) => { x.instagram = { ...(x.instagram ?? {}), firstComment: e.target.value }; })} placeholder="#lagos #smallbusiness #blizsocials" className={`${field} resize-none font-normal`} />
+              </label>
+              <label className="flex flex-col gap-1.5 text-[12px] font-bold text-[#444]">
+                <span className="flex justify-between gap-3">Collaborators <span className="text-right font-medium text-[#9A988F]">Up to 3. They accept on Instagram.</span></span>
+                <input
+                  defaultValue={(settings.instagram?.collaborators ?? []).map((u) => `@${u}`).join(" ")}
+                  onBlur={(e) => {
+                    const list = e.target.value.split(/[\s,]+/).map((u) => u.replace(/^@+/, "").trim()).filter(Boolean).slice(0, 3);
+                    patch((x) => { x.instagram = { ...(x.instagram ?? {}), collaborators: list }; });
+                    e.target.value = list.map((u) => `@${u}`).join(" ");
+                  }}
+                  placeholder="@blizstudio.create"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  className={`${field} font-normal`}
+                />
+              </label>
+            </div>
+          )}
+
+          {activeDest.platform === "pinterest" && (
+            <div className="flex flex-col gap-3 rounded-2xl border border-[#E4E1D8] bg-white p-3.5">
+              <p className="flex items-center gap-2 text-[13px] font-semibold" style={{ fontFamily: "var(--font-display)" }}><PlatformIcon id="pinterest" size={15} />Pinterest settings</p>
+              <label className="flex flex-col gap-1.5 text-[12px] font-bold text-[#444]">
+                Board
+                <select
+                  value={settings.pinterest?.boardId ?? ""}
+                  onChange={(e) => { const b = boards?.list.find((x) => x.id === e.target.value); patch((x) => { x.pinterest = { ...(x.pinterest ?? {}), boardId: e.target.value, boardName: b?.name ?? "" }; }); }}
+                  className={`${field} font-semibold ${!settings.pinterest?.boardId ? "border-[#E0B400]" : ""}`}
+                >
+                  <option value="">{boards ? (boards.list.length ? "Choose a board" : "No boards found") : "Loading boards…"}</option>
+                  {settings.pinterest?.boardId && !boards?.list.some((b) => b.id === settings.pinterest?.boardId) && <option value={settings.pinterest.boardId}>{settings.pinterest.boardName || "Saved board"}</option>}
+                  {boards?.list.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                </select>
+                {boards?.error && <span className="font-medium text-[#B42318]">{boards.error}. Reconnect Pinterest on Clients if this continues.</span>}
+              </label>
+              <label className="flex flex-col gap-1.5 text-[12px] font-bold text-[#444]">
+                <span className="flex justify-between">Title <span className="font-medium text-[#9A988F]">{(settings.pinterest?.title ?? "").length} / 100</span></span>
+                <input value={settings.pinterest?.title ?? ""} maxLength={100} onChange={(e) => patch((x) => { x.pinterest = { ...(x.pinterest ?? {}), title: e.target.value }; })} placeholder="What people search for, e.g. Lagos small business marketing tips" className={`${field} font-normal`} />
+              </label>
+              <label className="flex flex-col gap-1.5 text-[12px] font-bold text-[#444]">
+                Link <span className="-mt-1 font-medium text-[#9A988F]">Where a tap on the Pin goes</span>
+                <input value={settings.pinterest?.link ?? ""} inputMode="url" autoCapitalize="none" onChange={(e) => patch((x) => { x.pinterest = { ...(x.pinterest ?? {}), link: e.target.value }; })} placeholder="https://blizsocials.com" className={`${field} font-normal`} />
+              </label>
+              <label className="flex flex-col gap-1.5 text-[12px] font-bold text-[#444]">
+                Alt text <span className="-mt-1 font-medium text-[#9A988F]">Describes the image for people using screen readers</span>
+                <input value={settings.pinterest?.altText ?? ""} maxLength={500} onChange={(e) => patch((x) => { x.pinterest = { ...(x.pinterest ?? {}), altText: e.target.value }; })} placeholder="A woman holding a phone showing a growing Instagram page" className={`${field} font-normal`} />
+              </label>
+            </div>
+          )}
+
           {activeDest.platform === "youtube" && (
             <div className="flex flex-col gap-3 rounded-2xl border border-[#E4E1D8] bg-white p-3.5">
               <p className="flex items-center gap-2 text-[13px] font-semibold" style={{ fontFamily: "var(--font-display)" }}><PlatformIcon id="youtube" size={15} />YouTube settings</p>
@@ -585,7 +863,7 @@ export default function Composer({
           {activeDest.platform === "tiktok" && video && (
             <TiktokPostPanel connectionIds={tiktokIds} videoSeconds={video.facts.seconds} value={tiktok} onChange={setTiktok} onReady={onTiktokReady} />
           )}
-          {activeDest.platform === "instagram" && video && (
+          {activeDest.platform === "instagram" && video && formatFor(settings, "instagram") !== "STORY" && (
             <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E4E1D8] bg-white p-3.5 text-[12.5px]">
               <span><b>Reel cover</b><span className="block text-[11.5px] text-[#6B6A66]">{cover ? "Used on Instagram and Facebook." : "Optional. Without one, Instagram picks a frame."}</span></span>
               <button type="button" onClick={() => coverInput.current?.click()} className="rounded-xl border border-[#E4E1D8] px-3 py-2 font-semibold">{cover ? "Change" : "Add cover"}</button>
@@ -598,13 +876,13 @@ export default function Composer({
 
   const chips = chosenDests.map((d) => {
     const f = fits.get(d.key)!;
-    const todo = d.platform === "tiktok" && tiktokProblem;
+    const todo = (d.platform === "tiktok" && tiktokProblem) || (d.platform === "pinterest" && pinProblem);
     const state = todo ? "warn" : shownState(f) === "todo" ? "warn" : f.state;
     const style = state === "ok" ? "bg-[#E7F5EA] text-[#1F7A3A]" : state === "warn" ? "bg-[#FFF1D6] text-[#9A5B05]" : "bg-[#FDECEA] text-[#B42318]";
     return (
       <button key={d.key} type="button" onClick={() => { setTab(d.platform); setPhoneView("preview"); }} className={`flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-bold ${style}`}>
         <PlatformIcon id={d.platform} size={12} color={state === "ok" ? "#1F7A3A" : state === "warn" ? "#9A5B05" : "#B42318"} />
-        {todo ? "Choose who can view" : f.state === "ok" ? "Ready" : !started ? PLATFORM_LABEL[d.platform] : f.label}
+        {todo ? (d.platform === "pinterest" ? (settings.pinterest?.boardId ? "Fix the link" : "Choose a board") : "Choose who can view") : f.state === "ok" ? "Ready" : !started ? PLATFORM_LABEL[d.platform] : f.label}
       </button>
     );
   });
@@ -620,7 +898,7 @@ export default function Composer({
           <div className="min-w-0">
             <h2 className="text-[17px] font-bold" style={{ fontFamily: "var(--font-display)" }}>{editing ? (status === "DRAFT" ? "Edit draft" : "Edit post") : start.copy ? "Duplicate post" : "New post"}</h2>
             <p className="flex items-center gap-1.5 text-[11.5px] text-[#6B6A66]">
-              {status === "DRAFT" && saved ? <><i className="h-1.5 w-1.5 rounded-full bg-[#1F7A3A]" />Draft saved {timeLabel(saved)}</> : status === "DRAFT" ? "Saves as a draft as you work" : `Scheduled for ${new Date(source?.scheduledAt ?? when).toLocaleString("en-NG", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}`}
+              {status === "DRAFT" && saved ? <><i className="h-1.5 w-1.5 rounded-full bg-[#1F7A3A]" />Draft saved {timeLabel(saved)}</> : status === "DRAFT" ? "Saves as a draft as you work" : `Scheduled for ${new Date(source?.scheduledAt ?? whenDate).toLocaleString("en-NG", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true, timeZone: tz })}${abroad ? ` ${zoneName(tz)} time` : ""}`}
             </p>
           </div>
         </header>
@@ -661,13 +939,40 @@ export default function Composer({
                 style={{ fontFamily: "var(--font-display)" }}
               >
                 {busy ? "Saving…" : primaryLabel}
-                {mode === "schedule" && !busy && <span className="text-[12px] font-medium text-[#FFD701]">{whenDate.toLocaleDateString("en-NG", { weekday: "short", day: "numeric" })}, {timeLabel(whenDate)}</span>}
+                {mode === "schedule" && !busy && !Number.isNaN(whenDate.getTime()) && <span className="text-[12px] font-medium text-[#FFD701]">{whenDate.toLocaleDateString("en-NG", { weekday: "short", day: "numeric", timeZone: tz })}, {zonedTimeLabel(whenDate, tz)}{abroad ? ` ${zoneName(tz)}` : ""}</span>}
               </button>
             </div>
             {problem && !error && started && !blocks.length && <p className="mt-1.5 text-[11.5px] text-[#6B6A66]">{problem}</p>}
           </footer>
         )}
       </div>
+    </div>
+  );
+}
+
+/** A platform's own caption: off means it uses the main caption. */
+function CaptionOverride({ platform, main, value, limit, onChange }: { platform: SchedulePlatform; main: string; value: string | undefined; limit: number; onChange: (v: string | undefined) => void }) {
+  const name = PLATFORM_LABEL[platform];
+  const word = platform === "youtube" ? "description" : platform === "pinterest" ? "description" : "caption";
+  const own = value !== undefined;
+  const length = (own ? value : main).length;
+  const over = length > limit;
+  if (!own) {
+    return (
+      <div className={`flex items-center justify-between gap-3 rounded-2xl border bg-white p-3.5 text-[12.5px] ${over ? "border-[#F3C2BC]" : "border-[#E4E1D8]"}`}>
+        <span><b>{name} {word}</b><span className={`block text-[11.5px] ${over ? "font-semibold text-[#B42318]" : "text-[#6B6A66]"}`}>{over ? `The main caption is ${length.toLocaleString("en-NG")} characters; ${name} takes ${limit.toLocaleString("en-NG")}. Write a shorter one here.` : "Uses the main caption."}</span></span>
+        <button type="button" onClick={() => onChange(over ? main.slice(0, limit) : main)} className={`shrink-0 rounded-xl px-3 py-2 font-semibold ${over ? "bg-[#0E0E0E] text-white" : "border border-[#E4E1D8]"}`}>Write its own</button>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-2 rounded-2xl border border-[#0E0E0E] bg-white p-3.5">
+      <div className="flex items-center justify-between gap-2 text-[12.5px]">
+        <b className="flex items-center gap-1.5"><PlatformIcon id={platform} size={13} />{name}&apos;s own {word}</b>
+        <button type="button" onClick={() => onChange(undefined)} className="text-[12px] font-semibold text-[#6B6A66] underline underline-offset-4">Use the main caption</button>
+      </div>
+      <textarea value={value} onChange={(e) => onChange(e.target.value)} rows={4} className="w-full resize-y rounded-xl border border-[#E4E1D8] px-3 py-2.5 text-[13.5px] leading-relaxed outline-none focus:border-[#0E0E0E] focus:ring-2 focus:ring-[#FFD701]/60" />
+      <span className={`self-end text-[11.5px] font-semibold ${over ? "text-[#B42318]" : "text-[#9A988F]"}`}>{length.toLocaleString("en-NG")} / {limit.toLocaleString("en-NG")}</span>
     </div>
   );
 }

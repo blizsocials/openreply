@@ -50,9 +50,10 @@ export default async function ConnectPage({
   return (
     <main style={{ minHeight: "100vh", background: "#F4F3EF", padding: "40px 20px", fontFamily: "var(--font-montserrat), sans-serif", color: "#121212" }}>
       <div style={{ maxWidth: 560, margin: "0 auto", display: "flex", flexDirection: "column", gap: 20 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <span style={{ width: 40, height: 40, borderRadius: 10, background: YELLOW, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, fontSize: 22, fontFamily: "var(--font-poppins), sans-serif" }}>b</span>
-          <span style={{ fontWeight: 600, fontSize: 18, fontFamily: "var(--font-poppins), sans-serif" }}>Blizsocials</span>
+        <div style={{ display: "flex", alignItems: "center" }}>
+          {/* The real Blizsocials logo (brand kit vector), never redrawn. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/blizsocials-logo.svg" alt="Blizsocials" width={166} height={48} style={{ height: 48, width: "auto", display: "block" }} />
         </div>
 
         {expired ? (

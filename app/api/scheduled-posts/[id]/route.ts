@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentWorkspaceId } from "@/lib/auth";
 import { prisma } from "@/lib/db/client";
 import { checkPost, postSchema } from "@/lib/schedule/post-input";
+import { cleanSettings, type PlatformSettings } from "@/lib/schedule/platform-settings";
 
 export const runtime = "nodejs";
 
@@ -17,12 +18,23 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
   return NextResponse.json({ success: true });
 }
 
-// Move a scheduled post to a new time (used by the feed planner to reorder).
+// Move a scheduled post to a new time (calendar drag, feed planner swap), or
+// { stopRepeat: true } to end a repeating series (its next post stays, once).
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const workspaceId = await getCurrentWorkspaceId();
   if (!workspaceId) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
   const { id } = await params;
-  const body = (await request.json().catch(() => null)) as { scheduledAt?: string } | null;
+  const body = (await request.json().catch(() => null)) as { scheduledAt?: string; stopRepeat?: boolean } | null;
+  if (body?.stopRepeat) {
+    const post = await prisma.scheduledPost.findFirst({ where: { id, workspaceId }, select: { id: true, repeatOfId: true } });
+    if (!post) return NextResponse.json({ success: false, error: "Post not found" }, { status: 404 });
+    const root = post.repeatOfId ?? post.id;
+    const stopped = await prisma.scheduledPost.updateMany({
+      where: { workspaceId, OR: [{ id: post.id }, { id: root }, { repeatOfId: root }], status: { in: ["DRAFT", "SCHEDULED", "PUBLISHING", "FAILED"] } },
+      data: { repeatEveryDays: null, repeatUntil: null },
+    });
+    return NextResponse.json({ success: true, data: { stopped: stopped.count } });
+  }
   const at = body?.scheduledAt ? new Date(body.scheduledAt) : null;
   if (!at || Number.isNaN(at.getTime())) return NextResponse.json({ success: false, error: "Invalid time" }, { status: 400 });
   const moved = await prisma.scheduledPost.updateMany({
@@ -54,14 +66,30 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   if (!workspaceId) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
   const { id } = await params;
   const parsed = postSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ success: false, error: "Some details are missing or too long" }, { status: 400 });
-  const checked = await checkPost(parsed.data, workspaceId);
+  if (!parsed.success) return NextResponse.json({ success: false, error: parsed.error.issues[0]?.message ?? "Some details are missing or too long" }, { status: 400 });
+  const input = parsed.data;
+  const before = await prisma.scheduledPost.findFirst({ where: { id, workspaceId } });
+  if (!before) return NextResponse.json({ success: false, error: "Post not found" }, { status: 404 });
+  if (before.status !== "DRAFT" && before.status !== "SCHEDULED") {
+    return NextResponse.json({ success: false, error: "This post is already publishing or out, so it cannot be changed" }, { status: 409 });
+  }
+  // Someone else saved this post after this editor opened it: say so instead
+  // of silently overwriting their work.
+  if (input.baseUpdatedAt && !input.overwrite && before.updatedAt.toISOString() !== new Date(input.baseUpdatedAt).toISOString()) {
+    return NextResponse.json({ success: false, code: "CHANGED", error: "Someone else changed this post while you were editing", data: before }, { status: 409 });
+  }
+  const checked = await checkPost(input, workspaceId);
   if (!checked.ok) return NextResponse.json({ success: false, error: checked.error }, { status: checked.status });
   const updated = await prisma.scheduledPost.updateMany({
-    where: { id, workspaceId, status: { in: ["DRAFT", "SCHEDULED"] } },
+    where: { id, workspaceId, status: { in: ["DRAFT", "SCHEDULED"] }, ...(input.baseUpdatedAt && !input.overwrite ? { updatedAt: before.updatedAt } : {}) },
     data: checked.data as never,
   });
-  if (!updated.count) return NextResponse.json({ success: false, error: "This post is already publishing or out, so it cannot be changed" }, { status: 409 });
+  if (!updated.count) return NextResponse.json({ success: false, code: "CHANGED", error: "Someone else changed this post while you were editing", data: await prisma.scheduledPost.findUnique({ where: { id } }) }, { status: 409 });
+  // What the client approved has changed, so their approval no longer stands:
+  // the post goes back to waiting for them in the portal.
+  const d = checked.data as { caption: string; mediaAssetIds: string[]; videoUrl: string | null };
+  const contentChanged = before.caption !== d.caption || before.mediaAssetIds.join() !== d.mediaAssetIds.join() || (before.videoUrl ?? null) !== (d.videoUrl ?? null) || JSON.stringify(before.platformSettings ?? null) !== JSON.stringify(cleanSettings(input.platformSettings as PlatformSettings | null) ?? null);
+  if (contentChanged) await prisma.postApproval.deleteMany({ where: { workspaceId, scheduledPostId: id } });
   const post = await prisma.scheduledPost.findUnique({ where: { id } });
   return NextResponse.json({ success: true, data: post });
 }
