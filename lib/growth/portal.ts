@@ -1,6 +1,7 @@
 import { reportRecipients } from "@/lib/reports/client-monthly";
 import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/db/client";
+import { approvedMonths } from "@/lib/reports/approvals";
 import { draftsFromPlan } from "@/lib/growth/plan-drafts";
 import { draftFromPitch } from "@/lib/growth/trend-pitches";
 import { captionFor, formatFor, type PlatformSettings } from "@/lib/schedule/platform-settings";
@@ -19,7 +20,6 @@ import { sendEmail } from "@/lib/notify/email";
 export const newPortalToken = () => randomBytes(18).toString("base64url");
 
 const D = 86400000;
-const monthKey = (d: Date) => d.toISOString().slice(0, 7);
 
 export async function portalData(token: string) {
   const link = await prisma.portalLink.findUnique({ where: { token } });
@@ -58,9 +58,10 @@ export async function portalData(token: string) {
     SELECT id, week_of, period, posts, client_status, client_note, post_feedback FROM growth.plans WHERE instagram_account_id=${acct.id}
       AND (CASE WHEN period='month' THEN (week_of + interval '1 month' - interval '1 day')::date ELSE week_of + 6 END) >= (now() AT TIME ZONE 'Africa/Lagos')::date
     ORDER BY created_at DESC LIMIT 1`.catch(() => []);
-  const months = [0, 1, 2].map((i) => {
-    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
-    return { month: monthKey(d), label: d.toLocaleDateString("en-GB", { month: "long", year: "numeric" }), url: `/client-report/${createClientReportToken(acct.id, monthKey(d)).token}` };
+  // Only months the team has checked and approved reach the client.
+  const months = (await approvedMonths(acct.id, 3)).map((ap) => {
+    const d = new Date(`${ap.month}-01T00:00:00Z`);
+    return { month: ap.month, label: d.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }), url: `/client-report/${createClientReportToken(acct.id, ap.month).token}` };
   });
   return {
     link: { clientName: link.clientName, weeklyEmailTo: link.weeklyEmailTo },

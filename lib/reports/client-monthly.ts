@@ -317,7 +317,7 @@ export async function sendClientMonthlyReports(month = previousMonth()) {
     }
   }
   for (const [ws, parts] of byWs) {
-    await sendEmail(await reportRecipients(ws), `Client monthly reports: ${month}`, `Review each client's numbers before sending them on.\nOpen any client at https://automations.blizsocials.com/reports/monthly\n\n${parts.join("\n\n--------------------\n\n")}`);
+    await sendEmail(await reportRecipients(ws), `Client monthly reports: ${month}`, `Review each client's numbers, write their summary and press Approve on https://automations.blizsocials.com/reports/monthly. A client only sees a month in their portal after it is approved.\n\n${parts.join("\n\n--------------------\n\n")}`);
   }
   return accounts.length;
 }

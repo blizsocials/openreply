@@ -1,3 +1,4 @@
+import { reportApproval } from "@/lib/reports/approvals";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import PrintButton from "@/components/dashboard/print-button";
@@ -29,6 +30,8 @@ export default async function ClientReportPage({ params }: Props) {
   if (!claim) notFound();
   const report = await getClientMonthReport(claim.a, claim.m);
   if (!report) notFound();
+  // The summary the team approved for the client, when there is one.
+  const approved = await reportApproval(claim.a, claim.m);
 
   const generated = report.generatedAt.toLocaleDateString("en-GB", {
     day: "numeric",
@@ -58,7 +61,7 @@ export default async function ClientReportPage({ params }: Props) {
       <div className="mx-auto max-w-5xl space-y-6 px-5 py-8 sm:space-y-8 sm:px-8">
         <section className="panel p-5 sm:p-6">
           <h2 className="text-base font-semibold">The month in one minute</h2>
-          <p className="mt-2 text-base leading-7 text-foreground">{report.summary}</p>
+          <p className="mt-2 whitespace-pre-line text-base leading-7 text-foreground">{approved?.summary || report.summary}</p>
         </section>
 
         <KpiRow kpis={report.kpis} />
