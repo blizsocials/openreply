@@ -108,6 +108,7 @@ export default function SchedulePage() {
   const [cover, setCover] = useState<{ id: string; preview: string } | null>(null);
   const [channels, setChannels] = useState<Array<{ id: string; name: string; platform: string; clientName: string; instagramAccountId: string | null }>>([]);
   const [chosenChannels, setChosenChannels] = useState<string[]>([]);
+  const [youtubePrivacy, setYoutubePrivacy] = useState<"public" | "unlisted" | "private">("public");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -269,6 +270,7 @@ export default function SchedulePage() {
           scheduledAt: at.toISOString(),
           platforms,
           socialConnectionIds,
+          youtubePrivacy: socialConnectionIds.some((id) => channels.find((c) => c.id === id)?.platform === "youtube") ? youtubePrivacy : null,
           draftId: draft?.id ?? null,
         }),
       });
@@ -329,6 +331,16 @@ export default function SchedulePage() {
                   ))}
                 <span title={PLATFORM_ORDER.filter((id) => !PLATFORMS[id].live).map((id) => PLATFORMS[id].name).join(", ") + ": coming soon"} className="px-1 text-xs font-semibold text-muted">+{PLATFORM_ORDER.filter((id) => !PLATFORMS[id].live).length} soon</span>
               </div>
+              {kind === "REEL" && chosenChannels.some((id) => channelOf.get(id)?.platform === "youtube") && (
+                <label className="mt-2 flex items-center gap-2 text-xs font-semibold text-[#444]">
+                  YouTube visibility
+                  <select value={youtubePrivacy} onChange={(e) => setYoutubePrivacy(e.target.value as typeof youtubePrivacy)} className="h-8 rounded-lg border border-border bg-white px-2 text-xs font-semibold">
+                    <option value="public">Public</option>
+                    <option value="unlisted">Unlisted: only people with the link</option>
+                    <option value="private">Private: only the channel</option>
+                  </select>
+                </label>
+              )}
             </div>
             <div>
               <p className="mb-1.5 text-xs font-semibold text-[#444]">Format</p>

@@ -489,6 +489,8 @@ model ScheduledPost {
   mediaAssetIds      String[]
   platforms          String[]  @default(["instagram"])
   socialConnectionIds String[] @default([])
+  /// YouTube visibility for this upload: public, unlisted or private. Empty means public.
+  youtubePrivacy     String?
   externalPostIds    Json?
   mediaKind          String    @default("IMAGE")
   videoUrl           String?

@@ -73,8 +73,10 @@ export async function youtubeAccessToken(connectionId: string): Promise<string> 
   return t.access_token;
 }
 
-/** Uploads a public video URL to YouTube with a resumable upload. Returns the video id. */
-export async function uploadToYoutube(connectionId: string, videoUrl: string, caption: string): Promise<string> {
+export type YoutubePrivacy = "public" | "unlisted" | "private";
+
+/** Uploads a video URL to YouTube with a resumable upload, at the chosen visibility. Returns the video id. */
+export async function uploadToYoutube(connectionId: string, videoUrl: string, caption: string, privacy: YoutubePrivacy = "public"): Promise<string> {
   const token = await youtubeAccessToken(connectionId);
   const source = await fetch(videoUrl);
   if (!source.ok || !source.body) throw new Error("Could not read the video file");
@@ -92,7 +94,7 @@ export async function uploadToYoutube(connectionId: string, videoUrl: string, ca
     },
     body: JSON.stringify({
       snippet: { title, description: caption.replace(/[<>]/g, "").slice(0, 5000) },
-      status: { privacyStatus: "public", selfDeclaredMadeForKids: false },
+      status: { privacyStatus: privacy, selfDeclaredMadeForKids: false },
     }),
   });
   if (!init.ok) throw new Error(`YouTube: ${(await init.text()).slice(0, 300)}`);

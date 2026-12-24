@@ -27,6 +27,7 @@ const createSchema = z.object({
   scheduledAt: z.string().datetime(),
   platforms: z.array(z.enum(["instagram", "facebook"])).default(["instagram"]),
   socialConnectionIds: z.array(z.string().min(1)).max(10).default([]),
+  youtubePrivacy: z.enum(["public", "unlisted", "private"]).optional().nullable(),
   draftId: z.string().uuid().optional().nullable(),
 });
 
@@ -84,6 +85,7 @@ export async function POST(request: NextRequest) {
     data: {
       workspaceId,
       instagramAccountId: account?.id ?? null,
+      youtubePrivacy: input.youtubePrivacy ?? null,
       caption: input.caption,
       mediaAssetIds: input.mediaAssetIds,
       platforms: input.platforms,
