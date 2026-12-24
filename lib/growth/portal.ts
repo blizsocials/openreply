@@ -140,7 +140,7 @@ export async function uploadCover(token: string, postId: string, jpeg: Buffer) {
   if (jpeg.length < 4 || jpeg.length > 4 * 1024 * 1024 || jpeg[0] !== 0xff || jpeg[1] !== 0xd8 || jpeg[2] !== 0xff) throw new Error("Upload a JPEG or PNG photo under 4 MB.");
   const post = await prisma.scheduledPost.findFirst({ where: { id: postId, instagramAccountId: link.instagramAccountId, workspaceId: link.workspaceId, status: { in: ["SCHEDULED", "DRAFT"] } } });
   if (!post) throw new Error("This post can no longer be changed.");
-  const asset = await prisma.mediaAsset.create({ data: { workspaceId: link.workspaceId, mimeType: "image/jpeg", size: jpeg.length, data: jpeg }, select: { id: true } });
+  const asset = await prisma.mediaAsset.create({ data: { workspaceId: link.workspaceId, mimeType: "image/jpeg", size: jpeg.length, data: new Uint8Array(jpeg) }, select: { id: true } });
   const settings = ((post.platformSettings as PlatformSettings | null) ?? {}) as PlatformSettings;
   const options = [...new Set([...(settings.instagram?.coverOptions ?? []), asset.id])].slice(-7);
   await prisma.scheduledPost.update({ where: { id: post.id }, data: { platformSettings: { ...settings, instagram: { ...(settings.instagram ?? {}), coverOptions: options } } } as never });
