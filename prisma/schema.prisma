@@ -491,6 +491,8 @@ model ScheduledPost {
   socialConnectionIds String[] @default([])
   /// YouTube visibility for this upload: public, unlisted or private. Empty means public.
   youtubePrivacy     String?
+  /// What the team chose on the Post to TikTok form (audience, interactions, commercial disclosure).
+  tiktokSettings     Json?
   externalPostIds    Json?
   mediaKind          String    @default("IMAGE")
   videoUrl           String?

@@ -2,6 +2,7 @@
 import { plainReason } from "@/lib/publishing/reasons";
 import FeedPlanner from "@/components/feed-planner";
 import ContentCalendar from "@/components/content-calendar";
+import { TiktokPostPanel, TiktokDeclaration, tiktokBlock, EMPTY_TIKTOK, type TiktokSettings } from "@/components/tiktok-post-panel";
 import { PlatformIcon, PLATFORM_ORDER, PLATFORMS } from "@/components/platform-icon";
 
 /**
@@ -104,6 +105,10 @@ export default function SchedulePage() {
   const [kind, setKind] = useState<"IMAGE" | "REEL">("IMAGE");
   const [sizeId, setSizeId] = useState<SizeId>("portrait");
   const [video, setVideo] = useState<{ url: string; preview: string } | null>(null);
+  const [videoSeconds, setVideoSeconds] = useState<number | null>(null);
+  const [tiktok, setTiktok] = useState<TiktokSettings>(EMPTY_TIKTOK);
+  const [tiktokState, setTiktokState] = useState<{ ready: boolean; durationProblem: string | null }>({ ready: false, durationProblem: null });
+  const onTiktokReady = useCallback((ready: boolean, durationProblem: string | null) => setTiktokState({ ready, durationProblem }), []);
   const [progress, setProgress] = useState<number | null>(null);
   const [cover, setCover] = useState<{ id: string; preview: string } | null>(null);
   const [channels, setChannels] = useState<Array<{ id: string; name: string; platform: string; clientName: string; instagramAccountId: string | null }>>([]);
@@ -169,6 +174,8 @@ export default function SchedulePage() {
   const account = accounts.find((a) => a.id === accountId);
   const usernameOf = useMemo(() => new Map(accounts.map((a) => [a.id, a.username])), [accounts]);
   const channelOf = useMemo(() => new Map(channels.map((c) => [c.id, c])), [channels]);
+  const tiktokIds = kind === "REEL" ? chosenChannels.filter((id) => channelOf.get(id)?.platform === "tiktok") : [];
+  const tiktokBlocked = tiktokIds.length ? tiktokBlock(tiktok, tiktokState.ready, tiktokState.durationProblem) : null;
   // The name shown in the preview: the Instagram handle, or the first other channel chosen.
   const firstChosen = chosenChannels.map((id) => channelOf.get(id)).find(Boolean);
   const previewName = (toInstagram || toFacebook ? account?.username : undefined) ?? firstChosen?.name ?? account?.username ?? "account";
@@ -214,7 +221,13 @@ export default function SchedulePage() {
         contentType: file.type || "video/mp4",
         onUploadProgress: (e) => setProgress(Math.round(e.percentage)),
       });
-      setVideo({ url: result.url, preview: URL.createObjectURL(file) });
+      const preview = URL.createObjectURL(file);
+      setVideo({ url: result.url, preview });
+      // Read the length so TikTok's maximum can be checked before posting.
+      const probe = document.createElement("video");
+      probe.preload = "metadata";
+      probe.onloadedmetadata = () => setVideoSeconds(Number.isFinite(probe.duration) ? probe.duration : null);
+      probe.src = preview;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Video upload failed");
     } finally {
@@ -253,6 +266,9 @@ export default function SchedulePage() {
       return pl === "linkedin" || pl === "telegram" ? kind !== "REEL" : kind === "REEL";
     });
     if (!platforms.length && !socialConnectionIds.length) return setError("Choose where to post");
+    const toTiktok = socialConnectionIds.some((id) => channels.find((c) => c.id === id)?.platform === "tiktok");
+    const tiktokProblem = toTiktok ? tiktokBlock(tiktok, tiktokState.ready, tiktokState.durationProblem) : null;
+    if (tiktokProblem) return setError(tiktokProblem);
     const at = now ? new Date() : new Date(when);
     if (!now && at.getTime() < Date.now() - 60_000) return setError("Pick a time in the future");
     setBusy(true);
@@ -271,12 +287,16 @@ export default function SchedulePage() {
           platforms,
           socialConnectionIds,
           youtubePrivacy: socialConnectionIds.some((id) => channels.find((c) => c.id === id)?.platform === "youtube") ? youtubePrivacy : null,
+          tiktokSettings: toTiktok ? tiktok : null,
           draftId: draft?.id ?? null,
         }),
       });
       const payload = await res.json();
       if (!payload.success) throw new Error(payload.error ?? "Could not schedule");
-      setNotice(now ? "Publishing within a minute." : `Scheduled for ${at.toLocaleString()}.`);
+      const tiktokNote = toTiktok ? " TikTok can take a few minutes to process the video before it appears on the profile." : "";
+      setNotice((now ? "Publishing within a minute." : `Scheduled for ${at.toLocaleString()}.`) + tiktokNote);
+      setTiktok(EMPTY_TIKTOK);
+      setVideoSeconds(null);
       setUploads([]);
       setVideo(null);
       setCover(null);
@@ -475,17 +495,22 @@ export default function SchedulePage() {
             })()}
           </label>
 
+          {tiktokIds.length > 0 && (
+            <TiktokPostPanel connectionIds={tiktokIds} videoSeconds={videoSeconds} value={tiktok} onChange={setTiktok} onReady={onTiktokReady} />
+          )}
+
           {error && <p className="text-sm" style={{ color: "#B42318" }}>{error}</p>}
           {notice && <p className="text-sm" style={{ color: "#1F5A1F" }}>{notice}</p>}
+          {tiktokIds.length > 0 && <TiktokDeclaration s={tiktok} />}
 
           <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
             <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} aria-label="Publish at" className="h-9 rounded-xl border border-border bg-white px-3 text-[13px] font-medium" />
             <span className="text-xs text-muted">Lagos time</span>
             <div className="flex-1" />
-            <button type="button" disabled={busy} onClick={() => void schedule(true)} className="h-9 rounded-xl border border-border bg-white px-4 text-[13px] font-semibold disabled:opacity-50">
+            <button type="button" disabled={busy || !!tiktokBlocked} title={tiktokBlocked ?? undefined} onClick={() => void schedule(true)} className="h-9 rounded-xl border border-border bg-white px-4 text-[13px] font-semibold disabled:opacity-50">
               Publish now
             </button>
-            <button type="button" disabled={busy} onClick={() => void schedule(false)} className="h-9 rounded-xl px-4 text-[13px] font-semibold text-white disabled:opacity-50" style={{ background: BLACK }}>
+            <button type="button" disabled={busy || !!tiktokBlocked} title={tiktokBlocked ?? undefined} onClick={() => void schedule(false)} className="h-9 rounded-xl px-4 text-[13px] font-semibold text-white disabled:opacity-50" style={{ background: BLACK }}>
               Schedule post
             </button>
           </div>
@@ -599,6 +624,7 @@ function PostRow({ post, who, channelOf, onCancel, onRetry }: { post: Post; who:
         {post.errorMessage && <span className="text-xs font-semibold" style={{ color: post.errorMessage.startsWith("Needs attention") ? "#9A5B00" : "#B42318" }}>{post.status === "FAILED" ? plainReason(post.errorMessage) : post.errorMessage}</span>}
       </div>
       <span className="rounded-full px-3 py-1 text-xs font-bold" style={{ background: s.bg, color: s.fg }}>{s.label}</span>
+      {post.status === "PUBLISHED" && (post.socialConnectionIds ?? []).some((id) => channelOf.get(id)?.platform === "tiktok") && <TiktokStatus postId={post.id} />}
       {postLinks(post, channelOf).map((l) => (
         <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold underline">{l.label}</a>
       ))}
@@ -614,4 +640,17 @@ function PostRow({ post, who, channelOf, onCancel, onRetry }: { post: Post; who:
       )}
     </div>
   );
+}
+
+/** Where TikTok is with this upload, asked for on demand. */
+function TiktokStatus({ postId }: { postId: string }) {
+  const [text, setText] = useState<string | null>(null);
+  const NAMES: Record<string, string> = { PROCESSING_UPLOAD: "TikTok is processing the video", PROCESSING_DOWNLOAD: "TikTok is processing the video", SEND_TO_USER_INBOX: "Sent to the TikTok inbox", PUBLISH_COMPLETE: "Live on TikTok", FAILED: "TikTok could not post it" };
+  async function check() {
+    setText("Checking…");
+    const p = await fetch(`/api/tiktok/status?postId=${postId}`).then((r) => r.json()).catch(() => null);
+    const rows = (p?.success ? p.data : []) as Array<{ name: string; status: string; reason: string | null }>;
+    setText(rows.length ? rows.map((r) => `${r.name}: ${NAMES[r.status] ?? r.status}${r.reason ? ` (${r.reason})` : ""}`).join(" · ") : "TikTok did not answer");
+  }
+  return text ? <span className="text-xs text-muted">{text}</span> : <button type="button" onClick={() => void check()} className="text-sm font-semibold underline">TikTok status</button>;
 }

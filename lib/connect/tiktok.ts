@@ -76,13 +76,67 @@ async function api<T>(path: string, token: string, body: unknown): Promise<T> {
   return data.data;
 }
 
-/** Uploads a video (public URL) to a client's TikTok and publishes it. Returns the publish id. */
-export async function postToTiktok(connectionId: string, videoUrl: string, caption: string): Promise<string> {
+export type TiktokCreator = {
+  nickname: string;
+  avatar: string | null;
+  privacyOptions: string[];
+  commentDisabled: boolean;
+  duetDisabled: boolean;
+  stitchDisabled: boolean;
+  maxDurationSec: number | null;
+};
+
+/**
+ * The creator's current posting options, fetched fresh each time the posting
+ * form is shown (TikTok's Content Sharing Guidelines). Throws with TikTok's own
+ * message when the creator cannot post right now.
+ */
+export async function tiktokCreatorInfo(connectionId: string): Promise<TiktokCreator> {
   const token = await tiktokAccessToken(connectionId);
-  const creator = await api<{ privacy_level_options: string[] }>("/post/publish/creator_info/query/", token, {});
-  const options = creator.privacy_level_options ?? [];
-  // Unaudited apps may only post privately; once audited, post publicly.
-  const privacy = options.includes("PUBLIC_TO_EVERYONE") && process.env.TIKTOK_AUDITED === "1" ? "PUBLIC_TO_EVERYONE" : "SELF_ONLY";
+  const c = await api<{
+    creator_nickname?: string; creator_avatar_url?: string; privacy_level_options?: string[];
+    comment_disabled?: boolean; duet_disabled?: boolean; stitch_disabled?: boolean; max_video_post_duration_sec?: number;
+  }>("/post/publish/creator_info/query/", token, {});
+  return {
+    nickname: c.creator_nickname ?? "",
+    avatar: c.creator_avatar_url ?? null,
+    privacyOptions: c.privacy_level_options ?? [],
+    commentDisabled: !!c.comment_disabled,
+    duetDisabled: !!c.duet_disabled,
+    stitchDisabled: !!c.stitch_disabled,
+    maxDurationSec: c.max_video_post_duration_sec ?? null,
+  };
+}
+
+/** What the team chose on the Post to TikTok form. Nothing is on by default. */
+export type TiktokSettings = {
+  privacy: string;
+  allowComment: boolean;
+  allowDuet: boolean;
+  allowStitch: boolean;
+  commercial: boolean;
+  yourBrand: boolean;
+  brandedContent: boolean;
+};
+
+/** A reason these settings cannot be posted, or null when they are valid. */
+export function tiktokSettingsProblem(s: TiktokSettings | null | undefined): string | null {
+  if (!s || !s.privacy) return "Choose who can view the TikTok post";
+  if (s.commercial && !s.yourBrand && !s.brandedContent) return "You need to indicate if your content promotes yourself, a third party, or both.";
+  if (s.commercial && s.brandedContent && s.privacy === "SELF_ONLY") return "Branded content visibility cannot be set to private.";
+  return null;
+}
+
+/** Uploads a video (public URL) to a client's TikTok with the settings the team chose. Returns the publish id. */
+export async function postToTiktok(connectionId: string, videoUrl: string, caption: string, settings: TiktokSettings | null): Promise<string> {
+  const token = await tiktokAccessToken(connectionId);
+  const problem = tiktokSettingsProblem(settings);
+  if (problem || !settings) throw new Error(`TikTok: ${problem}`);
+  // Check again at posting time: the creator's options can change after scheduling.
+  const creator = await api<{ privacy_level_options?: string[]; comment_disabled?: boolean; duet_disabled?: boolean; stitch_disabled?: boolean }>("/post/publish/creator_info/query/", token, {});
+  if (!(creator.privacy_level_options ?? []).includes(settings.privacy)) {
+    throw new Error("TikTok: the chosen audience is no longer available for this account. Choose who can view again.");
+  }
 
   const file = await fetch(videoUrl);
   if (!file.ok) throw new Error("Could not read the video file");
@@ -93,7 +147,15 @@ export async function postToTiktok(connectionId: string, videoUrl: string, capti
   const total = size <= 64_000_000 ? 1 : Math.floor(size / CHUNK);
 
   const init = await api<{ publish_id: string; upload_url: string }>("/post/publish/video/init/", token, {
-    post_info: { title: caption.slice(0, 2200), privacy_level: privacy, disable_comment: false, disable_duet: false, disable_stitch: false },
+    post_info: {
+      title: caption.slice(0, 2200),
+      privacy_level: settings.privacy,
+      disable_comment: !settings.allowComment || !!creator.comment_disabled,
+      disable_duet: !settings.allowDuet || !!creator.duet_disabled,
+      disable_stitch: !settings.allowStitch || !!creator.stitch_disabled,
+      brand_content_toggle: settings.commercial && settings.brandedContent,
+      brand_organic_toggle: settings.commercial && settings.yourBrand,
+    },
     source_info: { source: "FILE_UPLOAD", video_size: size, chunk_size: chunkSize, total_chunk_count: total },
   });
 
@@ -108,4 +170,11 @@ export async function postToTiktok(connectionId: string, videoUrl: string, capti
     if (!res.ok && res.status !== 206) throw new Error(`TikTok upload failed (${res.status})`);
   }
   return init.publish_id;
+}
+
+/** Where TikTok is with a post: PROCESSING_UPLOAD, PROCESSING_DOWNLOAD, SEND_TO_USER_INBOX, PUBLISH_COMPLETE or FAILED. */
+export async function tiktokPublishStatus(connectionId: string, publishId: string): Promise<{ status: string; reason: string | null }> {
+  const token = await tiktokAccessToken(connectionId);
+  const r = await api<{ status?: string; fail_reason?: string }>("/post/publish/status/fetch/", token, { publish_id: publishId });
+  return { status: r.status ?? "UNKNOWN", reason: r.fail_reason || null };
 }

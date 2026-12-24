@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { tiktokSettingsProblem } from "@/lib/connect/tiktok";
 import { z } from "zod";
 import { getCurrentWorkspaceId } from "@/lib/auth";
 import { prisma } from "@/lib/db/client";
@@ -28,6 +29,15 @@ const createSchema = z.object({
   platforms: z.array(z.enum(["instagram", "facebook"])).default(["instagram"]),
   socialConnectionIds: z.array(z.string().min(1)).max(10).default([]),
   youtubePrivacy: z.enum(["public", "unlisted", "private"]).optional().nullable(),
+  tiktokSettings: z.object({
+    privacy: z.string().max(40),
+    allowComment: z.boolean(),
+    allowDuet: z.boolean(),
+    allowStitch: z.boolean(),
+    commercial: z.boolean(),
+    yourBrand: z.boolean(),
+    brandedContent: z.boolean(),
+  }).optional().nullable(),
   draftId: z.string().uuid().optional().nullable(),
 });
 
@@ -63,6 +73,10 @@ export async function POST(request: NextRequest) {
     if (conns.some((c) => c.platform === "youtube" || c.platform === "tiktok") && input.mediaKind !== "REEL") {
       return NextResponse.json({ success: false, error: "YouTube and TikTok need a video" }, { status: 400 });
     }
+    if (conns.some((c) => c.platform === "tiktok")) {
+      const problem = tiktokSettingsProblem(input.tiktokSettings);
+      if (problem) return NextResponse.json({ success: false, error: problem }, { status: 400 });
+    }
     if (conns.some((c) => c.platform === "linkedin" || c.platform === "telegram") && input.mediaKind === "REEL") {
       return NextResponse.json({ success: false, error: "LinkedIn and Telegram post text or images for now; untick them to post this video" }, { status: 400 });
     }
@@ -86,6 +100,7 @@ export async function POST(request: NextRequest) {
       workspaceId,
       instagramAccountId: account?.id ?? null,
       youtubePrivacy: input.youtubePrivacy ?? null,
+      ...(input.tiktokSettings ? { tiktokSettings: input.tiktokSettings } : {}),
       caption: input.caption,
       mediaAssetIds: input.mediaAssetIds,
       platforms: input.platforms,

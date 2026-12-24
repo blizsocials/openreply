@@ -4,7 +4,7 @@ import { getBaseUrl, getMetaGraphApiVersion } from "@/lib/env";
 import { decryptToken } from "@/lib/meta/oauth";
 import { decodeFacebookLoginToken, metaFetch } from "@/lib/meta/facebook-login";
 import { uploadToYoutube, setYoutubeThumbnail } from "@/lib/connect/youtube";
-import { postToTiktok } from "@/lib/connect/tiktok";
+import { postToTiktok, type TiktokSettings } from "@/lib/connect/tiktok";
 import { telegramToken, telegramPublish } from "@/lib/connect/telegram";
 import { linkedinAccessToken, linkedinPublish } from "@/lib/connect/linkedin";
 import { alertPostFailed } from "@/lib/publishing/alerts";
@@ -117,7 +117,7 @@ async function publishOne(postId: string) {
     }
     if (connection.platform === "tiktok") {
       if (!post.videoUrl) throw new Error("TikTok needs a video");
-      done[connectionId] = await postToTiktok(connection.id, post.videoUrl, post.caption);
+      done[connectionId] = await postToTiktok(connection.id, post.videoUrl, post.caption, (post.tiktokSettings as TiktokSettings | null) ?? null);
     }
     if (connection.platform === "linkedin") {
       if (post.mediaKind === "REEL") throw new Error("LinkedIn video posting is not switched on yet; post text or images");
