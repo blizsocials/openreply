@@ -106,6 +106,7 @@ export default function SchedulePage() {
   const [sizeId, setSizeId] = useState<SizeId>("portrait");
   const [video, setVideo] = useState<{ url: string; preview: string } | null>(null);
   const [videoSeconds, setVideoSeconds] = useState<number | null>(null);
+  const [videoLandscape, setVideoLandscape] = useState(false);
   const [tiktok, setTiktok] = useState<TiktokSettings>(EMPTY_TIKTOK);
   const [tiktokState, setTiktokState] = useState<{ ready: boolean; durationProblem: string | null }>({ ready: false, durationProblem: null });
   const onTiktokReady = useCallback((ready: boolean, durationProblem: string | null) => setTiktokState({ ready, durationProblem }), []);
@@ -226,7 +227,10 @@ export default function SchedulePage() {
       // Read the length so TikTok's maximum can be checked before posting.
       const probe = document.createElement("video");
       probe.preload = "metadata";
-      probe.onloadedmetadata = () => setVideoSeconds(Number.isFinite(probe.duration) ? probe.duration : null);
+      probe.onloadedmetadata = () => {
+        setVideoSeconds(Number.isFinite(probe.duration) ? probe.duration : null);
+        setVideoLandscape(probe.videoWidth > probe.videoHeight);
+      };
       probe.src = preview;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Video upload failed");
@@ -365,7 +369,7 @@ export default function SchedulePage() {
             <div>
               <p className="mb-1.5 text-xs font-semibold text-[#444]">Format</p>
               <div className="flex rounded-xl bg-[#F1EFE8] p-0.5" role="group" aria-label="Post type">
-                {([["IMAGE", "Post"], ["IMAGE", "Carousel"], ["REEL", "Reel"], ["STORY", "Story"]] as const).map(([k, l]) => (
+                {([["IMAGE", "Post"], ["IMAGE", "Carousel"], ["REEL", "Video"], ["STORY", "Story"]] as const).map(([k, l]) => (
                   <button
                     key={l}
                     type="button"
@@ -454,7 +458,7 @@ export default function SchedulePage() {
               ))}
               {uploads.length < 10 && (
                 <label className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-[1.5px] border-dashed border-[#D6D3C9] bg-[#FCFBF8] px-4 text-center text-[12.5px] text-muted ${uploads.length ? "h-24 w-24" : "w-full py-6"}`}>
-                  {busy ? "Uploading…" : uploads.length ? "Add more" : <><b className="text-foreground">Drop images here or click to browse</b><span>1 image for a post, 2 to 10 for a carousel. Choose Reel above for a video.</span></>}
+                  {busy ? "Uploading…" : uploads.length ? "Add more" : <><b className="text-foreground">Drop images here or click to browse</b><span>1 image for a post, 2 to 10 for a carousel. Choose Video above for a video.</span></>}
                   <input type="file" accept="image/*" multiple className="sr-only" onChange={(e) => { void onFiles(e.target.files); e.target.value = ""; }} />
                 </label>
               )}
@@ -525,12 +529,12 @@ export default function SchedulePage() {
                 </span>
                 <span className="text-sm font-semibold">{previewName}</span>
               </div>
-              <div className="aspect-[4/5] flex items-center justify-center" style={{ background: "linear-gradient(135deg,#FFE97A,#FFD701 55%,#F4B400)" }}>
+              <div className={`${kind === "REEL" && video && videoLandscape && !cover ? "aspect-video" : "aspect-[4/5]"} flex items-center justify-center`} style={{ background: kind === "REEL" && video ? BLACK : "linear-gradient(135deg,#FFE97A,#FFD701 55%,#F4B400)" }}>
                 {kind === "REEL" && cover ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={cover.preview} alt="Cover preview" className="h-full w-full object-cover" />
                 ) : kind === "REEL" && video ? (
-                  <video src={video.preview} className="h-full w-full object-cover" muted autoPlay loop playsInline />
+                  <video src={video.preview} className="h-full w-full object-contain" muted autoPlay loop playsInline />
                 ) : uploads[0] ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={uploads[0].preview} alt="Post preview" className="h-full w-full object-cover" />
@@ -619,7 +623,7 @@ function PostRow({ post, who, channelOf, onCancel, onRetry }: { post: Post; who:
         // eslint-disable-next-line @next/next/no-img-element
         <img src={`/api/media/${post.mediaAssetIds[0]}`} alt="" className="h-14 w-14 rounded-lg object-cover" />
       ) : (
-        <span className="h-14 w-14 rounded-lg flex items-center justify-center text-xs font-bold" style={{ background: BLACK, color: YELLOW }}>{post.mediaKind === "REEL" ? "Reel" : "Text"}</span>
+        <span className="h-14 w-14 rounded-lg flex items-center justify-center text-xs font-bold" style={{ background: BLACK, color: YELLOW }}>{post.mediaKind === "REEL" ? "Video" : post.mediaAssetIds?.length ? "Image" : "Text"}</span>
       )}
       <div className="flex flex-col min-w-0" style={{ flex: "1 1 220px" }}>
         <span className="flex flex-wrap items-center gap-1.5 text-sm font-semibold">
