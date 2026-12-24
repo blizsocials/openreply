@@ -11,7 +11,7 @@ import { timeLabel, type Account, type Post } from "./types";
 
 type Live = { id: string; media_url?: string; thumbnail_url?: string; permalink?: string; caption?: string; media_type?: string };
 
-export default function FeedGrid({ account, posts, onSwapped, onOpen }: { account: Account | null; posts: Post[]; onSwapped: () => void; onOpen: (p: Post) => void }) {
+export default function FeedGrid({ account, posts, onSwapped, onOpen, portalFeed, onPortalFeed }: { account: Account | null; posts: Post[]; onSwapped: () => void; onOpen: (p: Post) => void; portalFeed: boolean; onPortalFeed: (on: boolean) => void }) {
   const [liveFor, setLiveFor] = useState<{ id: string; list: Live[] } | null>(null);
   const live = account && liveFor?.id === account.id ? liveFor.list : null;
   const [picked, setPicked] = useState<string | null>(null);
@@ -124,7 +124,19 @@ export default function FeedGrid({ account, posts, onSwapped, onOpen }: { accoun
           ))}
         </div>
       </div>
-      <aside className="hidden flex-col gap-3 lg:flex">
+      <aside className="order-first flex flex-col gap-3 lg:order-none">
+        <label className="flex cursor-pointer items-center gap-3 rounded-3xl bg-white p-4 ring-1 ring-[#E4E1D8] lg:p-5">
+          <span className="min-w-0 flex-1">
+            <b className="block text-[14px]" style={{ fontFamily: "var(--font-display)" }}>Show this feed to the client</b>
+            <span className="mt-0.5 block text-[12.5px] leading-relaxed text-[#6B6A66]">For clients who care about their grid. Their portal gets a Your feed tab where they see this view and can approve each coming post.</span>
+          </span>
+          <input type="checkbox" checked={portalFeed} onChange={(e) => onPortalFeed(e.target.checked)} className="peer sr-only" />
+          <span aria-hidden className={`relative h-7 w-12 shrink-0 rounded-full transition ${portalFeed ? "bg-[#0E0E0E]" : "bg-[#D6D2C7]"} peer-focus-visible:ring-2 peer-focus-visible:ring-[#FFD701]`}>
+            <span className={`absolute top-1 h-5 w-5 rounded-full transition-all ${portalFeed ? "left-6 bg-[#FFD701]" : "left-1 bg-white"}`} />
+          </span>
+        </label>
+      </aside>
+      <aside className="hidden flex-col gap-3 lg:col-start-2 lg:flex">
         <div className="rounded-3xl bg-white p-5 ring-1 ring-[#E4E1D8]">
           <h3 className="text-[15px] font-semibold" style={{ fontFamily: "var(--font-display)" }}>How the grid reads</h3>
           <p className="mt-1.5 text-[13px] leading-relaxed text-[#6B6A66]">Posts at the top left go out last, so that is where they will sit on the profile. Click one post and then another to swap when they go out, or drag one onto the other. Double-click a post to open it. Published posts are locked because Instagram cannot reorder them.</p>

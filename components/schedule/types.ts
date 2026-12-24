@@ -28,6 +28,10 @@ export type Post = {
   repeatEveryDays?: number | null;
   repeatUntil?: string | null;
   repeatOfId?: string | null;
+  /** From a Growth Studio plan: shown on the calendar at its planned time even as a draft. */
+  planId?: string | null;
+  /** Instagram results, measured daily. */
+  results?: PostResults | null;
   /** The client's answer from their portal. */
   approval?: { status: "APPROVED" | "CHANGES" | string; note: string; decidedAt: string | null } | null;
   status: string;
@@ -35,6 +39,8 @@ export type Post = {
   errorMessage: string | null;
   updatedAt?: string;
 };
+
+export type PostResults = { reach: number | null; views: number | null; likes: number | null; comments: number | null; saves: number | null; shares: number | null; fetchedAt: string | null };
 
 export type BestSlot = { weekday: number; hour: number; score: number; posts: number };
 

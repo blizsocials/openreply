@@ -10,7 +10,7 @@ import { api, Box, ClientSelect, Msg, useClients, useLoad, when, Yellow, Ghost }
 
 type Profile = { summary?: string; audience?: string; offers?: string[]; pillars?: string[]; tone?: string[]; dos?: string[]; donts?: string[]; phrases?: string[]; sampleCaption?: string };
 type Post = { day: string; date: string; time: string; pillar: string; format: string; hook: string; caption: string; visual: string; hashtags: string[]; cta: string; goal: string };
-type Plan = { id: string; week_of: string; brief: string; posts: Post[]; created_at: string };
+type Plan = { id: string; week_of: string; brief: string; posts: Post[]; created_at: string; period?: "week" | "month"; client_status?: "approved" | "changes" | null; client_note?: string | null; drafted_at?: string | null; post_feedback?: Record<string, { reaction: "like" | "change"; note?: string }> | null };
 type Digest = { mood: string; themes: { theme: string; count: number }[]; questions: string[]; complaints: string[]; buyingSignals: string[]; contentIdeas: string[] };
 const list = (v?: string[]) => (v ?? []).join("\n");
 const lines = (v: string) => v.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
@@ -21,8 +21,11 @@ export default function GrowthStudio() {
   const [tab, setTab] = useState<"voice" | "plan" | "listen">("plan");
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
   const [brief, setBrief] = useState("");
+  const [period, setPeriod] = useState<"week" | "month">("week");
+  const [perWeek, setPerWeek] = useState(4);
   const [digest, setDigest] = useState<{ digest: Digest | null; count: number } | null>(null);
   const [copied, setCopied] = useState("");
   const { data, error, reload } = useLoad<{ voice: { profile: Profile; updated_at: string } | null; plans: Plan[]; aiReady: boolean }>(client ? `/api/growth-studio?client=${client}` : null);
@@ -31,8 +34,13 @@ export default function GrowthStudio() {
   const plan = data?.plans?.[0];
 
   async function act(action: string, body: Record<string, unknown> = {}) {
-    setBusy(action); setMsg(null);
-    try { const r = await api<Record<string, unknown>>("/api/growth-studio", { client, action, ...body }); if (action === "listen") setDigest(r as { digest: Digest | null; count: number }); reload(); }
+    setBusy(action); setMsg(null); setDone(null);
+    try {
+      const r = await api<Record<string, unknown>>("/api/growth-studio", { client, action, ...body });
+      if (action === "listen") setDigest(r as { digest: Digest | null; count: number });
+      if (action === "toSchedule") { const t = r as { created: number; skipped: number }; setDone(`Added ${t.created} post${t.created === 1 ? "" : "s"} to Schedule as drafts.${t.skipped ? ` ${t.skipped} skipped because their time has already passed.` : ""}`); }
+      reload();
+    }
     catch (e) { setMsg(e instanceof Error ? e.message : "Something went wrong"); }
     finally { setBusy(""); }
   }
@@ -43,17 +51,18 @@ export default function GrowthStudio() {
       <header className="rounded-3xl bg-[#111] p-6 text-white">
         <p className="text-xs uppercase tracking-[.18em] text-[#ffd701]">Grow</p>
         <h1 className="mt-1 text-3xl font-bold">Growth Studio</h1>
-        <p className="mt-2 max-w-2xl text-white/75">Teach the AI how each client sounds once. Then plan their whole week in their voice, and hear what their audience is asking for.</p>
+        <p className="mt-2 max-w-2xl text-white/75">Teach the AI how each client sounds once. Then plan their week or month in their voice, and hear what their audience is asking for.</p>
       </header>
       <Box className="flex flex-wrap items-end gap-4">
         <label className="grow text-sm font-semibold">Client<ClientSelect clients={clients} value={client} onChange={(v) => { setClient(v); setDigest(null); }} all="Choose a client" /></label>
         <nav className="flex gap-1 rounded-xl border border-border p-1" aria-label="Growth Studio">
-          {([["plan", "Plan my week"], ["voice", "Brand voice"], ["listen", "Listening"]] as const).map(([k, l]) => (
+          {([["plan", "Content plan"], ["voice", "Brand voice"], ["listen", "Listening"]] as const).map(([k, l]) => (
             <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)} className={`rounded-lg px-4 py-2 text-sm ${tab === k ? "bg-[#111] font-semibold text-white" : ""}`}>{l}</button>
           ))}
         </nav>
       </Box>
       {msg && <Msg error={msg} />}
+      {done && <p className="rounded-xl bg-[#E7F5EA] p-4 text-sm font-semibold text-[#1F5A2E]" role="status">{done} <a href="/schedule" className="underline">Open Schedule</a></p>}
       {!client && <Msg text="Choose a client to start." />}
       {client && error && <Msg error={error} />}
       {client && data && !data.aiReady && <Msg error="Add GEMINI_API_KEY in Vercel to switch on Growth Studio's AI." />}
@@ -81,17 +90,51 @@ export default function GrowthStudio() {
       {client && data && tab === "plan" && (
         <div className="grid gap-4">
           <Box className="grid gap-3">
-            <h2 className="text-xl font-bold">Next week for @{me?.username}</h2>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-xl font-bold">{period === "month" ? "Next month" : "Next week"} for @{me?.username}</h2>
+              <div className="flex rounded-xl bg-[#f1efe8] p-1 text-sm font-semibold" role="group" aria-label="Plan length">
+                {(["week", "month"] as const).map((p) => (
+                  <button key={p} type="button" aria-pressed={period === p} onClick={() => setPeriod(p)} className={`h-9 rounded-lg px-4 ${period === p ? "bg-white shadow-sm" : "text-muted"}`}>{p === "week" ? "A week" : "A month"}</button>
+                ))}
+              </div>
+            </div>
+            {period === "month" && (
+              <label className="flex flex-wrap items-center gap-2 text-sm font-semibold">Posts a week
+                <select value={perWeek} onChange={(e) => setPerWeek(Number(e.target.value))} className="h-10 rounded-xl border border-border bg-white px-3 font-semibold">
+                  {[2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{n}</option>)}
+                </select>
+                <span className="font-normal text-muted">For clients who approve once a month. About {Math.round((perWeek * 30) / 7)} posts.</span>
+              </label>
+            )}
             {!voice && <p className="rounded-xl bg-amber-50 p-3 text-sm">Set up the brand voice first (Brand voice tab), so the plan sounds like this client and not like a robot.</p>}
-            <label className="text-sm font-semibold">What is happening this week? <span className="font-normal text-muted">A launch, an offer, an event, good news, a customer who said something nice</span>
+            <label className="text-sm font-semibold">What is happening this {period}? <span className="font-normal text-muted">A launch, an offer, an event, good news, a customer who said something nice</span>
               <textarea value={brief} onChange={(e) => setBrief(e.target.value)} maxLength={2000} rows={3} className="mt-1 w-full rounded-xl border border-border p-3 font-normal" placeholder="New jollof combo launches Friday at N4,500. Running a spin-the-wheel reward this weekend." /></label>
-            <div><Yellow disabled={!!busy || !voice} onClick={() => void act("plan", { brief })}>{busy === "plan" ? "Planning the week…" : "Plan my week"}</Yellow></div>
+            <div><Yellow disabled={!!busy || !voice} onClick={() => void act("plan", { brief, period, perWeek })}>{busy === "plan" ? (period === "month" ? "Planning the month, about a minute…" : "Planning the week…") : period === "month" ? "Plan the month" : "Plan my week"}</Yellow></div>
           </Box>
           {plan && <>
-            <p className="text-sm text-muted">Week of {new Date(plan.week_of).toLocaleDateString("en-GB", { day: "numeric", month: "long" })} · planned {when(plan.created_at)}. Copy each caption into <a className="underline" href="/schedule">Schedule</a> with its media, or send to the client for approval from there.</p>
+            <Box className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="font-semibold">{plan.period === "month" ? new Date(plan.week_of).toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }) : `Week of ${new Date(plan.week_of).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" })}`} · {plan.posts.length} posts · planned {when(plan.created_at)}</p>
+                <p className="text-sm text-muted">
+                  {plan.drafted_at ? "These posts are in Schedule as drafts at their planned times. Add the media there and schedule them."
+                    : plan.client_status === "approved" ? "The client approved this plan."
+                    : plan.client_status === "changes" ? `The client asked for changes${plan.client_note ? `: “${plan.client_note}”` : "."} Plan again with their note in the brief.`
+                    : "Waiting for the client in their portal. When they approve, the posts go into Schedule as drafts by themselves. If they approved on WhatsApp or a call, add them yourself."}
+                </p>
+              </div>
+              {plan.drafted_at ? <a href="/schedule" className="rounded-xl bg-[#111] px-4 py-2.5 text-sm font-bold text-white">Open Schedule</a>
+                : plan.client_status !== "changes" && (
+                  <div className="flex flex-wrap gap-2">
+                    {!plan.client_status && <Ghost onClick={() => void act("toSchedule", { planId: plan.id, approved: true })}>Client approved elsewhere</Ghost>}
+                    <Yellow disabled={!!busy} onClick={() => void act("toSchedule", { planId: plan.id, approved: plan.client_status === "approved" })}>{busy === "toSchedule" ? "Adding…" : "Add to Schedule as drafts"}</Yellow>
+                  </div>
+                )}
+            </Box>
             {plan.posts.map((p, i) => (
               <Box key={i} className="grid gap-2">
-                <div className="flex flex-wrap items-center gap-2 text-sm"><b>{p.day}</b><span className="text-muted">{p.date} · {p.time}</span><span className="rounded-full bg-[#111] px-3 py-1 text-xs text-white">{p.format}</span><span className="rounded-full border border-border px-3 py-1 text-xs">{p.pillar}</span></div>
+                <div className="flex flex-wrap items-center gap-2 text-sm"><b>{p.day}</b><span className="text-muted">{p.date ? new Date(`${p.date}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : ""} · {p.time}</span><span className="rounded-full bg-[#111] px-3 py-1 text-xs text-white">{p.format}</span><span className="rounded-full border border-border px-3 py-1 text-xs">{p.pillar}</span></div>
+                {plan.post_feedback?.[String(i)]?.reaction === "like" && <p className="w-fit rounded-full bg-[#FDE7EF] px-3 py-1 text-xs font-bold text-[#B0124E]">♥ The client liked this one</p>}
+                {plan.post_feedback?.[String(i)]?.reaction === "change" && <p className="rounded-xl bg-[#FFF6E0] p-3 text-sm"><b>The client asked:</b> {plan.post_feedback[String(i)].note}</p>}
                 <p className="text-lg font-semibold">{p.hook}</p>
                 <p className="whitespace-pre-wrap text-sm leading-6">{p.caption}</p>
                 <p className="text-sm text-muted">{p.hashtags?.map((h) => (h.startsWith("#") ? h : "#" + h)).join(" ")}</p>

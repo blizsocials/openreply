@@ -6,8 +6,11 @@ import { PlatformIcon } from "@/components/platform-icon";
 import { MonthView, PhoneDay, PhoneMonth, PostThumb, WeekView } from "@/components/schedule/calendar";
 import Composer, { type ComposerStart, type HookDraft } from "@/components/schedule/composer";
 import FeedGrid from "@/components/schedule/feed-grid";
+import Trends from "@/components/schedule/trends";
 import { PostMarks } from "@/components/schedule/calendar";
 import { COMMON_ZONES, LAGOS, relativeToLagos, zoneName } from "@/lib/schedule/time-zone";
+import { whatsWorking } from "@/lib/schedule/insights";
+import { shortNumber } from "@/components/schedule/calendar";
 import PostSheet, { postLinks } from "@/components/schedule/post-sheet";
 import { addDays, POSTABLE, postPlatforms, sameDay, startOfWeek, STATUS, timeLabel, type Account, type BestSlot, type Channel, type Post } from "@/components/schedule/types";
 import type { SchedulePlatform } from "@/lib/schedule/media-fit";
@@ -18,7 +21,7 @@ import type { SchedulePlatform } from "@/lib/schedule/media-fit";
  * a feed planner for the Instagram grid, and a queue of everything in flight.
  */
 
-type View = "calendar" | "feed" | "queue" | "drafts";
+type View = "calendar" | "feed" | "queue" | "trends" | "drafts";
 type Client = { key: string; label: string; account: Account | null; channels: Channel[] };
 
 function useIsPhone() {
@@ -53,9 +56,10 @@ export default function SchedulePage() {
   const [composer, setComposer] = useState<ComposerStart | null>(null);
   const [sheet, setSheet] = useState<Post | null>(null);
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
-  const [zones, setZones] = useState<Record<string, { timeZone: string | null }>>({});
+  const [zones, setZones] = useState<Record<string, { timeZone: string | null; portalFeed?: boolean }>>({});
   const [zoneOpen, setZoneOpen] = useState(false);
   const [tagFilter, setTagFilter] = useState<string | null>(null);
+  const [newTrends, setNewTrends] = useState(0);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const say = useCallback((text: string, undo?: () => void) => {
@@ -133,8 +137,18 @@ export default function SchedulePage() {
   const shown = useMemo(() => (activeTag ? clientPosts.filter((p) => (p.tags ?? []).includes(activeTag)) : clientPosts), [clientPosts, activeTag]);
   const zoneOf = useCallback((key: string | null | undefined) => (key && zones[key]?.timeZone) || LAGOS, [zones]);
   const clientZone = allClients ? LAGOS : zoneOf(clientKey);
-  const planned = shown.filter((p) => p.status !== "DRAFT");
-  const drafts = shown.filter((p) => p.status === "DRAFT").sort((a, b) => (b.updatedAt ?? b.scheduledAt).localeCompare(a.updatedAt ?? a.scheduledAt));
+  // Drafts from an approved plan sit on the calendar at their planned time; other drafts wait in the drafts list.
+  const planned = shown.filter((p) => p.status !== "DRAFT" || p.planId);
+  const planDrafts = shown.filter((p) => p.status === "DRAFT" && p.planId).sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
+  const working = useMemo(() => whatsWorking(clientPosts.filter((p) => p.status === "PUBLISHED" && p.results && (p.results.reach != null || p.results.views != null)).map((p) => ({
+    reach: p.results!.reach ?? p.results!.views ?? 0,
+    engaged: (p.results!.likes ?? 0) + (p.results!.comments ?? 0) + (p.results!.saves ?? 0) + (p.results!.shares ?? 0),
+    tags: p.tags,
+    mediaKind: p.mediaKind,
+    mediaAssetIds: p.mediaAssetIds,
+    story: p.platformSettings?.instagram?.format === "STORY",
+  }))), [clientPosts]);
+  const drafts = shown.filter((p) => p.status === "DRAFT" && !p.planId).sort((a, b) => (b.updatedAt ?? b.scheduledAt).localeCompare(a.updatedAt ?? a.scheduledAt));
 
   const whoOf = useCallback((p: Post) => {
     const a = p.instagramAccountId ? accountOf.get(p.instagramAccountId) : undefined;
@@ -152,6 +166,14 @@ export default function SchedulePage() {
     return () => { alive = false; };
   }, [bestId]);
   const best = bestId && bestFor.id === bestId ? bestFor.slots : [];
+
+  // How many fresh trends wait for this client, for the Trends tab badge.
+  useEffect(() => {
+    if (!bestId) return;
+    let alive = true;
+    fetch(`/api/trends?client=${bestId}`).then((r) => r.json()).then((p) => alive && setNewTrends(p.success ? (p.data as Array<{ status: string }>).filter((x) => x.status === "new").length : 0)).catch(() => {});
+    return () => { alive = false; };
+  }, [bestId]);
 
   // A Production Suite draft sent here with "Use in Schedule".
   useEffect(() => {
@@ -266,9 +288,22 @@ export default function SchedulePage() {
     const res = await fetch("/api/client-settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clientKey, timeZone: tz }) });
     const body = await res.json().catch(() => ({}));
     if (!res.ok || !body.success) { say(body.error ?? "Could not save the time zone"); return; }
-    setZones((z) => ({ ...z, [clientKey]: { timeZone: body.data.timeZone } }));
+    setZones((z) => ({ ...z, [clientKey]: { ...z[clientKey], timeZone: body.data.timeZone } }));
     setZoneOpen(false);
     say(tz === LAGOS ? "Times for this client are in Lagos time" : `Times for this client are now in ${zoneName(tz)} time`);
+  }
+
+  async function setPortalFeed(on: boolean) {
+    if (!clientKey || allClients) return;
+    setZones((z) => ({ ...z, [clientKey]: { timeZone: z[clientKey]?.timeZone ?? null, portalFeed: on } }));
+    const res = await fetch("/api/client-settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clientKey, portalFeed: on }) });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || !body.success) {
+      setZones((z) => ({ ...z, [clientKey]: { timeZone: z[clientKey]?.timeZone ?? null, portalFeed: !on } }));
+      say(body.error ?? "Could not change that. Try again.");
+      return;
+    }
+    say(on ? `${client?.label} can now see their feed in their portal` : `${client?.label}'s portal no longer shows the feed`);
   }
 
   async function retry(p: Post) {
@@ -302,7 +337,8 @@ export default function SchedulePage() {
     { id: "calendar", label: "Calendar" },
     { id: "feed", label: phone ? "Feed" : "Feed planner" },
     { id: "queue", label: "Queue", count: failed.length || undefined },
-    ...(phone ? [{ id: "drafts" as View, label: "Drafts", count: drafts.length || undefined }] : []),
+    ...(client?.account && !allClients ? [{ id: "trends" as View, label: "Trends", count: newTrends || undefined }] : []),
+    ...(phone ? [{ id: "drafts" as View, label: "Drafts", count: drafts.length + planDrafts.length || undefined }] : []),
   ];
 
   return (
@@ -421,6 +457,7 @@ export default function SchedulePage() {
                 <p className="px-1 pb-1 text-[12px] leading-relaxed text-[#6B6A66]">Posts you start save here as drafts until they are scheduled.</p>
               )}
             </section>
+            {!allClients && <WorkingPanel working={working} onTag={(t) => setTagFilter(t)} />}
             <div className="flex flex-wrap gap-x-3 gap-y-1.5 px-1 text-[11px] font-semibold text-[#6B6A66]">
               {(["SCHEDULED", "PUBLISHED", "FAILED", "DRAFT"] as const).map((k) => <span key={k} className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full" style={{ background: STATUS[k].color }} />{STATUS[k].label}</span>)}
               {best.length > 0 && <span className="flex items-center gap-1.5"><i className="h-2 w-3 rounded-sm bg-[repeating-linear-gradient(135deg,#FFD70066_0_3px,transparent_3px_6px)]" />Best time</span>}
@@ -482,6 +519,7 @@ export default function SchedulePage() {
                     <span className="text-[18px]">›</span>
                   </button>
                 )}
+                {!phoneMonth && !allClients && <WorkingPanel working={working} onTag={(t) => setTagFilter(t)} />}
               </>
             ) : mode === "week" ? (
               <div className="flex h-[calc(100dvh-190px)] min-h-[560px] flex-col">
@@ -495,9 +533,20 @@ export default function SchedulePage() {
           </div>
         </div>
       ) : view === "feed" ? (
-        allClients ? <p className="rounded-3xl bg-white p-8 text-center text-[13.5px] text-[#6B6A66] ring-1 ring-[#E4E1D8]">Choose one client to plan their Instagram grid.</p> : <FeedGrid account={client?.account ?? null} posts={shown} onSwapped={loadPosts} onOpen={onOpen} />
+        allClients ? <p className="rounded-3xl bg-white p-8 text-center text-[13.5px] text-[#6B6A66] ring-1 ring-[#E4E1D8]">Choose one client to plan their Instagram grid.</p> : <FeedGrid account={client?.account ?? null} posts={shown} onSwapped={loadPosts} onOpen={onOpen} portalFeed={!!zones[clientKey]?.portalFeed} onPortalFeed={setPortalFeed} />
+      ) : view === "trends" && client?.account && !allClients ? (
+        <Trends key={client.key} clientId={client.account.id} clientLabel={client.label} onCount={setNewTrends} onDrafted={loadPosts} />
       ) : view === "drafts" ? (
-        <DraftList drafts={drafts} channelOf={channelOf} who={allClients ? whoOf : null} onOpen={(d) => setComposer({ post: d })} />
+        <div className="flex flex-col gap-5">
+          <DraftList drafts={drafts} channelOf={channelOf} who={allClients ? whoOf : null} onOpen={(d) => setComposer({ post: d })} />
+          {planDrafts.length > 0 && (
+            <section>
+              <h2 className="mb-2 px-1 text-[15px] font-semibold" style={{ fontFamily: "var(--font-display)" }}>From approved plans · {planDrafts.length}</h2>
+              <p className="mb-2.5 px-1 text-[12.5px] text-[#6B6A66]">Already on the calendar at their planned times. Add the media and schedule each one.</p>
+              <DraftList drafts={planDrafts} channelOf={channelOf} who={allClients ? whoOf : null} onOpen={(d) => setComposer({ post: d })} />
+            </section>
+          )}
+        </div>
       ) : (
         <Queue posts={planned} channelOf={channelOf} whoOf={whoOf} showWho={allClients} onOpen={onOpen} onRetry={(p) => void retry(p)} />
       )}
@@ -666,5 +715,30 @@ function Queue({ posts, channelOf, whoOf, showWho, onOpen, onRetry }: { posts: P
         {done.length ? <div className="flex flex-col gap-2">{done.map((p) => <Row key={p.id} p={p} />)}</div> : <p className="rounded-2xl bg-white p-5 text-[13px] text-[#6B6A66] ring-1 ring-[#E4E1D8]">Published posts appear here with links to them.</p>}
       </section>
     </div>
+  );
+}
+
+function WorkingPanel({ working, onTag }: { working: ReturnType<typeof whatsWorking>; onTag: (t: string) => void }) {
+  if (working.measured < 4) {
+    return working.measured ? <p className="rounded-2xl bg-white p-3 text-[12px] leading-relaxed text-[#6B6A66] ring-1 ring-[#E4E1D8]">What&apos;s working appears once {4 - working.measured} more published post{4 - working.measured === 1 ? " has" : "s have"} results. Results are measured once a day.</p> : null;
+  }
+  return (
+    <section className="rounded-[18px] bg-white p-3.5 ring-1 ring-[#E4E1D8]">
+      <h2 className="text-[14px] font-semibold" style={{ fontFamily: "var(--font-display)" }}>What&apos;s working</h2>
+      <p className="mt-0.5 text-[11.5px] text-[#6B6A66]">From {working.measured} published posts, average reach {shortNumber(working.average)}.</p>
+      {working.best.length ? (
+        <ul className="mt-2.5 flex flex-col gap-1.5">
+          {working.best.map((b) => (
+            <li key={`${b.kind}:${b.label}`}>
+              <button type="button" disabled={b.kind !== "tag"} onClick={() => onTag(b.label)} className="flex w-full items-center gap-2 rounded-xl bg-[#E7F5EA] px-2.5 py-2 text-left disabled:cursor-default">
+                <b className="text-[15px] text-[#1F7A3A]" style={{ fontFamily: "var(--font-display)" }}>{b.vsAverage}×</b>
+                <span className="min-w-0 flex-1 text-[12px] leading-tight"><b>{b.label}</b><span className="block text-[11px] text-[#3D6B4B]">{b.posts} posts · {shortNumber(b.avgReach)} reach · {b.engagementRate}% engaged</span></span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="mt-2 text-[12px] text-[#6B6A66]">No tag or format clearly beats the average yet. Tag posts by pillar to see what wins.</p>}
+      {working.weakest && <p className="mt-2 text-[11.5px] leading-relaxed text-[#6B6A66]"><b className="text-[#0E0E0E]">{working.weakest.label}</b> reach {working.weakest.vsAverage}× the average. Worth rethinking.</p>}
+    </section>
   );
 }

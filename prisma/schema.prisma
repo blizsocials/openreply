@@ -508,6 +508,8 @@ model ScheduledPost {
   repeatUntil        DateTime?
   /// The first post of a repeating series; empty for the first one itself.
   repeatOfId         String?
+  /// Where this post came from: a Growth Studio plan (growth.plans id) or "trend:<pitch id>".
+  planId             String?
   externalPostIds    Json?
   mediaKind          String    @default("IMAGE")
   videoUrl           String?

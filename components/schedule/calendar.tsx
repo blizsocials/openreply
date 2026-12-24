@@ -60,8 +60,10 @@ function firstLine(text: string) {
 
 function Card({ post, channelOf, onOpen, compact }: { post: Post; channelOf: Map<string, Channel>; onOpen: (p: Post) => void; compact?: boolean }) {
   const at = new Date(post.scheduledAt);
-  const movable = post.status === "SCHEDULED";
-  const label = post.status === "FAILED" ? "Needs attention" : post.status === "PUBLISHED" ? "Published" : post.status === "PUBLISHING" ? "Publishing" : timeLabel(at);
+  const movable = post.status === "SCHEDULED" || post.status === "DRAFT";
+  const draft = post.status === "DRAFT";
+  const reach = post.status === "PUBLISHED" ? post.results?.reach ?? post.results?.views ?? null : null;
+  const label = post.status === "FAILED" ? "Needs attention" : post.status === "PUBLISHED" ? (reach != null ? `${shortNumber(reach)} reach` : "Published") : post.status === "PUBLISHING" ? "Publishing" : draft ? `Draft · ${timeLabel(at)}` : timeLabel(at);
   return (
     <button
       type="button"
@@ -69,7 +71,7 @@ function Card({ post, channelOf, onOpen, compact }: { post: Post; channelOf: Map
       onDragStart={(e) => { e.dataTransfer.setData("text/plain", `post:${post.id}`); e.dataTransfer.effectAllowed = "move"; }}
       onClick={(e) => { e.stopPropagation(); onOpen(post); }}
       title={`${STATUS[post.status]?.label ?? post.status}: ${firstLine(post.caption)}`}
-      className={`group relative flex w-full items-center gap-2 overflow-hidden rounded-[11px] border border-[#E4E1D8] bg-white p-1.5 pl-2.5 text-left shadow-[0_1px_2px_#0000000d,0_4px_12px_-6px_#00000026] transition hover:-translate-y-px hover:shadow-[0_2px_4px_#0000000f,0_8px_18px_-8px_#00000040] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0E0E0E] ${movable ? "cursor-grab active:cursor-grabbing" : ""} ${post.status === "FAILED" ? "bg-[#FFF6F5]" : ""}`}
+      className={`group relative flex w-full items-center gap-2 overflow-hidden rounded-[11px] border border-[#E4E1D8] bg-white p-1.5 pl-2.5 text-left shadow-[0_1px_2px_#0000000d,0_4px_12px_-6px_#00000026] transition hover:-translate-y-px hover:shadow-[0_2px_4px_#0000000f,0_8px_18px_-8px_#00000040] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0E0E0E] ${movable ? "cursor-grab active:cursor-grabbing" : ""} ${post.status === "FAILED" ? "bg-[#FFF6F5]" : ""} ${draft ? "border-dashed border-[#BDB9AE] bg-[#FAF9F6] shadow-none" : ""}`}
     >
       <span className="absolute inset-y-0 left-0 w-[3px]" style={{ background: STATUS_BAR[post.status] ?? "#999" }} />
       {!compact && <PostThumb post={post} />}
@@ -83,6 +85,13 @@ function Card({ post, channelOf, onOpen, compact }: { post: Post; channelOf: Map
       </span>
     </button>
   );
+}
+
+/** 1234 → "1.2k", 1500000 → "1.5M". */
+export function shortNumber(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1).replace(/\.0$/, "")}M`;
+  if (n >= 1000) return `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1).replace(/\.0$/, "")}k`;
+  return String(n);
 }
 
 function useNow() {
@@ -376,7 +385,7 @@ export function PhoneDay({ day, onDay, posts, channelOf, best, onOpen, onCreate 
 function PhoneCard({ post, channelOf, onOpen }: { post: Post; channelOf: Map<string, Channel>; onOpen: (p: Post) => void }) {
   const s = STATUS[post.status] ?? STATUS.SCHEDULED;
   return (
-    <button type="button" onClick={() => onOpen(post)} className={`flex w-full items-center gap-3 rounded-2xl bg-white p-2.5 pr-3 text-left shadow-[0_1px_2px_#0000000f,0_6px_16px_-10px_#0000004d] ring-1 ring-[#E9E6DD] transition active:scale-[0.99] ${post.status === "FAILED" ? "ring-[#F3C2BC]" : ""}`}>
+    <button type="button" onClick={() => onOpen(post)} className={`flex w-full items-center gap-3 rounded-2xl p-2.5 pr-3 text-left transition active:scale-[0.99] ${post.status === "DRAFT" ? "border-[1.5px] border-dashed border-[#C9C5BA] bg-[#FAF9F6]" : "bg-white shadow-[0_1px_2px_#0000000f,0_6px_16px_-10px_#0000004d] ring-1 ring-[#E9E6DD]"} ${post.status === "FAILED" ? "ring-[#F3C2BC]" : ""}`}>
       <span className="relative">
         <PostThumb post={post} size={58} />
         {post.mediaKind === "REEL" && postThumb(post) && <span className="absolute bottom-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-black/70 text-white"><svg width="7" height="7" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4v16l14-8z" /></svg></span>}
@@ -387,7 +396,9 @@ function PhoneCard({ post, channelOf, onOpen }: { post: Post; channelOf: Map<str
         <span className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1">
           <span className="flex items-center gap-1">{postPlatforms(post, channelOf).map((pl) => <PlatformIcon key={pl} id={pl} size={14} />)}</span>
           <span className="flex items-center gap-1 text-[#6B6A66]"><PostMarks post={post} size={12} /></span>
-          <span className="ml-auto rounded-full px-2 py-0.5 text-[10.5px] font-bold" style={{ background: s.bg, color: s.color }}>{s.label}</span>
+          {post.status === "PUBLISHED" && post.results && (post.results.reach != null || post.results.views != null)
+            ? <span className="ml-auto text-[11.5px] font-bold text-[#1F7A3A]">{shortNumber(post.results.reach ?? post.results.views ?? 0)} reach · {shortNumber((post.results.likes ?? 0) + (post.results.comments ?? 0) + (post.results.saves ?? 0) + (post.results.shares ?? 0))} engaged</span>
+            : <span className="ml-auto rounded-full px-2 py-0.5 text-[10.5px] font-bold" style={{ background: s.bg, color: s.color }}>{post.status === "DRAFT" && post.planId ? "Planned" : s.label}</span>}
         </span>
       </span>
     </button>

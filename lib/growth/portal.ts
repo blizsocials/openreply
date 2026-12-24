@@ -1,6 +1,10 @@
 import { reportRecipients } from "@/lib/reports/client-monthly";
 import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/db/client";
+import { draftsFromPlan } from "@/lib/growth/plan-drafts";
+import { draftFromPitch } from "@/lib/growth/trend-pitches";
+import { captionFor, formatFor, type PlatformSettings } from "@/lib/schedule/platform-settings";
+import { createInstagramContext, getAllUserMedia } from "@/lib/instagram/provider";
 import { createClientReportToken } from "@/lib/dashboard/client-link";
 import { renderEmail } from "@/lib/growth/email-render";
 import { APP_URL } from "@/lib/growth/email";
@@ -49,8 +53,10 @@ export async function portalData(token: string) {
     LEFT JOIN rewards.entries e ON e.campaign_id=c.id AND e.created_at>=${since30}
     WHERE cl.instagram_account_id=${acct.id} AND c.title !~ '^QA( |$)'
     GROUP BY c.id, c.title, p.campaign_id ORDER BY entries DESC LIMIT 6`.catch(() => []);
-  const [plan] = await prisma.$queryRaw<{ id: string; week_of: Date; posts: { day: string; date: string; format: string; hook: string; caption: string; visual: string }[]; client_status: string | null; client_note: string | null }[]>`
-    SELECT id, week_of, posts, client_status, client_note FROM growth.plans WHERE instagram_account_id=${acct.id} AND week_of >= (now() AT TIME ZONE 'Africa/Lagos')::date - 6
+  // The latest plan that has not ended yet: a week, or a whole month.
+  const [plan] = await prisma.$queryRaw<{ id: string; week_of: Date; period: "week" | "month"; posts: { day: string; date: string; time?: string; format: string; hook: string; caption: string; visual: string }[]; client_status: string | null; client_note: string | null; post_feedback: Record<string, PlanFeedback> }[]>`
+    SELECT id, week_of, period, posts, client_status, client_note, post_feedback FROM growth.plans WHERE instagram_account_id=${acct.id}
+      AND (CASE WHEN period='month' THEN (week_of + interval '1 month' - interval '1 day')::date ELSE week_of + 6 END) >= (now() AT TIME ZONE 'Africa/Lagos')::date
     ORDER BY created_at DESC LIMIT 1`.catch(() => []);
   const months = [0, 1, 2].map((i) => {
     const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
@@ -68,14 +74,80 @@ export async function portalData(token: string) {
     },
     posts: posts.map((p) => {
       const a = byPost.get(p.id);
-      return { id: p.id, caption: p.caption, when: p.scheduledAt, status: p.status, kind: p.mediaKind, media: p.mediaAssetIds.slice(0, 4).map((m) => `/api/media/${m}`), videoUrl: p.videoUrl, permalink: p.permalink, platforms: p.platforms, approval: a ? { status: a.status, note: a.note, decidedAt: a.decidedAt } : null };
+      const settings = (p.platformSettings as PlatformSettings | null) ?? null;
+      return {
+        id: p.id,
+        // What Instagram will show: its own caption if the team wrote one.
+        caption: captionFor(p.caption, settings, "instagram"),
+        when: p.scheduledAt, status: p.status, kind: p.mediaKind,
+        media: p.mediaAssetIds.slice(0, 4).map((m) => `/api/media/${m}`),
+        cover: p.coverAssetId ? `/api/media/${p.coverAssetId}` : null,
+        carousel: p.mediaAssetIds.length > 1,
+        story: formatFor(settings, "instagram") === "STORY",
+        videoUrl: p.videoUrl, permalink: p.permalink, platforms: p.platforms,
+        approval: a ? { status: a.status, note: a.note, decidedAt: a.decidedAt } : null,
+      };
     }),
     leads: recentLeads.map((l) => ({ name: l.name || (l.instagramUsername ? `@${l.instagramUsername}` : "New contact"), source: l.source, at: l.createdAt, hasEmail: !!l.email, hasPhone: !!l.phone })),
     email: emailCamps,
     rewards,
     plan: plan ?? null,
     months,
+    feed: await feedFor(acct.workspaceId, acct.id),
+    trends: await prisma.$queryRaw<{ id: string; title: string; url: string; why: string; idea: string; status: string; client_note: string | null }[]>`
+      SELECT id::text, title, url, why, idea, status, client_note FROM growth.trend_pitches
+      WHERE workspace_id=${acct.workspaceId} AND instagram_account_id=${acct.id} AND status IN ('sent','accepted','declined') AND sent_at >= now() - interval '3 days'
+      ORDER BY sent_at DESC LIMIT 6`.catch(() => []),
   };
+}
+
+/** The client's answer to a trend the team sent: yes makes an urgent, approved draft for the team. */
+export async function decideTrend(token: string, pitchId: string, yes: boolean, note: string) {
+  const link = await prisma.portalLink.findUnique({ where: { token } });
+  if (!link?.enabled) throw new Error("This link is not active");
+  const [p] = await prisma.$queryRaw<{ title: string }[]>`UPDATE growth.trend_pitches SET status=${yes ? "accepted" : "declined"}, client_note=${note.trim().slice(0, 1000) || null}, decided_at=now()
+    WHERE id=${pitchId}::uuid AND workspace_id=${link.workspaceId} AND instagram_account_id=${link.instagramAccountId} AND status IN ('sent','declined','accepted') RETURNING title`;
+  if (!p) throw new Error("This trend is no longer open.");
+  let postId: string | null = null;
+  if (yes) postId = await draftFromPitch(link.workspaceId, pitchId, true).catch(() => null);
+  const to = await reportRecipients(link.workspaceId);
+  await sendEmail(to as string[], `${link.clientName} ${yes ? "said yes to a trend" : "passed on a trend"}`, `${link.clientName} ${yes ? "wants to jump on" : "passed on"} the trend "${p.title}".${note.trim() ? `\n\nTheir note: ${note.trim()}` : ""}${yes ? `\n\n${postId ? "A draft is waiting in Schedule. Make it fast: trends fade in days." : "Create the post in Schedule."} https://automations.blizsocials.com/schedule` : ""}`).catch(() => undefined);
+}
+
+export type PlanFeedback = { reaction: "like" | "change"; note?: string; at?: string };
+
+/**
+ * The client's Instagram grid as it will look, for clients the team chose to
+ * show it to (Feed planner switch). Upcoming posts come from the portal's own
+ * post list; this adds what is already live, newest first.
+ */
+async function feedFor(workspaceId: string, accountId: string): Promise<{ live: Array<{ id: string; image: string | null; permalink: string | null; video: boolean }> } | null> {
+  const setting = await prisma.clientSetting.findUnique({ where: { workspaceId_clientKey: { workspaceId, clientKey: accountId } }, select: { settings: true } }).catch(() => null);
+  if (!(setting?.settings as { portalFeed?: boolean } | null)?.portalFeed) return null;
+  try {
+    const account = await prisma.instagramAccount.findUnique({ where: { id: accountId } });
+    if (!account) return { live: [] };
+    const media = await getAllUserMedia({ context: await createInstagramContext(account), max: 12 });
+    return { live: media.slice(0, 12).map((m) => ({ id: m.id, image: m.thumbnail_url ?? m.media_url ?? null, permalink: m.permalink ?? null, video: m.media_type === "VIDEO" || m.media_product_type === "REELS" })) };
+  } catch {
+    return { live: [] };
+  }
+}
+
+/** The client likes a planned post or leaves a note on it, before deciding on the whole plan. Optional. */
+export async function reactToPlanPost(token: string, planId: string, index: number, reaction: "like" | "change" | null, note: string) {
+  const link = await prisma.portalLink.findUnique({ where: { token } });
+  if (!link?.enabled) throw new Error("This link is not active");
+  if (!Number.isInteger(index) || index < 0 || index > 40) throw new Error("Bad request");
+  const clean = note.trim().slice(0, 1000);
+  if (reaction === "change" && !clean) throw new Error("Tell us what to change.");
+  const value = reaction ? JSON.stringify({ reaction, ...(clean ? { note: clean } : {}), at: new Date().toISOString() }) : null;
+  const done = value
+    ? await prisma.$executeRaw`UPDATE growth.plans SET post_feedback = post_feedback || jsonb_build_object(${String(index)}::text, ${value}::jsonb)
+        WHERE id=${planId}::uuid AND instagram_account_id=${link.instagramAccountId} AND workspace_id=${link.workspaceId} AND client_status IS NULL AND jsonb_array_length(posts) > ${index}`
+    : await prisma.$executeRaw`UPDATE growth.plans SET post_feedback = post_feedback - ${String(index)}::text
+        WHERE id=${planId}::uuid AND instagram_account_id=${link.instagramAccountId} AND workspace_id=${link.workspaceId} AND client_status IS NULL`;
+  if (!done) throw new Error("This plan can no longer be changed.");
 }
 export type PortalData = NonNullable<Awaited<ReturnType<typeof portalData>>>;
 
@@ -128,11 +200,22 @@ export async function decidePlan(token: string, planId: string, status: "approve
   const link = await prisma.portalLink.findUnique({ where: { token } });
   if (!link?.enabled) throw new Error("This link is not active");
   if (status === "changes" && !note.trim()) throw new Error("Tell us what to change.");
-  const done = await prisma.$executeRaw`UPDATE growth.plans SET client_status=${status}, client_note=${note.trim().slice(0, 2000) || null}, decided_at=now()
-    WHERE id=${planId}::uuid AND instagram_account_id=${link.instagramAccountId}`;
-  if (!done) throw new Error("This plan is no longer available.");
+  const [decided] = await prisma.$queryRaw<{ period: string; posts: Array<{ day?: string; date?: string; hook?: string }>; post_feedback: Record<string, PlanFeedback> | null }[]>`UPDATE growth.plans SET client_status=${status}, client_note=${note.trim().slice(0, 2000) || null}, decided_at=now()
+    WHERE id=${planId}::uuid AND instagram_account_id=${link.instagramAccountId} AND workspace_id=${link.workspaceId} RETURNING period, posts, post_feedback`;
+  if (!decided) throw new Error("This plan is no longer available.");
+  const which = decided.period === "month" ? "monthly" : "weekly";
+  // Approved: its posts land in Schedule as drafts, already approved, for the team to add media.
+  const drafted = status === "approved" ? await draftsFromPlan(link.workspaceId, planId, { approved: true }).catch((e) => { console.warn("[Portal] plan drafts failed", e instanceof Error ? e.message : e); return null; }) : null;
   const to = await reportRecipients(link.workspaceId);
-  await sendEmail(to as string[], `${link.clientName}: ${status === "approved" ? "approved next week's content plan" : "asked for changes to next week's plan"}`, `${link.clientName} ${status === "approved" ? "approved" : "asked for changes to"} next week's content plan in their portal.${note ? `\n\nTheir note: ${note}` : ""}\n\nOpen Growth Studio: https://automations.blizsocials.com/growth-studio`).catch(() => undefined);
+  const fb = Object.entries(decided.post_feedback ?? {}).sort((a, b) => Number(a[0]) - Number(b[0]));
+  const notesOnPosts = fb.filter(([, f]) => f.reaction === "change" && f.note).map(([i, f]) => {
+    const p = decided.posts?.[Number(i)];
+    return `- ${p?.day ?? "Post"}${p?.date ? ` ${p.date}` : ""} (${(p?.hook ?? "").slice(0, 60)}): ${f.note}`;
+  });
+  const likes = fb.filter(([, f]) => f.reaction === "like").length;
+  const feedbackText = `${notesOnPosts.length ? `\n\nNotes on single posts:\n${notesOnPosts.join("\n")}` : ""}${likes ? `\n\nThey liked ${likes} post${likes === 1 ? "" : "s"}.` : ""}`;
+  const line = drafted?.created ? `\n\n${drafted.created} posts are now in Schedule as drafts at their planned times, ready for media: https://automations.blizsocials.com/schedule` : "";
+  await sendEmail(to as string[], `${link.clientName}: ${status === "approved" ? `approved the ${which} content plan` : `asked for changes to the ${which} plan`}`, `${link.clientName} ${status === "approved" ? "approved" : "asked for changes to"} the ${which} content plan in their portal.${note ? `\n\nTheir note: ${note}` : ""}${feedbackText}${line}\n\nOpen Growth Studio: https://automations.blizsocials.com/growth-studio`).catch(() => undefined);
 }
 
 const REQUESTS: Record<string, string> = { rewards: "a new rewards campaign", content: "a post or content change", ads: "an ad campaign", other: "something else" };

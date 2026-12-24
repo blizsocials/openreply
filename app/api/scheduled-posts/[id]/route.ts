@@ -37,11 +37,12 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   }
   const at = body?.scheduledAt ? new Date(body.scheduledAt) : null;
   if (!at || Number.isNaN(at.getTime())) return NextResponse.json({ success: false, error: "Invalid time" }, { status: 400 });
+  // Drafts can be moved too (a planned draft sits at its intended time on the calendar).
   const moved = await prisma.scheduledPost.updateMany({
-    where: { id, workspaceId, status: "SCHEDULED" },
+    where: { id, workspaceId, status: { in: ["SCHEDULED", "DRAFT"] } },
     data: { scheduledAt: at },
   });
-  if (!moved.count) return NextResponse.json({ success: false, error: "Only scheduled posts can be moved" }, { status: 409 });
+  if (!moved.count) return NextResponse.json({ success: false, error: "Only scheduled posts and drafts can be moved" }, { status: 409 });
   return NextResponse.json({ success: true });
 }
 
@@ -89,7 +90,10 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   // the post goes back to waiting for them in the portal.
   const d = checked.data as { caption: string; mediaAssetIds: string[]; videoUrl: string | null };
   const contentChanged = before.caption !== d.caption || before.mediaAssetIds.join() !== d.mediaAssetIds.join() || (before.videoUrl ?? null) !== (d.videoUrl ?? null) || JSON.stringify(before.platformSettings ?? null) !== JSON.stringify(cleanSettings(input.platformSettings as PlatformSettings | null) ?? null);
-  if (contentChanged) await prisma.postApproval.deleteMany({ where: { workspaceId, scheduledPostId: id } });
+  // A post from a client-approved plan keeps its approval while the team adds
+  // the media; changing the wording itself sends it back to the client.
+  const keepPlanApproval = !!before.planId && before.caption === d.caption && JSON.stringify((before.platformSettings as { captions?: unknown } | null)?.captions ?? null) === JSON.stringify(cleanSettings(input.platformSettings as PlatformSettings | null)?.captions ?? null);
+  if (contentChanged && !keepPlanApproval) await prisma.postApproval.deleteMany({ where: { workspaceId, scheduledPostId: id } });
   const post = await prisma.scheduledPost.findUnique({ where: { id } });
   return NextResponse.json({ success: true, data: post });
 }

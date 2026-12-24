@@ -2,9 +2,11 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db/client";
 import { aiReady, generate } from "@/lib/growth/ai";
 import { bad, ok, withWorkspace } from "@/lib/growth/http";
+import { draftsFromPlan, nextMonthStart } from "@/lib/growth/plan-drafts";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+// A month of posts takes the AI longer to write than a week.
+export const maxDuration = 120;
 
 /**
  * Growth Studio: a brand voice kept per client, a weekly content plan written in
@@ -36,7 +38,7 @@ export async function GET(req: NextRequest) {
     if (!acc) return ok({ voice: null, plans: [], aiReady: aiReady() });
     const voice = await voiceOf(ws, acc.id);
     const plans = await prisma.$queryRaw<{ id: string; week_of: Date; brief: string; posts: unknown; created_at: Date }[]>`
-      SELECT id, week_of, brief, posts, created_at FROM growth.plans WHERE workspace_id=${ws} AND instagram_account_id=${acc.id} ORDER BY created_at DESC LIMIT 6`;
+      SELECT id, week_of, brief, posts, created_at, period, client_status, client_note, decided_at, drafted_at, post_feedback FROM growth.plans WHERE workspace_id=${ws} AND instagram_account_id=${acc.id} ORDER BY created_at DESC LIMIT 6`;
     return ok({ voice, plans, aiReady: aiReady() });
   });
 }
@@ -78,18 +80,52 @@ Reply with JSON only: {"summary":string (2 sentences: who they are and what they
       const voice = await voiceOf(ws, acc.id);
       if (!voice) return bad("Set up this client's brand voice first, so the plan sounds like them.");
       const brief = text(body.brief, 2000);
-      const start = new Date();
-      start.setDate(start.getDate() + ((8 - start.getDay()) % 7 || 7));
-      const weekOf = start.toISOString().slice(0, 10);
-      const raw = await generate(`Plan next week's Instagram content (Monday ${weekOf} to Sunday) for @${acc.username}.
+      const period = body.period === "month" ? "month" : "week";
+      if (period === "week") {
+        const start = new Date();
+        start.setDate(start.getDate() + ((8 - start.getDay()) % 7 || 7));
+        const weekOf = start.toISOString().slice(0, 10);
+        const raw = await generate(`Plan next week's Instagram content (Monday ${weekOf} to Sunday) for @${acc.username}.
 Brand voice: ${JSON.stringify(voice.profile)}
 What is happening this week (from staff): ${brief || "nothing special, keep the usual rhythm"}
 Rules: 7 posts, one a day. Mix formats (at least 2 reels, 1 carousel). Every post maps to one of their pillars, opens with a scroll-stopping hook in the first line, sounds exactly like the brand voice, ends with one clear call to action, and never invents prices, discounts, testimonials or facts not in the voice or brief. Best posting times for a Lagos audience.
 Reply with JSON only: {"posts":[{"day":"Monday","date":"YYYY-MM-DD","time":"HH:MM","pillar":string,"format":"Reel"|"Carousel"|"Photo"|"Story","hook":string,"caption":string,"visual":string (what to shoot or design),"hashtags":[string],"cta":string,"goal":string}]}`, { json: true, temperature: 0.85, timeoutMs: 55000 });
-      const posts = json(raw)?.posts;
-      if (!Array.isArray(posts) || !posts.length) return bad("The AI plan was empty. Try again.");
-      const [plan] = await prisma.$queryRaw<{ id: string }[]>`INSERT INTO growth.plans(workspace_id,instagram_account_id,week_of,brief,posts) VALUES(${ws},${acc.id},${weekOf}::date,${brief},${JSON.stringify(posts.slice(0, 7))}::jsonb) RETURNING id`;
-      return ok({ id: plan.id, weekOf, posts: posts.slice(0, 7) });
+        const posts = json(raw)?.posts;
+        if (!Array.isArray(posts) || !posts.length) return bad("The AI plan was empty. Try again.");
+        const [plan] = await prisma.$queryRaw<{ id: string }[]>`INSERT INTO growth.plans(workspace_id,instagram_account_id,week_of,brief,posts,period) VALUES(${ws},${acc.id},${weekOf}::date,${brief},${JSON.stringify(posts.slice(0, 7))}::jsonb,'week') RETURNING id`;
+        return ok({ id: plan.id, weekOf, period, posts: posts.slice(0, 7) });
+      }
+      // A month: next calendar month, at the rhythm the team chose.
+      const perWeek = Math.min(7, Math.max(2, Math.round(Number(body.perWeek) || 4)));
+      const monthOf = nextMonthStart();
+      const first = new Date(`${monthOf}T00:00:00Z`);
+      const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0));
+      const days = last.getUTCDate();
+      const total = Math.min(31, Math.round((perWeek * days) / 7));
+      const monthName = first.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+      const raw = await generate(`Plan ${monthName}'s Instagram content (${monthOf} to ${last.toISOString().slice(0, 10)}) for @${acc.username}.
+Brand voice: ${JSON.stringify(voice.profile)}
+What is happening this month (from staff): ${brief || "nothing special, keep the usual rhythm"}
+Rules: exactly ${total} posts, about ${perWeek} a week, spread evenly across the month (no two on the same day). Mix formats across every week (reels, carousels, photos). Rotate through their pillars so each week covers several. Every post opens with a scroll-stopping hook in the first line, sounds exactly like the brand voice, ends with one clear call to action, and never invents prices, discounts, testimonials or facts not in the voice or brief. Plan around public holidays and paydays in Nigeria where they fit. Best posting times for a Lagos audience. Keep each caption under 900 characters.
+Reply with JSON only: {"posts":[{"day":"Monday","date":"YYYY-MM-DD","time":"HH:MM","pillar":string,"format":"Reel"|"Carousel"|"Photo"|"Story","hook":string,"caption":string,"visual":string (what to shoot or design),"hashtags":[string],"cta":string,"goal":string}]}`, { json: true, temperature: 0.8, timeoutMs: 100000, deadlineMs: 110000 });
+      const posts = (json(raw)?.posts ?? []) as Array<{ date?: string }>;
+      const inMonth = Array.isArray(posts) ? posts.filter((p) => typeof p?.date === "string" && p.date.slice(0, 7) === monthOf.slice(0, 7)).slice(0, 31) : [];
+      if (!inMonth.length) return bad("The AI plan was empty. Try again.");
+      inMonth.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+      const [plan] = await prisma.$queryRaw<{ id: string }[]>`INSERT INTO growth.plans(workspace_id,instagram_account_id,week_of,brief,posts,period) VALUES(${ws},${acc.id},${monthOf}::date,${brief},${JSON.stringify(inMonth)}::jsonb,'month') RETURNING id`;
+      return ok({ id: plan.id, weekOf: monthOf, period, posts: inMonth });
+    }
+
+    if (action === "toSchedule") {
+      // For clients who approve outside the portal (on WhatsApp or a call):
+      // the team adds the plan's posts to Schedule as drafts themselves.
+      const planId = text(body.planId, 40);
+      if (!/^[0-9a-f-]{36}$/i.test(planId)) return bad("Choose a plan.");
+      const [row] = await prisma.$queryRaw<{ client_status: string | null }[]>`SELECT client_status FROM growth.plans WHERE id=${planId}::uuid AND workspace_id=${ws} AND instagram_account_id=${acc.id}`;
+      if (!row) return bad("That plan is no longer available.");
+      const r = await draftsFromPlan(ws, planId, { approved: body.approved === true || row.client_status === "approved" });
+      if (r.already) return bad("This plan is already in Schedule.");
+      return ok(r);
     }
 
     if (action === "listen") {

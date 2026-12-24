@@ -2,18 +2,22 @@
 
 import { useState } from "react";
 import type { PortalData } from "@/lib/growth/portal";
+import { PortalPlan, type PortalPlanData } from "@/components/growth/portal-plan";
+import { PortalFeed } from "@/components/growth/portal-feed";
+import { PortalTrends } from "@/components/growth/portal-trends";
 
 const fmt = (v: number | null | undefined) => (v == null ? "Collecting" : v.toLocaleString("en-NG"));
 const when = (d: string | Date | null) => (d ? new Date(d).toLocaleString("en-NG", { timeZone: "Africa/Lagos", weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
 const SRC: Record<string, string> = { comment_automation: "Instagram comment", lead_ad: "Lead ad", email_signup: "Signup page", whatsapp: "WhatsApp", import: "Imported", manual: "Added by team" };
 
 export function PortalView({ token, data }: { token: string; data: PortalData }) {
-  const [tab, setTab] = useState<"overview" | "approve" | "plan" | "ask" | "leads" | "reports">(data.posts.some((p) => p.status === "SCHEDULED" && !p.approval) ? "approve" : "overview");
+  const [tab, setTab] = useState<"overview" | "approve" | "plan" | "feed" | "ask" | "leads" | "reports">(data.posts.some((p) => p.status === "SCHEDULED" && !p.approval) ? "approve" : "overview");
   const [posts, setPosts] = useState(data.posts);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [plan, setPlan] = useState(data.plan);
-  const [planNote, setPlanNote] = useState("");
+  const monthly = plan?.period === "month";
+  const planName = monthly ? `${new Date(plan!.week_of).toLocaleDateString("en-GB", { month: "long", timeZone: "UTC" })}'s plan` : "Next week's plan";
   const [askDone, setAskDone] = useState<string | null>(null);
   async function post(path: string, body: unknown) {
     const r = await fetch(`/api/portal/${token}/${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((x) => x.json()).catch(() => ({ success: false, error: "Could not send. Try again." }));
@@ -24,10 +28,14 @@ export function PortalView({ token, data }: { token: string; data: PortalData })
   async function decide(id: string, status: "APPROVED" | "CHANGES") {
     if (status === "CHANGES" && !notes[id]?.trim()) return window.alert("Tell us what to change, so we get it right.");
     setBusy(id);
-    const r = await fetch(`/api/portal/${token}/decide`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ postId: id, status, note: notes[id] ?? "" }) }).then((x) => x.json()).catch(() => ({ success: false }));
+    const ok = await sendDecision(id, status, notes[id] ?? "");
     setBusy(null);
-    if (r.success) setPosts((ps) => ps.map((p) => (p.id === id ? { ...p, approval: { status, note: notes[id] ?? "", decidedAt: new Date() } } : p)));
-    else window.alert(r.error ?? "That did not go through. Please try again.");
+    if (!ok) window.alert("That did not go through. Please try again.");
+  }
+  async function sendDecision(id: string, status: "APPROVED" | "CHANGES", note: string) {
+    const r = await fetch(`/api/portal/${token}/decide`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ postId: id, status, note }) }).then((x) => x.json()).catch(() => ({ success: false }));
+    if (r.success) setPosts((ps) => ps.map((p) => (p.id === id ? { ...p, approval: { status, note, decidedAt: new Date() } } : p)));
+    return !!r.success;
   }
 
   const n = data.numbers;
@@ -49,38 +57,28 @@ export function PortalView({ token, data }: { token: string; data: PortalData })
             <p style={{ margin: 0, fontSize: 11, letterSpacing: 1.6, textTransform: "uppercase", color: "#FFD701", fontWeight: 700 }}>Blizsocials client portal</p>
           </div>
           <h1 style={{ margin: "14px 0 4px", fontSize: 26, lineHeight: 1.15, letterSpacing: -0.5 }}>{(() => { const h = Number(new Date().toLocaleString("en-GB", { timeZone: "Africa/Lagos", hour: "2-digit", hour12: false })); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; })()}, {data.link.clientName}</h1>
-          <p style={{ margin: 0, fontSize: 14, color: "#d4d4d8" }}>@{data.account.username} · {pending ? `${pending} post${pending > 1 ? "s" : ""} waiting for your approval` : plan && !plan.client_status ? "Next week's content plan is ready for you" : "Everything is on track this week"}</p>
+          <p style={{ margin: 0, fontSize: 14, color: "#d4d4d8" }}>@{data.account.username} · {pending ? `${pending} post${pending > 1 ? "s" : ""} waiting for your approval` : plan && !plan.client_status ? `${planName} is ready for you` : "Everything is on track this week"}</p>
           {(pending > 0 || (plan && !plan.client_status)) && <button type="button" onClick={() => setTab(pending ? "approve" : "plan")} style={{ marginTop: 14, background: "#FFD701", color: "#0E0E0E", border: 0, borderRadius: 12, padding: "11px 18px", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>{pending ? "Review posts" : "See the plan"}</button>}
         </header>
 
         <nav style={{ display: "flex", gap: 6, overflowX: "auto", whiteSpace: "nowrap", WebkitOverflowScrolling: "touch", scrollbarWidth: "none", background: "#E8E6DF", padding: 4, borderRadius: 12, marginBottom: 16 }}>
-          {([["overview", "Overview"], ["approve", `Approve posts${pending ? ` (${pending})` : ""}`], ...(plan ? [["plan", plan.client_status ? "Next week's plan" : "Next week's plan (new)"] as const] : []), ["ask", "Ask us"], ["leads", "New contacts"], ["reports", "Monthly reports"]] as const).map(([id, l]) => (
+          {([["overview", "Overview"], ["approve", `Approve posts${pending ? ` (${pending})` : ""}`], ...(plan ? [["plan", plan.client_status ? planName : `${planName} (new)`] as const] : []), ...(data.feed ? [["feed", "Your feed"] as const] : []), ["ask", "Ask us"], ["leads", "New contacts"], ["reports", "Monthly reports"]] as const).map(([id, l]) => (
             <button key={id} type="button" onClick={() => setTab(id)} style={{ flex: "0 0 auto", border: 0, borderRadius: 9, padding: "9px 14px", fontWeight: 600, fontSize: 13, cursor: "pointer", background: tab === id ? "#0E0E0E" : "transparent", color: tab === id ? "#fff" : "#0E0E0E" }}>{l}</button>
           ))}
         </nav>
 
+        {(tab === "overview" || tab === "plan") && data.trends?.length ? <PortalTrends token={token} trends={data.trends} /> : null}
+
         {tab === "plan" && plan && (
-          <div style={{ display: "grid", gap: 12 }}>
-            <div style={{ background: "#fff", borderRadius: 16, padding: 16, border: "1px solid #E8E6DF" }}>
-              <p style={{ fontWeight: 700, margin: 0 }}>Your content plan for the week of {new Date(plan.week_of).toLocaleDateString("en-GB", { day: "numeric", month: "long" })}</p>
-              <p style={{ fontSize: 13, color: "#71717A", margin: "4px 0 0" }}>Read through the ideas. Approve the plan, or tell us what to change before we create the posts.</p>
-            </div>
-            {plan.posts.map((p, i) => (
-              <div key={i} style={{ background: "#fff", borderRadius: 16, padding: 16, border: "1px solid #E8E6DF" }}>
-                <p style={{ margin: 0, fontSize: 12, color: "#71717A" }}>{p.day} · {p.format}</p>
-                <p style={{ fontWeight: 700, margin: "6px 0" }}>{p.hook}</p>
-                <p style={{ whiteSpace: "pre-wrap", fontSize: 14, margin: 0 }}>{p.caption}</p>
-                <p style={{ fontSize: 13, color: "#71717A", margin: "8px 0 0" }}>Visual: {p.visual}</p>
-              </div>
-            ))}
-            <div style={{ background: "#fff", borderRadius: 16, padding: 16, border: "1px solid #E8E6DF" }}>
-              {plan.client_status ? <p style={{ margin: 0, fontWeight: 600 }}>{plan.client_status === "approved" ? "You approved this plan. Thank you!" : "We have your feedback and are updating the plan."}{plan.client_note ? ` Your note: ${plan.client_note}` : ""}</p> : <>
-                <textarea value={planNote} onChange={(e) => setPlanNote(e.target.value)} rows={3} maxLength={2000} placeholder="Anything to change? (optional when approving)" style={{ width: "100%", borderRadius: 10, border: "1px solid #E8E6DF", padding: 10, fontFamily: "inherit", fontSize: 14, boxSizing: "border-box" as const }} />
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
-                  {(["approved", "changes"] as const).map((st) => <button key={st} type="button" disabled={busy === "plan"} style={st === "approved" ? { background: "#FFD701", border: 0, borderRadius: 10, padding: "10px 18px", fontWeight: 700, cursor: "pointer" } : { background: "#fff", border: "1px solid #E8E6DF", borderRadius: 10, padding: "10px 18px", fontWeight: 600, cursor: "pointer" }} onClick={async () => { setBusy("plan"); try { await post("plan", { planId: plan.id, status: st, note: planNote }); setPlan({ ...plan, client_status: st, client_note: planNote }); } catch (e) { alert(e instanceof Error ? e.message : "Failed"); } finally { setBusy(null); } }}>{st === "approved" ? "Approve plan" : "Request changes"}</button>)}
-                </div></>}
-            </div>
-          </div>
+          <PortalPlan
+            plan={plan as unknown as PortalPlanData}
+            onReact={(index, reaction, note) => post("plan", { planId: plan.id, index, reaction, note })}
+            onDecide={async (status, note) => { await post("plan", { planId: plan.id, status, note }); setPlan({ ...plan, client_status: status, client_note: note }); }}
+          />
+        )}
+
+        {tab === "feed" && data.feed && (
+          <PortalFeed username={data.account.username} posts={posts as never} live={data.feed.live} onDecide={sendDecision} />
         )}
 
         {tab === "ask" && (

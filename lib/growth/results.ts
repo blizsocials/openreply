@@ -165,6 +165,10 @@ let lastRun = 0;
 export async function refreshResults() {
   if (Date.now() - lastRun < 20 * 3600000) return;
   lastRun = Date.now();
-  const rows = await prisma.$queryRaw<{ workspace_id: string; instagram_account_id: string }[]>`SELECT workspace_id, instagram_account_id FROM growth.hook_settings`;
+  // Every client, so Schedule can show each published post's results, plus any
+  // Production Suite client set up before its Instagram row (kept for safety).
+  const rows = await prisma.$queryRaw<{ workspace_id: string; instagram_account_id: string }[]>`
+    SELECT "workspaceId" AS workspace_id, id AS instagram_account_id FROM public."InstagramAccount"
+    UNION SELECT workspace_id, instagram_account_id FROM growth.hook_settings`;
   for (const r of rows) await pullResults(r.workspace_id, r.instagram_account_id).catch((e) => console.warn("[Results]", r.instagram_account_id, e instanceof Error ? e.message : e));
 }

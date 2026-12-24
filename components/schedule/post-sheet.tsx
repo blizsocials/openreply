@@ -123,6 +123,15 @@ export default function PostSheet({
             <p className="mb-3 rounded-xl bg-[#FFF1D6] px-3.5 py-3 text-[13px] leading-relaxed text-[#7A4A05]">{post.errorMessage}</p>
           )}
 
+          {post.status === "PUBLISHED" && post.results && (
+            <div className="mb-3 grid grid-cols-3 gap-2" aria-label="Results">
+              {([["Reach", post.results.reach], ["Views", post.results.views], ["Likes", post.results.likes], ["Comments", post.results.comments], ["Saves", post.results.saves], ["Shares", post.results.shares]] as const).filter(([, v]) => v != null).map(([k, v]) => (
+                <div key={k} className="rounded-xl bg-[#F4F3EF] px-3 py-2"><b className="block text-[17px] leading-tight" style={{ fontFamily: "var(--font-display)" }}>{Number(v).toLocaleString("en-NG")}</b><span className="text-[11px] font-semibold text-[#6B6A66]">{k}</span></div>
+              ))}
+              {post.results.fetchedAt && <p className="col-span-3 text-[11px] text-[#9A988F]">Instagram results, measured {new Date(post.results.fetchedAt).toLocaleDateString("en-NG", { day: "numeric", month: "short" })}. They update once a day.</p>}
+            </div>
+          )}
+          {post.status === "PUBLISHED" && !post.results && postPlatforms(post, channelOf).includes("instagram") && <p className="mb-3 text-[12px] text-[#6B6A66]">Instagram results show here within a day of posting.</p>}
           {post.approval?.status === "CHANGES" && (
             <p className="mb-3 rounded-xl bg-[#FDECEA] px-3.5 py-3 text-[13px] leading-relaxed text-[#5C1414]"><b>The client asked for changes.</b>{post.approval.note ? <> “{post.approval.note}”</> : null}</p>
           )}
