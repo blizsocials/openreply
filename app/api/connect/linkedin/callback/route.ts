@@ -27,6 +27,19 @@ export async function GET(request: NextRequest) {
     const t = await exchangeLinkedinCode(code, `${base}/api/connect/linkedin/callback`);
     const pages = await linkedinAdminPages(t.access_token);
     if (!pages.length) return back("linkedin=failed&reason=no_admin_page");
+    // Several Pages: let the person choose which ones to connect, rather than
+    // taking every Page they manage (some belong to other organisations).
+    if (pages.length > 1) {
+      const pending = encryptToken(JSON.stringify({
+        w: state.w, l: state.l ?? null, clientName, instagramAccountId,
+        t: { access_token: t.access_token, refresh_token: t.refresh_token ?? null, expires_in: t.expires_in },
+        pages: pages.map((p) => ({ id: p.id, name: p.name, vanity: p.vanity ?? null })),
+        exp: Date.now() + 15 * 60_000,
+      }));
+      const res = NextResponse.redirect(`${base}/connect/linkedin/choose`);
+      res.cookies.set("li_pending", pending, { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 900 });
+      return res;
+    }
     for (const p of pages) {
       const data = {
         name: p.name,
