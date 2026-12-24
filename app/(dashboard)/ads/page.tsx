@@ -13,6 +13,7 @@ import { PaidAdsReport } from "@/components/paid-ads-report";
 import type { AdAccount } from "@/lib/meta/ads";
 import type { ManagedCampaign, ScoredCreative } from "@/lib/meta/ads-tools";
 import type { Performance, Recommendation } from "@/lib/meta/ads-insights";
+import AdRules from "@/components/ads/ad-rules";
 
 const KEY = "bliz.adAccount";
 const TABS = [
@@ -23,6 +24,7 @@ const TABS = [
   ["promote", "Promote posts"],
   ["launch", "Bulk launch"],
   ["scores", "Creative scores"],
+  ["rules", "Rules"],
   ["alerts", "Alerts"],
   ["hygiene", "Rejections"],
   ["changes", "Change log"],
@@ -148,6 +150,8 @@ export default function AdsPage() {
         <Launch account={account} />
       ) : tab === "scores" ? (
         <Scores account={account} currency={acct?.currency} />
+      ) : tab === "rules" ? (
+        <AdRules account={account} currency={acct?.currency} />
       ) : tab === "alerts" ? (
         <Alerts />
       ) : tab === "hygiene" ? (

@@ -8,6 +8,7 @@ import { runUptimeWatch } from "@/lib/monitor/uptime";
 import { runPreflight } from "@/lib/publishing/preflight";
 import { closeStaleConnections } from "@/lib/db/janitor";
 import { runAdsMonitor } from "@/lib/meta/ads-tools";
+import { evaluateAdRules } from "@/lib/meta/ad-rules";
 import { runGrowthTick } from "@/lib/growth/tick";
 
 const worker = createDMWorker();
@@ -137,6 +138,9 @@ async function adsTick() {
   try {
     const r = await runAdsMonitor();
     if (r.raised) console.log("[Ads monitor]", r);
+    // Ads rules: suggest pauses for a person to approve (never pauses by itself).
+    const proposed = await evaluateAdRules().catch((e) => { console.error("[Ad rules] failed:", e instanceof Error ? e.message : e); return 0; });
+    if (proposed) console.log("[Ad rules] pauses suggested:", proposed);
   } catch (error) {
     console.error("[Ads monitor] failed:", error instanceof Error ? error.message : error);
   } finally {

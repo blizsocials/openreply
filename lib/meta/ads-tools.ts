@@ -56,7 +56,7 @@ export type ManagedAdSet = { id: string; name: string; status: string; effective
 export type ManagedCampaign = ManagedAdSet & { objective: string; adsets: ManagedAdSet[] };
 
 const RESULT_TYPES = ["omni_purchase", "purchase", "lead", "onsite_conversion.messaging_conversation_started_7d"];
-function results(actions?: { action_type: string; value: string }[]) {
+export function results(actions?: { action_type: string; value: string }[]) {
   if (!actions) return 0;
   for (const t of RESULT_TYPES) {
     const a = actions.find((x) => x.action_type === t);
@@ -272,7 +272,7 @@ export async function changeLog(workspaceId: string, accountId: string, days = 7
 
 type HourRow = { hourly_stats_aggregated_by_advertiser_time_zone: string; spend?: string; actions?: { action_type: string; value: string }[] };
 
-async function alertOnce(workspaceId: string, key: string, level: "WARNING" | "ERROR", message: string, payload: Record<string, unknown>) {
+export async function alertOnce(workspaceId: string, key: string, level: "WARNING" | "ERROR", message: string, payload: Record<string, unknown>) {
   const since = new Date(Date.now() - 6 * 3600 * 1000);
   const seen = await prisma.operationalEvent.findFirst({
     where: { workspaceId, source: "SYSTEM", createdAt: { gte: since }, payload: { path: ["key"], equals: key } },
