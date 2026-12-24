@@ -322,7 +322,6 @@ const PRESETS = [
   ["custom", "Other SMTP server", "Any provider's SMTP host, port, username and password."],
 ] as const;
 
-const POOL_TIP = "Tip: add several free senders that use the same from address (for example a Brevo, a Mailjet and a Resend account all sending as hello@yourdomain.com). When one reaches its daily limit, the next carries on, so a big list still goes out today.";
 
 function Senders() {
   const { data, error, reload } = useLoad<Sender[]>("/api/email/senders");
@@ -335,11 +334,6 @@ function Senders() {
   const inp = "h-9 rounded-lg border border-border px-2 text-sm";
   return (
     <div className="space-y-3">
-      <p className="rounded-xl border border-border bg-[#FFF8D6] p-3 text-xs">{POOL_TIP}</p>
-      <Box>
-        <p className="text-sm font-semibold">Cheapest way to send</p>
-        <p className="mt-1 text-sm text-muted">Start every client on a free Brevo account: 300 emails a day each, and the tool spreads bigger lists over several days by itself. When a client grows past that, switch them to Amazon SES at about ₦160 per 1,000 emails. Each client sends from their own domain, so their reputation stays theirs.</p>
-      </Box>
       {data && data.length > 0 && (() => {
         // Senders sharing a from address work as one pool: when one reaches its
         // daily limit the next carries on, and the rest goes out the next day.
@@ -350,7 +344,7 @@ function Senders() {
           <Box className="space-y-1">
             <p className="text-sm font-semibold">Daily sending capacity</p>
             {[...pools].map(([from, per]) => (
-              <p key={from} className="text-sm">{from}: <b>{per.toLocaleString("en-NG")} emails a day</b> across its senders. A list of 1,000 finishes {days(1000, per)}; 10,000 takes {days(10000, per)}. Add more free senders with this same from address to go faster.</p>
+              <p key={from} className="text-sm">{from}: <b>{per.toLocaleString("en-NG")} emails a day</b> across its senders. A list of 1,000 finishes {days(1000, per)}; 10,000 takes {days(10000, per)}.</p>
             ))}
           </Box>
         );
