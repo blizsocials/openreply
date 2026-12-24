@@ -11,7 +11,7 @@ import { useEffect, useState } from "react";
 
 type Post = {
   id: string;
-  instagramAccountId: string;
+  instagramAccountId: string | null;
   caption: string;
   mediaAssetIds: string[];
   mediaKind?: string;

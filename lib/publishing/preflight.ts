@@ -32,12 +32,12 @@ async function igGet<T>(path: string, token: string, params: Record<string, stri
   return data;
 }
 
-type Due = { id: string; instagramAccountId: string; mediaAssetIds: string[]; mediaKind: string; videoUrl: string | null; socialConnectionIds: string[]; platforms: string[]; scheduledAt: Date; errorMessage: string | null };
+type Due = { id: string; instagramAccountId: string | null; mediaAssetIds: string[]; mediaKind: string; videoUrl: string | null; socialConnectionIds: string[]; platforms: string[]; scheduledAt: Date; errorMessage: string | null };
 
 /** Returns the problems found for one post, in plain words. */
 async function checkPost(post: Due, accountProblem: Map<string, string | null>, scheduledPerAccount: Map<string, number>): Promise<string[]> {
   const problems: string[] = [];
-  const accountIssue = accountProblem.get(post.instagramAccountId);
+  const accountIssue = post.instagramAccountId ? accountProblem.get(post.instagramAccountId) : null;
   if (accountIssue) problems.push(accountIssue);
 
   if (post.mediaKind === "REEL") {
@@ -69,7 +69,7 @@ async function checkPost(post: Due, accountProblem: Map<string, string | null>, 
     }
   }
 
-  const planned = scheduledPerAccount.get(post.instagramAccountId) ?? 0;
+  const planned = post.instagramAccountId ? scheduledPerAccount.get(post.instagramAccountId) ?? 0 : 0;
   if (post.platforms.includes("instagram") && planned > IG_DAILY_LIMIT)
     problems.push(`More than ${IG_DAILY_LIMIT} Instagram posts are planned for this account within 24 hours; Instagram will refuse the extra ones.`);
   return problems;
@@ -86,7 +86,7 @@ export async function runPreflight(): Promise<{ checked: number; flagged: number
   // One login check per Instagram account, not per post.
   const accountProblem = new Map<string, string | null>();
   const scheduledPerAccount = new Map<string, number>();
-  for (const p of due) scheduledPerAccount.set(p.instagramAccountId, (scheduledPerAccount.get(p.instagramAccountId) ?? 0) + 1);
+  for (const p of due) if (p.instagramAccountId) scheduledPerAccount.set(p.instagramAccountId, (scheduledPerAccount.get(p.instagramAccountId) ?? 0) + 1);
   for (const accountId of scheduledPerAccount.keys()) {
     const account = await prisma.instagramAccount.findUnique({ where: { id: accountId }, select: { instagramId: true, accessToken: true } });
     if (!account) {

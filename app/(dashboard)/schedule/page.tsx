@@ -18,7 +18,7 @@ type Account = { id: string; username: string; name?: string | null };
 type Upload = { id: string; url: string; preview: string };
 type Post = {
   id: string;
-  instagramAccountId: string;
+  instagramAccountId: string | null;
   caption: string;
   mediaAssetIds: string[];
   mediaKind?: string;
@@ -26,6 +26,7 @@ type Post = {
   platforms?: string[];
   socialConnectionIds?: string[];
   facebookPostId?: string | null;
+  externalPostIds?: Record<string, string> | null;
   coverAssetId?: string | null;
   status: string;
   permalink: string | null;
@@ -134,6 +135,7 @@ export default function SchedulePage() {
       .then((p) => {
         const list: Account[] = p?.data?.instagramAccounts ?? [];
         setAccounts(list);
+        if (!list.length) setToInstagram(false);
         const saved = readClient();
         const pick = saved && list.some((a) => a.id === saved) ? saved : list[0]?.id;
         if (pick) setAccountId((cur) => cur || pick);
@@ -165,6 +167,16 @@ export default function SchedulePage() {
 
   const account = accounts.find((a) => a.id === accountId);
   const usernameOf = useMemo(() => new Map(accounts.map((a) => [a.id, a.username])), [accounts]);
+  const channelOf = useMemo(() => new Map(channels.map((c) => [c.id, c])), [channels]);
+  // The name shown in the preview: the Instagram handle, or the first other channel chosen.
+  const firstChosen = chosenChannels.map((id) => channelOf.get(id)).find(Boolean);
+  const previewName = (toInstagram || toFacebook ? account?.username : undefined) ?? firstChosen?.name ?? account?.username ?? "account";
+  const whoOf = (p: Post) => {
+    const handle = p.instagramAccountId ? usernameOf.get(p.instagramAccountId) : undefined;
+    if (handle) return `@${handle}`;
+    const c = (p.socialConnectionIds ?? []).map((id) => channelOf.get(id)).find(Boolean);
+    return c?.name ?? "Client";
+  };
 
   async function onFiles(files: FileList | null) {
     if (!files?.length) return;
@@ -230,7 +242,7 @@ export default function SchedulePage() {
   async function schedule(now: boolean) {
     setError(null);
     setNotice(null);
-    if (!accountId) return setError("Choose a client account");
+    if ((toInstagram || toFacebook) && !account) return setError(accounts.length ? "Choose a client account" : "This workspace has no Instagram account yet. Untick Instagram and Facebook to post to its other channels.");
     const liOnly = !toInstagram && !toFacebook && chosenChannels.length > 0 && chosenChannels.every((id) => ["linkedin", "telegram"].includes(channels.find((c) => c.id === id)?.platform ?? ""));
     if (kind === "IMAGE" && !uploads.length && !(liOnly && caption.trim())) return setError(liOnly ? "Write the post text" : "Add at least one image");
     if (kind === "REEL" && !video) return setError("Upload a video first");
@@ -248,7 +260,7 @@ export default function SchedulePage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          instagramAccountId: accountId,
+          instagramAccountId: account ? accountId : null,
           caption,
           mediaAssetIds: kind === "IMAGE" ? uploads.map((u) => u.id) : [],
           mediaKind: kind,
@@ -301,8 +313,8 @@ export default function SchedulePage() {
             <div>
               <p className="mb-1.5 text-xs font-semibold text-[#444]">Post to</p>
               <div className="flex flex-wrap items-center gap-2">
-                <IconToggle id="instagram" title="Instagram" on={toInstagram} onClick={() => setToInstagram((v) => !v)} />
-                <IconToggle id="facebook" title="Facebook Page" on={toFacebook} onClick={() => setToFacebook((v) => !v)} />
+                <IconToggle id="instagram" title={accounts.length ? "Instagram" : "No Instagram account connected"} disabled={!accounts.length} on={toInstagram} onClick={() => setToInstagram((v) => !v)} />
+                <IconToggle id="facebook" title={accounts.length ? "Facebook Page" : "No Instagram account connected"} disabled={!accounts.length} on={toFacebook} onClick={() => setToFacebook((v) => !v)} />
                 {channels
                   .filter((c) => !c.instagramAccountId || c.instagramAccountId === accountId)
                   .map((c) => (
@@ -472,9 +484,9 @@ export default function SchedulePage() {
             <div className="rounded-[26px] bg-white overflow-hidden text-[#121212]">
               <div className="flex items-center gap-2 px-3 py-3">
                 <span className="h-8 w-8 rounded-full flex items-center justify-center text-xs font-bold" style={{ background: YELLOW }}>
-                  {(account?.username ?? "?").slice(0, 2).toUpperCase()}
+                  {previewName.slice(0, 2).toUpperCase()}
                 </span>
-                <span className="text-sm font-semibold">{account?.username ?? "account"}</span>
+                <span className="text-sm font-semibold">{previewName}</span>
               </div>
               <div className="aspect-[4/5] flex items-center justify-center" style={{ background: "linear-gradient(135deg,#FFE97A,#FFD701 55%,#F4B400)" }}>
                 {kind === "REEL" && cover ? (
@@ -491,7 +503,7 @@ export default function SchedulePage() {
               </div>
               {uploads.length > 1 && <p className="text-center text-xs text-[#5A5A5A] pt-2">1 of {uploads.length}</p>}
               <p className="px-3 py-3 text-sm whitespace-pre-line line-clamp-6">
-                <b>{account?.username ?? "account"}</b> {caption || "Your caption"}
+                <b>{previewName}</b> {caption || "Your caption"}
               </p>
             </div>
           </div>
@@ -506,7 +518,7 @@ export default function SchedulePage() {
         <h2 className="text-lg font-semibold">Upcoming</h2>
         {upcoming.length === 0 && <p className="text-sm text-muted">Nothing scheduled yet.</p>}
         {upcoming.map((p) => (
-          <PostRow key={p.id} post={p} username={usernameOf.get(p.instagramAccountId)} onCancel={p.status === "SCHEDULED" ? () => void cancel(p.id) : undefined} />
+          <PostRow key={p.id} post={p} who={whoOf(p)} channelOf={channelOf} onCancel={p.status === "SCHEDULED" ? () => void cancel(p.id) : undefined} />
         ))}
       </section>
 
@@ -514,7 +526,7 @@ export default function SchedulePage() {
         <h2 className="text-lg font-semibold">Published and failed</h2>
         {done.length === 0 && <p className="text-sm text-muted">No posts yet.</p>}
         {done.map((p) => (
-          <PostRow key={p.id} post={p} username={usernameOf.get(p.instagramAccountId)} onCancel={p.status === "FAILED" ? () => void cancel(p.id) : undefined} onRetry={p.status === "FAILED" ? () => void retry(p.id) : undefined} />
+          <PostRow key={p.id} post={p} who={whoOf(p)} channelOf={channelOf} onCancel={p.status === "FAILED" ? () => void cancel(p.id) : undefined} onRetry={p.status === "FAILED" ? () => void retry(p.id) : undefined} />
         ))}
       </section>
     </div>
@@ -538,7 +550,22 @@ function IconToggle({ id, title, on, onClick, disabled }: { id: "instagram" | "f
   );
 }
 
-function PostRow({ post, username, onCancel, onRetry }: { post: Post; username?: string; onCancel?: () => void; onRetry?: () => void }) {
+type Channel = { id: string; name: string; platform: string };
+
+/** A link to the published post on each platform that gives one. */
+function postLinks(post: Post, channelOf: Map<string, Channel>): Array<{ href: string; label: string }> {
+  const links: Array<{ href: string; label: string }> = [];
+  if (post.permalink) links.push({ href: post.permalink, label: "View on Instagram" });
+  for (const [connectionId, externalId] of Object.entries(post.externalPostIds ?? {})) {
+    const platform = channelOf.get(connectionId)?.platform;
+    if (!externalId) continue;
+    if (platform === "linkedin") links.push({ href: `https://www.linkedin.com/feed/update/${externalId}/`, label: "View on LinkedIn" });
+    if (platform === "youtube") links.push({ href: `https://youtu.be/${externalId}`, label: "View on YouTube" });
+  }
+  return links;
+}
+
+function PostRow({ post, who, channelOf, onCancel, onRetry }: { post: Post; who: string; channelOf: Map<string, Channel>; onCancel?: () => void; onRetry?: () => void }) {
   const s = STATUS_STYLE[post.status] ?? STATUS_STYLE.SCHEDULED;
   return (
     <div className="flex flex-wrap items-center gap-4 border-t border-border pt-3">
@@ -546,21 +573,23 @@ function PostRow({ post, username, onCancel, onRetry }: { post: Post; username?:
         // eslint-disable-next-line @next/next/no-img-element
         <img src={`/api/media/${post.mediaAssetIds[0]}`} alt="" className="h-14 w-14 rounded-lg object-cover" />
       ) : (
-        <span className="h-14 w-14 rounded-lg flex items-center justify-center text-xs font-bold" style={{ background: BLACK, color: YELLOW }}>Reel</span>
+        <span className="h-14 w-14 rounded-lg flex items-center justify-center text-xs font-bold" style={{ background: BLACK, color: YELLOW }}>{post.mediaKind === "REEL" ? "Reel" : "Text"}</span>
       )}
       <div className="flex flex-col min-w-0" style={{ flex: "1 1 220px" }}>
         <span className="flex flex-wrap items-center gap-1.5 text-sm font-semibold">
-          @{username ?? "account"} · {new Date(post.scheduledAt).toLocaleString()}
+          {who} · {new Date(post.scheduledAt).toLocaleString()}
           {(post.platforms ?? []).map((p) => <PlatformIcon key={p} id={p === "facebook" ? "facebook" : "instagram"} size={16} />)}
-          {(post.socialConnectionIds?.length ?? 0) > 0 && <PlatformIcon id="youtube" size={16} />}
+          {[...new Set((post.socialConnectionIds ?? []).map((id) => channelOf.get(id)?.platform).filter((pl): pl is "youtube" | "tiktok" | "linkedin" | "telegram" => pl === "youtube" || pl === "tiktok" || pl === "linkedin" || pl === "telegram"))].map((pl) => (
+            <PlatformIcon key={pl} id={pl} size={16} />
+          ))}
         </span>
         <span className="text-sm text-muted truncate">{post.caption || "No caption"}{post.mediaAssetIds.length > 1 ? ` · carousel of ${post.mediaAssetIds.length}` : ""}</span>
         {post.errorMessage && <span className="text-xs font-semibold" style={{ color: post.errorMessage.startsWith("Needs attention") ? "#9A5B00" : "#B42318" }}>{post.status === "FAILED" ? plainReason(post.errorMessage) : post.errorMessage}</span>}
       </div>
       <span className="rounded-full px-3 py-1 text-xs font-bold" style={{ background: s.bg, color: s.fg }}>{s.label}</span>
-      {post.permalink && (
-        <a href={post.permalink} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold underline">View on Instagram</a>
-      )}
+      {postLinks(post, channelOf).map((l) => (
+        <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold underline">{l.label}</a>
+      ))}
       {onRetry && (
         <button type="button" onClick={onRetry} className="rounded-full px-3 py-1 text-xs font-bold" style={{ background: BLACK, color: YELLOW }}>
           Retry now

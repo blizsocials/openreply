@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
 }
 
 const createSchema = z.object({
-  instagramAccountId: z.string().min(1),
+  instagramAccountId: z.string().min(1).optional().nullable(),
   caption: z.string().max(3000).default(""),
   mediaAssetIds: z.array(z.string().min(1)).max(10).default([]),
   mediaKind: z.enum(["IMAGE", "REEL"]).default("IMAGE"),
@@ -38,11 +38,15 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: "Add at least one image and a time" }, { status: 400 });
   }
   const input = parsed.data;
-  const account = await prisma.instagramAccount.findFirst({
-    where: { id: input.instagramAccountId, workspaceId },
-    select: { id: true },
-  });
-  if (!account) return NextResponse.json({ success: false, error: "Account not found" }, { status: 404 });
+  // Instagram and Facebook post through the client's Instagram account. A
+  // client without one (LinkedIn only, say) posts to its other channels alone.
+  const account = input.instagramAccountId
+    ? await prisma.instagramAccount.findFirst({ where: { id: input.instagramAccountId, workspaceId }, select: { id: true } })
+    : null;
+  if (input.instagramAccountId && !account) return NextResponse.json({ success: false, error: "Account not found" }, { status: 404 });
+  if (!account && input.platforms.length) {
+    return NextResponse.json({ success: false, error: "Choose a client with Instagram connected, or untick Instagram and Facebook" }, { status: 400 });
+  }
   if (input.platforms.length === 0 && input.socialConnectionIds.length === 0) {
     return NextResponse.json({ success: false, error: "Choose at least one place to post" }, { status: 400 });
   }
@@ -79,7 +83,7 @@ export async function POST(request: NextRequest) {
   const post = await prisma.scheduledPost.create({
     data: {
       workspaceId,
-      instagramAccountId: account.id,
+      instagramAccountId: account?.id ?? null,
       caption: input.caption,
       mediaAssetIds: input.mediaAssetIds,
       platforms: input.platforms,
@@ -90,7 +94,7 @@ export async function POST(request: NextRequest) {
       scheduledAt: new Date(input.scheduledAt),
     },
   });
-  if (input.draftId) {
+  if (input.draftId && account) {
     // Ties the Production Suite draft to this post, so its results are tagged
     // with the exact hook type rather than matched by caption.
     await prisma.$executeRaw`UPDATE growth.hook_drafts SET scheduled_post_id=${post.id} WHERE id=${input.draftId}::uuid AND workspace_id=${workspaceId} AND instagram_account_id=${account.id}`.catch(() => 0);

@@ -10,7 +10,7 @@ import { PlatformIcon } from "@/components/platform-icon";
 
 type Post = {
   id: string;
-  instagramAccountId: string;
+  instagramAccountId: string | null;
   caption: string;
   mediaAssetIds: string[];
   mediaKind?: string;
@@ -97,7 +97,7 @@ export default function ContentCalendar({ posts, usernameOf, onlyAccount }: { po
                         )}
                         <span className="min-w-0 flex-1 truncate">
                           {new Date(p.scheduledAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                          {allClients ? ` @${usernameOf.get(p.instagramAccountId) ?? ""}` : ""}
+                          {allClients ? ` @${(p.instagramAccountId ? usernameOf.get(p.instagramAccountId) : undefined) ?? ""}` : ""}
                         </span>
                         {(p.platforms ?? []).map((pl) => <PlatformIcon key={pl} id={pl === "facebook" ? "facebook" : "instagram"} size={10} />)}
                         {(p.socialConnectionIds?.length ?? 0) > 0 && <PlatformIcon id="youtube" size={10} />}
@@ -116,7 +116,7 @@ export default function ContentCalendar({ posts, usernameOf, onlyAccount }: { po
           <div className="w-full max-w-md rounded-2xl bg-surface p-5 flex flex-col gap-3" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="text-sm font-bold">@{usernameOf.get(open.instagramAccountId) ?? "account"}</div>
+                <div className="text-sm font-bold">@{(open.instagramAccountId ? usernameOf.get(open.instagramAccountId) : undefined) ?? "account"}</div>
                 <div className="text-xs text-muted">{new Date(open.scheduledAt).toLocaleString("en-GB", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}</div>
               </div>
               <button type="button" onClick={() => setOpen(null)} aria-label="Close" className="text-lg">×</button>

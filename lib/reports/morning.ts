@@ -32,7 +32,7 @@ export async function morningBrief(workspaceId: string) {
     if (r.sold_out) todo.push(`Rewards, ${r.title}: every prize is gone. New customers are being turned away, so add stock or end the campaign.`);
     if (r.in_review_hours && r.in_review_hours >= 24) todo.push(`Rewards, ${r.title}: the client has not approved it for ${r.in_review_hours} hours. Chase them.`);
   }
-  if (failed.length) todo.push(`${failed.length} post${failed.length > 1 ? "s" : ""} failed to publish in the last day (${[...new Set(failed.map((f) => "@" + (name.get(f.instagramAccountId) ?? "client")))].join(", ")}). Open Schedule and fix them.`);
+  if (failed.length) todo.push(`${failed.length} post${failed.length > 1 ? "s" : ""} failed to publish in the last day (${[...new Set(failed.map((f) => (f.instagramAccountId && name.get(f.instagramAccountId) ? "@" + name.get(f.instagramAccountId) : "a client")))].join(", ")}). Open Schedule and fix them.`);
   if (approvals) todo.push(`${approvals} post${approvals > 1 ? "s are" : " is"} waiting for client approval in the portal.`);
   lines.push(todo.length ? "NEEDS YOU TODAY" : "Nothing needs you this morning. Everything is running.");
   todo.forEach((t, i) => lines.push(`${i + 1}. ${t}`));

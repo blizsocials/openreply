@@ -92,11 +92,13 @@ async function publishToFacebook(accessToken: string, urls: string[], caption: s
 async function publishOne(postId: string) {
   const post = await prisma.scheduledPost.findUnique({ where: { id: postId } });
   if (!post) return;
-  const account = await prisma.instagramAccount.findUnique({ where: { id: post.instagramAccountId } });
-  if (!account) throw new Error("Instagram account is no longer connected");
-
-  const token = decryptToken(account.accessToken);
   const platforms: string[] = post.platforms ?? [];
+  // Instagram and Facebook need the client's Instagram account; a client with
+  // none (LinkedIn only, say) posts to its other channels alone.
+  const account = post.instagramAccountId ? await prisma.instagramAccount.findUnique({ where: { id: post.instagramAccountId } }) : null;
+  const needsMeta = platforms.includes("instagram") || platforms.includes("facebook");
+  if (needsMeta && !account) throw new Error("Instagram account is no longer connected");
+  const token = account ? decryptToken(account.accessToken) : "";
 
   // Other platforms (YouTube now). Each finished id is recorded so a retry
   // never uploads twice.
@@ -154,6 +156,7 @@ async function publishOne(postId: string) {
     });
     return;
   }
+  if (!account) throw new Error("Instagram account is no longer connected");
   const ig = account.instagramId;
   const urls = post.mediaAssetIds.map((id: string) => `${getBaseUrl()}/api/media/${id}`);
 
@@ -288,6 +291,7 @@ export async function prepareUpcomingReels(): Promise<number> {
     const key = reelKey(post);
     if (post.igContainerId && post.igContainerKey === key) continue;
     try {
+      if (!post.instagramAccountId) continue;
       const account = await prisma.instagramAccount.findUnique({ where: { id: post.instagramAccountId } });
       if (!account) continue;
       const container = await graph<{ id: string }>("POST", `${account.instagramId}/media`, decryptToken(account.accessToken), reelParams(post));
@@ -388,9 +392,10 @@ export async function publishDuePosts(): Promise<{ published: number; failed: nu
   // never makes another client's post late.
   const lanes = new Map<string, Array<{ id: string; attempts: number }>>();
   for (const d of due) {
-    const lane = lanes.get(d.instagramAccountId) ?? [];
+    const key = d.instagramAccountId ?? `post:${d.id}`;
+    const lane = lanes.get(key) ?? [];
     lane.push(d);
-    lanes.set(d.instagramAccountId, lane);
+    lanes.set(key, lane);
   }
   const queue = [...lanes.values()];
   let published = 0;

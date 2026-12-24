@@ -483,7 +483,8 @@ model MediaAsset {
 model ScheduledPost {
   id                 String    @id @default(cuid())
   workspaceId        String
-  instagramAccountId String
+  /// Empty for a client with no Instagram account (posts go only to its other channels, e.g. LinkedIn).
+  instagramAccountId String?
   caption            String    @default("")
   mediaAssetIds      String[]
   platforms          String[]  @default(["instagram"])
