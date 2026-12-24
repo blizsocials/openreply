@@ -591,6 +591,35 @@ export default function Composer({
         <input ref={coverInput} type="file" accept="image/*" hidden onChange={(e) => { void addCover(e.target.files?.[0]); e.target.value = ""; }} />
       </section>
 
+      {chosenDests.some((d) => d.platform === "instagram") && formatFor(settings, "instagram") !== "STORY" && (
+        <section aria-labelledby="trial-reel-title">
+          <div className="mb-2.5 flex flex-wrap items-center gap-2">
+            <h3 id="trial-reel-title" className="text-[12px] font-bold text-[#444]">Instagram trial reel</h3>
+            <span className="text-[11.5px] text-[#6B6A66]">Shown to people who do not follow you first, to test it</span>
+          </div>
+          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Instagram trial reel">
+            {([[undefined, "Normal reel"], ["SS_PERFORMANCE", "Trial, share if it does well"], ["MANUAL", "Trial, we decide"]] as const).map(([v, label]) => {
+              const on = (settings.instagram?.trial ?? undefined) === v;
+              const blocked = !video && v !== undefined;
+              return (
+                <button key={label} type="button" role="radio" aria-checked={on} disabled={blocked} onClick={() => patch((x) => { x.instagram = { ...(x.instagram ?? {}), trial: v }; })} className="min-h-[40px] rounded-full border px-3.5 text-[13px] font-semibold disabled:cursor-not-allowed disabled:opacity-45" style={on ? { background: "#0E0E0E", color: "#fff", borderColor: "#0E0E0E" } : { background: "#fff", borderColor: "#E4E1D8" }}>
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-1.5 text-[12px] text-[#6B6A66]">
+            {!video
+              ? "Add a video above to post it as a trial reel. Photos and carousels cannot be trials."
+              : settings.instagram?.trial === "SS_PERFORMANCE"
+                ? "Instagram shows it to non-followers first and shares it with your followers on its own if it performs well."
+                : settings.instagram?.trial === "MANUAL"
+                  ? "Instagram shows it to non-followers only. Check it in the Instagram app after a day or two and press Share to profile if it did well."
+                  : "Posts as a normal Reel to your followers and beyond."}
+          </p>
+        </section>
+      )}
+
       <section>
         <div className="mb-2.5 flex items-center gap-2">
           <h3 className="text-[12px] font-bold text-[#444]">Caption</h3>
@@ -825,28 +854,6 @@ export default function Composer({
                   className={`${field} font-normal`}
                 />
               </label>
-              {video && (
-                <div className="flex flex-col gap-1.5 text-[12px] font-bold text-[#444]">
-                  <span className="flex justify-between gap-3">Trial reel <span className="text-right font-medium text-[#9A988F]">Shown to non-followers first, to test it</span></span>
-                  <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Trial reel">
-                    {([[undefined, "Normal reel"], ["SS_PERFORMANCE", "Trial, share if it does well"], ["MANUAL", "Trial, we decide"]] as const).map(([v, label]) => {
-                      const on = (settings.instagram?.trial ?? undefined) === v;
-                      return (
-                        <button key={label} type="button" role="radio" aria-checked={on} onClick={() => patch((x) => { x.instagram = { ...(x.instagram ?? {}), trial: v }; })} className="rounded-full border px-3 py-1.5 text-[12px] font-semibold" style={on ? { background: "#0E0E0E", color: "#fff", borderColor: "#0E0E0E" } : { background: "#fff", borderColor: "#E4E1D8" }}>
-                          {label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {settings.instagram?.trial && (
-                    <span className="font-medium text-[#6B6A66]">
-                      {settings.instagram.trial === "SS_PERFORMANCE"
-                        ? "Instagram shows it to non-followers first and shares it with your followers on its own if it performs well."
-                        : "Instagram shows it to non-followers only. Check it in the Instagram app after a day or two and press Share to profile if it did well."}
-                    </span>
-                  )}
-                </div>
-              )}
               <div className="flex flex-col gap-1.5 text-[12px] font-bold text-[#444]">
                 <span className="flex justify-between gap-3">Cover options for the client <span className="text-right font-medium text-[#9A988F]">They pick one in their portal feed</span></span>
                 {settings.instagram?.coverByClient && <span className="font-semibold text-[#1F7A3A]">The client chose the {video ? "cover" : "picture"} in their portal.</span>}
