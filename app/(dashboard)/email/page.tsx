@@ -11,7 +11,7 @@ import { api, Box, ClientSelect, Ghost, Msg, Stat, Tabs, useClients, useLoad, wh
 import { type Block, renderEmail } from "@/lib/growth/email-render";
 
 type Campaign = { id: string; name: string; subject: string; preheader: string; status: string; instagramAccountId: string | null; senderId: string | null; audienceTags: string[]; blocks: Block[]; total: number; sent: number; failed: number; opens: number; clicks: number; unsubscribes: number; scheduledAt: string | null; sentAt: string | null; createdAt: string };
-type Sender = { id: string; label: string; fromName: string; fromEmail: string; provider: string; dailyLimit: number; sentToday: number; sentDay: string };
+type Sender = { id: string; label: string; fromName: string; fromEmail: string; provider: string; dailyLimit: number; sentToday: number; sentDay: string; instagramAccountId: string | null };
 const TABS = [["campaigns", "Campaigns"], ["templates", "Templates"], ["senders", "Sending setup"], ["forms", "Signup forms"]] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -243,8 +243,8 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
       <div className="grid gap-3 lg:grid-cols-[1fr_420px]">
         <div className="space-y-3">
           <Box className="grid gap-2 sm:grid-cols-2">
-            <label className="text-xs font-semibold">From<select disabled={!draft} value={c.senderId ?? ""} onChange={(e) => set({ senderId: e.target.value || null })} className="mt-1 h-9 w-full rounded-lg border border-border px-2 text-sm font-normal"><option value="">Choose a sender…</option>{senders?.map((s) => <option key={s.id} value={s.id}>{s.fromName} &lt;{s.fromEmail}&gt;</option>)}</select></label>
-            <label className="text-xs font-semibold">Client list<ClientSelect clients={clients} value={c.instagramAccountId ?? ""} onChange={(v) => set({ instagramAccountId: v || null })} all="All contacts" /></label>
+            <label className="text-xs font-semibold">From<select disabled={!draft} value={c.senderId ?? ""} onChange={(e) => set({ senderId: e.target.value || null })} className="mt-1 h-9 w-full rounded-lg border border-border px-2 text-sm font-normal"><option value="">Choose a sender…</option>{senders?.filter((s) => (s.instagramAccountId ?? null) === (c.instagramAccountId ?? null)).map((s) => <option key={s.id} value={s.id}>{s.fromName} &lt;{s.fromEmail}&gt;</option>)}</select></label>
+            <label className="text-xs font-semibold">Client list<ClientSelect clients={clients} value={c.instagramAccountId ?? ""} onChange={(v) => set({ instagramAccountId: v || null, ...(senders?.find((s) => s.id === c.senderId)?.instagramAccountId === (v || null) ? {} : { senderId: null }) })} all="All contacts" /></label>
             <label className="text-xs font-semibold sm:col-span-2">Subject line<input disabled={!draft} value={c.subject} onChange={(e) => set({ subject: e.target.value })} placeholder="e.g. {{first_name}}, your December offer is here" className="mt-1 h-9 w-full rounded-lg border border-border px-2 text-sm font-normal" /></label>
             <label className="text-xs font-semibold sm:col-span-2">Preview text (shows next to the subject in the inbox)<input disabled={!draft} value={c.preheader} onChange={(e) => set({ preheader: e.target.value })} className="mt-1 h-9 w-full rounded-lg border border-border px-2 text-sm font-normal" /></label>
             <div className="sm:col-span-2">
@@ -369,7 +369,7 @@ function Senders() {
           <input className={inp} placeholder="From email (on a verified domain)" value={f.fromEmail} onChange={(e) => setF({ ...f, fromEmail: e.target.value })} />
           <input className={inp} placeholder="Reply-to (optional)" value={f.replyTo} onChange={(e) => setF({ ...f, replyTo: e.target.value })} />
           <input className={inp} placeholder="Daily limit (leave empty for the plan's limit)" value={f.dailyLimit} onChange={(e) => setF({ ...f, dailyLimit: e.target.value })} />
-          <ClientSelect clients={clients} value={f.instagramAccountId} onChange={(v) => setF({ ...f, instagramAccountId: v })} all="For any client" />
+          <ClientSelect clients={clients} value={f.instagramAccountId} onChange={(v) => setF({ ...f, instagramAccountId: v })} all="Not tied to a client" />
           <input className={inp} placeholder="Send a test to (your email)" value={f.test} onChange={(e) => setF({ ...f, test: e.target.value })} />
         </div>
         <div className="flex items-center gap-2">

@@ -39,6 +39,11 @@ export async function queueCampaign(workspaceId: string, campaignId: string, sch
   const c = await prisma.emailCampaign.findFirst({ where: { id: campaignId, workspaceId } });
   if (!c) throw new Error("Campaign not found");
   if (!c.senderId) throw new Error("Choose who the email comes from");
+  // Each client sends only through its own senders, so one client's list or
+  // reputation can never touch another client's (or Blizsocials') domain.
+  const owner = await prisma.emailSender.findFirst({ where: { id: c.senderId, workspaceId }, select: { instagramAccountId: true } });
+  if (!owner) throw new Error("That sender no longer exists. Choose another.");
+  if ((owner.instagramAccountId ?? null) !== (c.instagramAccountId ?? null)) throw new Error("This sender belongs to a different client. Choose one of this client's own senders.");
   if (!c.subject.trim()) throw new Error("Add a subject line");
   if (!Array.isArray(c.blocks) || !(c.blocks as unknown[]).length) throw new Error("The email is empty");
   const contacts = await prisma.contact.findMany({
@@ -76,7 +81,7 @@ export async function processEmailQueue() {
     // sending as one address), so a big list goes out today instead of over several days.
     let sender = chosen;
     if (!roomOf(chosen)) {
-      const pool = await prisma.emailSender.findMany({ where: { workspaceId: c.workspaceId, fromEmail: chosen.fromEmail, id: { not: chosen.id } }, orderBy: { createdAt: "asc" } });
+      const pool = await prisma.emailSender.findMany({ where: { workspaceId: c.workspaceId, fromEmail: chosen.fromEmail, instagramAccountId: chosen.instagramAccountId, id: { not: chosen.id } }, orderBy: { createdAt: "asc" } });
       sender = pool.find((x) => roomOf(x) > 0) ?? chosen;
     }
     const usedToday = sender.sentDay === day ? sender.sentToday : 0;
