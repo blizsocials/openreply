@@ -4,6 +4,8 @@ import { aiReady } from "@/lib/growth/ai";
 import { STRATEGIST_PICKS } from "@/lib/growth/campaign-picks";
 import { CAMPAIGN_STATUSES, campaignPosts, monthLabel, nextMonthKey, suggestCampaigns, type Campaign } from "@/lib/growth/campaigns";
 import { bad, ok, withWorkspace } from "@/lib/growth/http";
+import { getCurrentUserId } from "@/lib/auth";
+import { createRewardsDraft } from "@/lib/growth/campaign-rewards";
 
 export const dynamic = "force-dynamic";
 // Three campaigns with twelve posts each take the AI a while.
@@ -36,7 +38,8 @@ export async function GET(req: NextRequest) {
       ORDER BY created_at DESC LIMIT 30`;
     const picks = picksFor(acc, month).map((p) => {
       const saved = rows.find((r) => r.pick_key === p.key);
-      return { key: p.key, campaign: p.campaign, id: saved?.id ?? null, status: saved?.status ?? "suggested", plan_id: saved?.plan_id ?? null };
+      const campaign = saved?.campaign?.rewardsCampaignId ? { ...p.campaign, rewardsCampaignId: saved.campaign.rewardsCampaignId } : p.campaign;
+      return { key: p.key, campaign, id: saved?.id ?? null, status: saved?.status ?? "suggested", plan_id: saved?.plan_id ?? null };
     });
     const ideas = rows.filter((r) => !r.pick_key).map((r) => ({ id: r.id, campaign: r.campaign, status: r.status, plan_id: r.plan_id, created_at: r.created_at }));
     return ok({ month, label: monthLabel(month), picks, ideas, aiReady: aiReady() });
@@ -86,6 +89,16 @@ export async function POST(req: NextRequest) {
         VALUES(${ws},${acc.id},${monthOf}::date,${brief},${JSON.stringify(posts)}::jsonb,'month') RETURNING id`;
       await prisma.$executeRaw`UPDATE growth.campaigns SET status='chosen', plan_id=${plan.id}::uuid, updated_at=now() WHERE id=${row.id}::uuid`;
       return ok({ planId: plan.id, posts: posts.length });
+    }
+
+    if (action === "rewards") {
+      if (!row.campaign.rewards) return bad("This campaign does not use a Rewards page.");
+      if (row.campaign.rewardsCampaignId) return bad("The Rewards page for this campaign already exists. Open Rewards to finish it.");
+      const userId = await getCurrentUserId();
+      if (!userId) return bad("Unauthorized", 401);
+      const rewardsId = await createRewardsDraft(ws, userId, acc, row.campaign.rewards);
+      await prisma.$executeRaw`UPDATE growth.campaigns SET campaign = campaign || jsonb_build_object('rewardsCampaignId', ${rewardsId}::text), updated_at=now() WHERE id=${row.id}::uuid`;
+      return ok({ rewardsCampaignId: rewardsId });
     }
 
     if (action === "status") {

@@ -15,6 +15,7 @@ type Campaign = {
   source: "strategist" | "ai"; name: string; bigIdea: string; whyNow: string; audience: string; freeForClient: string;
   mechanics: string[]; tools: { tool: string; setup: string }[]; kpis: { metric: string; target: string }[];
   weeks: { focus: string; posts: Post[] }[]; pitch: string; watchOut: string[];
+  rewards?: { type: string; title: string; copy: string; days: number; question?: string; options?: string[] }; rewardsCampaignId?: string;
 };
 type Item = { key?: string; id: string | null; campaign: Campaign; status: string; plan_id: string | null };
 type Data = { month: string; label: string; picks: Item[]; ideas: Item[]; aiReady: boolean };
@@ -47,6 +48,7 @@ export default function CampaignIdeasPage() {
       const r = await api<Record<string, unknown>>("/api/campaign-ideas", { client, month, action, ...body });
       if (action === "plan") setMsg(`Added ${r.posts} posts to Content plans as ${data?.label ?? "this month"}'s plan. Open Content plans to send it to the client or add it to Schedule.`);
       if (action === "suggest") setMsg(`${r.added} new campaign ideas are below.`);
+      if (action === "rewards") setMsg("The Rewards page is ready as a draft. Open Rewards to check the design, then publish it and copy its link.");
       reload();
     } catch (e) { setMsg(e instanceof Error ? e.message : "Something went wrong"); }
     finally { setBusy(""); }
@@ -88,14 +90,14 @@ export default function CampaignIdeasPage() {
         <Box><p className="text-sm text-muted">No campaigns for {data.label} yet. Press Get 3 new ideas, or wait: ideas for next month are written automatically from the 20th for every client with a brand voice.</p></Box>
       ) : (
         <div className="space-y-3">
-          {items.map((it) => <CampaignCard key={it.key ?? it.id} it={it} label={data.label} busy={busy} onPlan={() => act("plan", it.key ? { key: it.key } : { id: it.id }, `plan:${it.key ?? it.id}`)} onStatus={(s) => act("status", it.key ? { key: it.key, status: s } : { id: it.id, status: s }, `status:${it.key ?? it.id}`)} />)}
+          {items.map((it) => <CampaignCard key={it.key ?? it.id} it={it} label={data.label} busy={busy} onPlan={() => act("plan", it.key ? { key: it.key } : { id: it.id }, `plan:${it.key ?? it.id}`)} onStatus={(s) => act("status", it.key ? { key: it.key, status: s } : { id: it.id, status: s }, `status:${it.key ?? it.id}`)} onRewards={() => act("rewards", it.key ? { key: it.key } : { id: it.id }, `rewards:${it.key ?? it.id}`)} />)}
         </div>
       )}
     </div>
   );
 }
 
-function CampaignCard({ it, label, busy, onPlan, onStatus }: { it: Item; label: string; busy: string; onPlan: () => void; onStatus: (s: string) => void }) {
+function CampaignCard({ it, label, busy, onPlan, onStatus, onRewards }: { it: Item; label: string; busy: string; onPlan: () => void; onStatus: (s: string) => void; onRewards: () => void }) {
   const c = it.campaign;
   const [open, setOpen] = useState(c.source === "strategist" && it.status === "suggested");
   const [post, setPost] = useState<string | null>(null);
@@ -128,6 +130,26 @@ function CampaignCard({ it, label, busy, onPlan, onStatus }: { it: Item; label: 
           <Section title="How it runs">
             <ol className="space-y-1.5">{c.mechanics.map((m, i) => <li key={i} className="flex gap-2"><span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#0E0E0E] text-[11px] font-bold text-[#FFD701]">{i + 1}</span><span>{m}</span></li>)}</ol>
           </Section>
+
+          {c.rewards && (
+            <Section title="Rewards page">
+              <div className="rounded-xl border border-[#E8D9A0] bg-[#FFFBE6] p-3">
+                <p className="text-[12px] font-bold text-[#5C4600]">{c.rewards.type}, runs {c.rewards.days} days</p>
+                <p className="mt-1 font-bold">{c.rewards.title}</p>
+                <p className="mt-0.5 text-[13px] text-[#444]">{c.rewards.copy}</p>
+                {c.rewards.question && <p className="mt-1.5 text-[13px]"><b>Question:</b> {c.rewards.question}</p>}
+                {c.rewards.options?.length ? <p className="mt-1 text-[13px] text-[#444]">{c.rewards.options.join(", ")}</p> : null}
+                <div className="mt-2.5">
+                  {c.rewardsCampaignId ? (
+                    <Link href="/rewards" className="inline-flex min-h-[44px] items-center rounded-xl bg-[#0E0E0E] px-4 text-sm font-bold text-white">Open the draft in Rewards</Link>
+                  ) : (
+                    <Yellow disabled={!!busy} onClick={onRewards}>{busy === `rewards:${id}` ? "Setting up…" : "Set up in Rewards"}</Yellow>
+                  )}
+                </div>
+                <p className="mt-2 text-[12px] text-[#6B6A66]">Creates a draft for this client in Rewards with everything filled in. You check the design and publish it there; nothing goes public from here.</p>
+              </div>
+            </Section>
+          )}
 
           {c.tools.length > 0 && (
             <Section title="Set up in the tool">

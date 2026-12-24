@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/db/client", () => ({ prisma: {} }));
 
 import { STRATEGIST_PICKS } from "@/lib/growth/campaign-picks";
-import { campaignPosts, campaignPrompt, nextMonthKey, normaliseCampaigns } from "@/lib/growth/campaigns";
+import { campaignPosts, campaignPrompt, nextMonthKey, normaliseCampaigns, rewardsFrom } from "@/lib/growth/campaigns";
+import { rewardsConfig } from "@/lib/growth/campaign-rewards";
 
 describe("strategist picks", () => {
   for (const p of STRATEGIST_PICKS) {
@@ -18,6 +19,15 @@ describe("strategist picks", () => {
       expect(JSON.stringify(p.campaign)).not.toMatch(/[\u2013\u2014]/);
     });
   }
+
+  it("every strategist Rewards page passes the Rewards builder's own rules", () => {
+    for (const p of STRATEGIST_PICKS) {
+      expect(p.campaign.rewards, p.key).toBeTruthy();
+      const cfg = rewardsConfig(p.campaign.rewards!, "Blizsocials");
+      expect(cfg, p.key).not.toBeNull();
+      expect(cfg!.title).toBe(p.campaign.rewards!.title);
+    }
+  });
 
   it("matches the three own accounts and nothing else", () => {
     const find = (u: string) => STRATEGIST_PICKS.filter((p) => p.match.test(u)).map((p) => p.key);
@@ -35,6 +45,14 @@ describe("AI campaign ideas", () => {
     expect(out).toHaveLength(1);
     expect(out[0].name).toBe("Love Week , free");
     expect(campaignPosts(out[0]).map((p) => p.date)).toEqual(["2027-02-03"]);
+  });
+
+  it("reads an AI Rewards setup and refuses an incomplete one", () => {
+    expect(rewardsFrom({ type: "Spin wheel", title: "Spin for Val", copy: "Spin and win", days: 14, options: ["10% off", "Free delivery"] })).toMatchObject({ type: "Spin wheel", days: 14 });
+    expect(rewardsFrom({ type: "Lottery", title: "x", copy: "y" })).toBeNull();
+    expect(rewardsFrom({ type: "Quiz", title: "", copy: "y" })).toBeNull();
+    const quiz = rewardsFrom({ type: "Quiz", title: "Which one?", copy: "Pick", question: "Q?", options: ["A", "B"], answers: ["a", "b"] })!;
+    expect(rewardsConfig(quiz, "Ezee")).not.toBeNull();
   });
 
   it("drops campaigns with no usable posts", () => {

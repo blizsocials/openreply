@@ -11,6 +11,20 @@ import type { PlanPost } from "./plan-drafts";
  * content plan, which then flows into Schedule as drafts like any plan.
  */
 
+/** The Rewards page a campaign needs, in the shape the Rewards builder accepts. */
+export type RewardsSetup = {
+  type: "Waitlist" | "Event" | "Offer" | "Spin wheel" | "Mystery box" | "Quiz" | "Reward menu" | "Feedback" | "Referral" | "Loyalty" | "Advocates";
+  title: string;
+  copy: string;
+  days: number;
+  reward?: string;
+  question?: string;
+  options?: string[];
+  answers?: string[];
+  fields?: string[];
+  collect?: ("name" | "phone" | "company")[];
+};
+
 export type Campaign = {
   source: "strategist" | "ai";
   name: string;
@@ -24,6 +38,10 @@ export type Campaign = {
   weeks: { focus: string; posts: PlanPost[] }[];
   pitch: string;
   watchOut: string[];
+  /** The Rewards page to create for it, if it uses one. */
+  rewards?: RewardsSetup;
+  /** Set once the Rewards draft has been created. */
+  rewardsCampaignId?: string;
 };
 
 export const CAMPAIGN_STATUSES = ["suggested", "chosen", "running", "done", "dropped"] as const;
@@ -75,7 +93,7 @@ WHAT IS WORKING ON THEIR PAGE: ${args.working || "not enough data yet"}
 NOTES FROM THE TEAM: ${args.brief || "none"}
 
 Reply with JSON only:
-{"campaigns":[{"name":string,"bigIdea":string (2 to 3 sentences),"whyNow":string,"audience":string,"freeForClient":string,"mechanics":[string] (4 to 7 steps),"tools":[{"tool":string,"setup":string}],"kpis":[{"metric":string,"target":string}] (3 to 5, with sends per reach first),"weeks":[{"focus":string,"posts":[{"date":"YYYY-MM-DD","time":"HH:MM","pillar":string,"format":string,"hook":string,"caption":string,"visual":string,"hashtags":[string],"cta":string,"goal":string}]}] (exactly 4 weeks),"pitch":string (a WhatsApp message to the client offering the campaign, warm and short),"watchOut":[string]}]}`;
+{"campaigns":[{"name":string,"bigIdea":string (2 to 3 sentences),"whyNow":string,"audience":string,"freeForClient":string,"mechanics":[string] (4 to 7 steps),"tools":[{"tool":string,"setup":string}],"kpis":[{"metric":string,"target":string}] (3 to 5, with sends per reach first),"weeks":[{"focus":string,"posts":[{"date":"YYYY-MM-DD","time":"HH:MM","pillar":string,"format":string,"hook":string,"caption":string,"visual":string,"hashtags":[string],"cta":string,"goal":string}]}] (exactly 4 weeks),"pitch":string (a WhatsApp message to the client offering the campaign, warm and short),"watchOut":[string],"rewards":null or {"type":one of Waitlist|Event|Offer|Spin wheel|Mystery box|Quiz|Reward menu|Feedback|Referral|Loyalty|Advocates,"title":string (max 60 chars),"copy":string (max 220 chars, what the customer does and gets),"days":number (how long it runs),"reward":string (required for Offer, Feedback, Referral, Loyalty, Advocates),"question":string (Quiz only),"options":[string] (2 to 6, for Spin wheel, Mystery box, Quiz, Reward menu),"answers":[string] (Quiz only: the result shown for each option, same order, all different),"fields":[string] (up to 2 extra questions)}}]}`;
 }
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/[\u2013\u2014]/g, ",").trim().slice(0, max) : "");
@@ -113,8 +131,31 @@ export function normaliseCampaigns(raw: unknown, monthKey: string): Campaign[] {
       weeks,
       pitch: str(o.pitch, 800),
       watchOut: arr(o.watchOut, (m) => str(m, 300) || null, 5),
+      ...(rewardsFrom(o.rewards) ? { rewards: rewardsFrom(o.rewards)! } : {}),
     } satisfies Campaign;
   }, 3);
+}
+
+const REWARD_TYPES = ["Waitlist", "Event", "Offer", "Spin wheel", "Mystery box", "Quiz", "Reward menu", "Feedback", "Referral", "Loyalty", "Advocates"] as const;
+
+/** A Rewards setup from the AI, or null when it is missing or unusable. */
+export function rewardsFrom(v: unknown): RewardsSetup | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  const type = REWARD_TYPES.find((t) => t === o.type);
+  const title = str(o.title, 60), copy = str(o.copy, 220);
+  if (!type || !title || !copy) return null;
+  const days = Math.min(90, Math.max(1, Math.round(Number(o.days) || 30)));
+  const list = (x: unknown, max: number) => arr(x, (y) => str(y, 160) || null, max);
+  return {
+    type, title, copy, days,
+    ...(str(o.reward, 160) ? { reward: str(o.reward, 160) } : {}),
+    ...(str(o.question, 200) ? { question: str(o.question, 200) } : {}),
+    ...(list(o.options, 6).length ? { options: list(o.options, 6) } : {}),
+    ...(list(o.answers, 6).length ? { answers: list(o.answers, 6) } : {}),
+    ...(arr(o.fields, (y) => str(y, 60) || null, 2).length ? { fields: arr(o.fields, (y) => str(y, 60) || null, 2) } : {}),
+    collect: ["name", "phone", "company"],
+  };
 }
 
 /** All posts of a campaign, in date order, as one content plan. */

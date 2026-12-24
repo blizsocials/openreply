@@ -91,6 +91,14 @@ export const STRATEGIST_PICKS: StrategistPick[] = [
         "Only quote results from our case studies. Fill the [3 things] in the Vinci post from the real account notes.",
         "If a rescued business does not accept the collab invite, post it on our page alone and tag them.",
       ],
+      rewards: {
+        type: "Waitlist",
+        title: "The January Page Rescue",
+        copy: "4 small business pages get a free makeover on camera this month. Apply here, and we will pick one page a week and show what we change.",
+        days: 21,
+        fields: ["Your Instagram handle", "What is not working on your page?"],
+        collect: ["name", "phone", "company"],
+      },
     },
   },
   {
@@ -167,6 +175,14 @@ export const STRATEGIST_PICKS: StrategistPick[] = [
         "Get each brand's permission to post their old photo next to ours.",
         "Swap the creator call link to the UGC sign-up page once it is live.",
       ],
+      rewards: {
+        type: "Waitlist",
+        title: "The Reshoot Project",
+        copy: "Send us the product photo you sell with. 4 brands get a free reshoot in the Bliz Studio this month, posted side by side with yours.",
+        days: 9,
+        fields: ["Your brand's Instagram handle", "Link to the photo you sell with now"],
+        collect: ["name", "phone", "company"],
+      },
     },
   },
   {
@@ -240,6 +256,21 @@ export const STRATEGIST_PICKS: StrategistPick[] = [
         "The 27 January post must use real quiz answers only.",
         "Check the actual Lagos resumption date and move week 1 if schools start later.",
       ],
+      rewards: {
+        type: "Quiz",
+        title: "Your second term headache",
+        copy: "One question, 10 seconds. Pick your biggest second term headache and get one fix you can use this week.",
+        days: 31,
+        question: "What is your biggest second term headache?",
+        options: ["Collecting school fees", "Talking to parents", "Results and report cards", "Managing staff"],
+        answers: [
+          "Send a clear fee schedule in week one, then a friendly reminder before each deadline. Parents pay faster when they know exactly what is due and when.",
+          "Use one announcements channel that only the school posts in, and set reply hours. Fewer threads, fewer misunderstandings.",
+          "Show each child's progress, not just grades. Parents trust a report that says what improved and what comes next.",
+          "Brief your teachers in 15 minutes on day one: the term's dates, the three priorities and who to call when something goes wrong.",
+        ],
+        collect: ["name", "phone", "company"],
+      },
     },
   },
 ];
