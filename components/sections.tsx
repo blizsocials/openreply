@@ -26,7 +26,7 @@ export const SECTION_GROUPS: Array<{ title: string; sections: Section[] }> = [
   {
     title: "Grow",
     sections: [
-      { label: "Content studio", icon: "production", tabs: [{ href: "/growth-studio", label: "Content plans" }, { href: "/production", label: "Hooks and scripts" }] },
+      { label: "Content studio", icon: "production", tabs: [{ href: "/growth-studio", label: "Content plans" }, { href: "/campaign-ideas", label: "Campaigns" }, { href: "/production", label: "Hooks and scripts" }] },
       { label: "Audience", icon: "contacts", tabs: [{ href: "/contacts", label: "Contacts" }, { href: "/email", label: "Email" }] },
       { label: "Rewards", icon: "rewards", tabs: [{ href: "/rewards", label: "Rewards" }], staffOnly: "rewards" },
       { label: "Competitor watch", icon: "competitors", tabs: [{ href: "/competitors", label: "Competitor watch" }] },

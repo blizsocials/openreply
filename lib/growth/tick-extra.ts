@@ -6,6 +6,7 @@ import { refreshBank, refreshProductionLibraries } from "@/lib/growth/production
 import { processStudyQueue } from "@/lib/growth/virality";
 import { refreshResults } from "@/lib/growth/results";
 import { refreshTrendPitches } from "@/lib/growth/trend-pitches";
+import { refreshMonthlyCampaigns } from "@/lib/growth/campaigns";
 
 /** Growth-suite jobs run by the worker (see lib/growth/tick.ts). */
 export async function everyMinute() {
@@ -21,4 +22,5 @@ export async function everyHour() {
   await refreshBank(); // the cross-niche Hook Bank, 4 niches a day
   await refreshResults(); // each client's real post results, once a day
   await refreshTrendPitches(); // trends that fit each client's brand, once a day
+  await refreshMonthlyCampaigns().catch(() => 0); // next month's campaign ideas, one client an hour from the 20th
 }
