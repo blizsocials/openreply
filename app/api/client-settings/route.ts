@@ -46,8 +46,9 @@ export async function PUT(request: NextRequest) {
   const settings = { ...((current?.settings as Record<string, unknown> | null) ?? {}), ...(portalFeed !== undefined ? { portalFeed } : {}) };
   await prisma.clientSetting.upsert({
     where: { workspaceId_clientKey: { workspaceId, clientKey } },
-    create: { workspaceId, clientKey, timeZone: zone, settings },
-    update: { timeZone: zone, settings },
+    // Plain JSON (booleans and strings); cast for Prisma's JSON input type.
+    create: { workspaceId, clientKey, timeZone: zone, settings: settings as never },
+    update: { timeZone: zone, settings: settings as never },
   });
   return NextResponse.json({ success: true, data: { clientKey, timeZone: zone, portalFeed: !!settings.portalFeed } });
 }
