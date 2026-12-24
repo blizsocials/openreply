@@ -74,6 +74,8 @@ export default function ReportsPage() {
   const [today] = useState(() => iso(Date.now()));
   const [accounts, setAccounts] = useState<Array<{ id: string; username: string }>>([]);
   const [client, setClient] = useState<string>("");
+  // Clients with no Instagram account, reported through their LinkedIn Page alone.
+  const [pages, setPages] = useState<Array<{ id: string; label: string }>>([]);
   const [preset, setPreset] = useState<Preset>("30 days");
   const [compare, setCompare] = useState<(typeof COMPARE)[number]>("Previous period");
   const [custom, setCustom] = useState<Range>(() => ({ from: iso(Date.now() - 29 * DAY), to: iso(Date.now()) }));
@@ -89,18 +91,26 @@ export default function ReportsPage() {
   const prev = useMemo(() => compareRange(range, compare), [range, compare]);
 
   useEffect(() => {
-    fetch("/api/instagram/accounts").then((r) => r.json()).then((p) => {
+    Promise.all([
+      fetch("/api/instagram/accounts").then((r) => r.json()).catch(() => null),
+      fetch("/api/connect-links").then((r) => r.json()).catch(() => null),
+    ]).then(([p, c]) => {
       const list = p?.data?.instagramAccounts ?? [];
       setAccounts(list);
+      const conns = ((c?.success ? c.data.connections : []) as Array<{ id: string; platform: string; name: string; clientName: string; instagramAccountId: string | null }>)
+        .filter((x) => x.platform === "linkedin" && !x.instagramAccountId)
+        .map((x) => ({ id: `conn:${x.id}`, label: x.clientName && x.clientName !== x.name ? `${x.clientName} (${x.name})` : x.name }));
+      setPages(conns);
       const saved = readClient();
-      const pick = saved && saved !== "all" && list.some((x: { id: string }) => x.id === saved) ? saved : list[0]?.id ?? "";
+      const pick = saved && saved !== "all" && list.some((x: { id: string }) => x.id === saved) ? saved : list[0]?.id ?? conns[0]?.id ?? "";
       setClient(pick);
-    }).catch(() => {});
+      if (pick.startsWith("conn:")) setPlatform("linkedin");
+    });
     return onClientChange((id) => { if (id !== "all") setClient(id); });
   }, []);
 
   useEffect(() => {
-    if (!client || !["instagram", "facebook", "youtube"].includes(platform)) return;
+    if (!client || client.startsWith("conn:") || !["instagram", "facebook", "youtube"].includes(platform)) return;
     let live = true;
     void Promise.resolve().then(() => { setLoading(true); setError(null); });
     const get = (r: Range): Promise<Overview> => platform === "facebook" || platform === "youtube"
@@ -119,7 +129,9 @@ export default function ReportsPage() {
     return () => { live = false; };
   }, [client, range, prev, platform]);
 
+  const pageOnly = client.startsWith("conn:");
   const name = accounts.find((x) => x.id === client)?.username ?? "";
+  const title = pageOnly ? pages.find((x) => x.id === client)?.label ?? "" : name ? `@${name}` : "";
   const n = days(range);
   const followersAt = (o: Overview | null, r: Range) => {
     const h = o?.followerHistory?.filter((p) => p.date <= r.to) ?? [];
@@ -160,8 +172,9 @@ export default function ReportsPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2 print:hidden">
-        <select value={client} onChange={(e) => { setClient(e.target.value); writeClient(e.target.value); }} className="h-9 rounded-lg border border-border bg-white px-3 text-sm font-semibold">
+        <select value={client} onChange={(e) => { const v = e.target.value; setClient(v); if (v.startsWith("conn:")) setPlatform("linkedin"); else writeClient(v); }} className="h-9 rounded-lg border border-border bg-white px-3 text-sm font-semibold">
           {accounts.map((x) => <option key={x.id} value={x.id}>@{x.username}</option>)}
+          {pages.map((x) => <option key={x.id} value={x.id}>{x.label}, LinkedIn only</option>)}
         </select>
         <Link href="/reports/monthly" className="order-last ml-auto inline-flex h-9 items-center rounded-lg bg-[#0E0E0E] px-4 text-sm font-semibold text-white hover:bg-black">Monthly client results →</Link>
         <Seg options={PRESETS} value={preset} onChange={setPreset} />
@@ -182,7 +195,7 @@ export default function ReportsPage() {
         <header className="flex flex-wrap items-end gap-4 px-6 py-6 text-white" style={{ background: "#0E0E0E" }}>
           <div>
             <p className="text-[11px] font-bold tracking-widest" style={{ color: "#FFD701" }}>BLIZSOCIALS · CLIENT REPORT</p>
-            <h2 className="mt-1 text-2xl font-semibold sm:text-3xl" style={{ fontFamily: "var(--font-display)" }}>{name ? `@${name}` : "Choose a client"}</h2>
+            <h2 className="mt-1 text-2xl font-semibold sm:text-3xl" style={{ fontFamily: "var(--font-display)" }}>{title || "Choose a client"}</h2>
             <p className="mt-1 text-xs text-zinc-300">{label(range)} · compared with {label(prev)} · Lagos time</p>
           </div>
           <div className="flex-1" />
@@ -205,6 +218,8 @@ export default function ReportsPage() {
             <PaidAdsReport from={range.from} to={range.to} prevFrom={prev.from} prevTo={prev.to} rangeLabel={label(range)} />
           ) : platform === "linkedin" ? (
             <LinkedinReport client={client} range={range} prev={prev} rangeLabel={label(range)} prevLabel={label(prev)} />
+          ) : pageOnly ? (
+            <p className="rounded-xl border border-dashed border-border p-6 text-sm text-muted">This client has only a LinkedIn Page connected, so only the LinkedIn report has numbers. Nothing is shown here, so no number is ever guessed.</p>
           ) : !["instagram", "facebook", "youtube"].includes(platform) ? (
             <p className="rounded-xl border border-dashed border-border p-6 text-sm text-muted">This platform&apos;s report switches on as soon as its connection is approved for this client. Until then nothing is shown here, so no number is ever guessed.</p>
           ) : error ? (
@@ -521,7 +536,8 @@ function LinkedinReport({ client, range, prev, rangeLabel, prevLabel }: { client
   useEffect(() => {
     if (!client) return;
     let live = true;
-    const get = (r: Range) => fetch(`/api/linkedin/report?instagramAccountId=${client}&since=${r.from}&until=${r.to}`).then((x) => x.json());
+    const who = client.startsWith("conn:") ? `connectionId=${encodeURIComponent(client.slice(5))}` : `instagramAccountId=${client}`;
+    const get = (r: Range) => fetch(`/api/linkedin/report?${who}&since=${r.from}&until=${r.to}`).then((x) => x.json());
     void Promise.resolve().then(() => { setBusy(true); setErr(null); });
     Promise.all([get(range), get(prev)])
       .then(([a, b]) => {

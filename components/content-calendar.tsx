@@ -100,7 +100,7 @@ export default function ContentCalendar({ posts, usernameOf, onlyAccount }: { po
                           {allClients ? ` @${(p.instagramAccountId ? usernameOf.get(p.instagramAccountId) : undefined) ?? ""}` : ""}
                         </span>
                         {(p.platforms ?? []).map((pl) => <PlatformIcon key={pl} id={pl === "facebook" ? "facebook" : "instagram"} size={10} />)}
-                        {(p.socialConnectionIds?.length ?? 0) > 0 && <PlatformIcon id="youtube" size={10} />}
+                        {(p.socialConnectionIds?.length ?? 0) > 0 && <span className="text-[9px] font-bold">+{p.socialConnectionIds?.length}</span>}
                       </button>
                     );
                   })}
@@ -129,7 +129,7 @@ export default function ContentCalendar({ posts, usernameOf, onlyAccount }: { po
               <span className="rounded-full px-2 py-0.5 font-bold text-white" style={{ background: DOT[open.status] ?? "#999" }}>{LABEL[open.status] ?? open.status}</span>
               <span className="font-semibold">{open.mediaKind === "REEL" ? "Reel / video" : open.mediaAssetIds.length > 1 ? `Carousel of ${open.mediaAssetIds.length}` : "Single post"}</span>
               {(open.platforms ?? []).map((pl) => <PlatformIcon key={pl} id={pl === "facebook" ? "facebook" : "instagram"} size={16} />)}
-              {(open.socialConnectionIds?.length ?? 0) > 0 && <PlatformIcon id="youtube" size={16} />}
+              {(open.socialConnectionIds?.length ?? 0) > 0 && <span className="text-xs font-semibold text-muted">+ {open.socialConnectionIds?.length} other channel{open.socialConnectionIds?.length === 1 ? "" : "s"}</span>}
             </div>
             <p className="max-h-48 overflow-y-auto whitespace-pre-line text-sm">{open.caption || "No caption"}</p>
             {open.errorMessage && <p className="text-xs" style={{ color: "#B42318" }}>{open.errorMessage}</p>}
