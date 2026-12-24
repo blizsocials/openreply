@@ -48,6 +48,7 @@ export function PostMarks({ post, size = 11 }: { post: Post; size?: number }) {
         ? <span title="Client asked for changes" aria-label="Client asked for changes" className="flex shrink-0 items-center justify-center rounded-full font-extrabold text-white" style={{ width: size + 3, height: size + 3, fontSize: size - 2, background: "#B42318" }}>!</span>
         : <span title="Client asked for changes" className="rounded px-1 font-bold text-white" style={{ fontSize: size - 1.5, background: "#B42318" }}>Changes</span>)}
       {story && <span title="Story" className="rounded border border-current px-[3px] font-bold leading-none" style={{ fontSize: size - 2.5 }}>STORY</span>}
+      {post.platformSettings?.instagram?.trial && <span title="Trial reel" className="rounded border border-current px-[3px] font-bold leading-none" style={{ fontSize: size - 2.5 }}>TRIAL</span>}
       {post.repeatEveryDays ? <span title={`Repeats every ${post.repeatEveryDays} days`} style={{ fontSize: size }}>↻</span> : null}
       {post.teamNote ? <span title={`Team note: ${post.teamNote}`} style={{ fontSize: size }}>✎</span> : null}
     </>

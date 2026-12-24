@@ -66,3 +66,14 @@ describe("checks and clean-up", () => {
     expect(cleanSettings({ captions: { threads: "Hi" }, instagram: { firstComment: " #lagos " } })).toEqual({ captions: { threads: "Hi" }, instagram: { firstComment: "#lagos" } });
   });
 });
+
+describe("trial reels", () => {
+  it("keeps a trial setting and accepts only Meta's two strategies", async () => {
+    const { cleanSettings, platformSettingsSchema, settingsProblem } = await import("@/lib/schedule/platform-settings");
+    expect(cleanSettings({ instagram: { trial: "MANUAL" } })?.instagram?.trial).toBe("MANUAL");
+    expect(cleanSettings({ instagram: { trial: "MANUAL", format: "STORY" } })?.instagram?.trial).toBeUndefined();
+    expect(platformSettingsSchema.safeParse({ instagram: { trial: "SOMETIMES" } }).success).toBe(false);
+    expect(settingsProblem({ instagram: { trial: "SS_PERFORMANCE" } }, { platforms: ["instagram"], images: 2, isVideo: false })).toMatch(/one video/);
+    expect(settingsProblem({ instagram: { trial: "SS_PERFORMANCE" } }, { platforms: ["instagram"], images: 0, isVideo: true })).toBeNull();
+  });
+});

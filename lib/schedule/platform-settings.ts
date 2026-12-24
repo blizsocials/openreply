@@ -18,6 +18,8 @@ export type PlatformSettings = {
     coverOptions?: string[];
     /** The client chose the cover (or uploaded it) in their portal. */
     coverByClient?: boolean;
+    /** Post a Reel as a trial reel (shown to non-followers first). SS_PERFORMANCE: Instagram shares it with followers if it does well; MANUAL: the team decides in the Instagram app. */
+    trial?: "SS_PERFORMANCE" | "MANUAL";
   };
   facebook?: { format?: PostFormat };
   pinterest?: { boardId?: string; boardName?: string; title?: string; link?: string; altText?: string };
@@ -33,6 +35,7 @@ export const platformSettingsSchema = z.object({
     collaborators: z.array(username).max(3, "Instagram allows up to 3 collaborators").optional(),
     coverOptions: z.array(z.string().min(1).max(40)).max(6, "Offer up to 6 cover options").optional(),
     coverByClient: z.boolean().optional(),
+    trial: z.enum(["SS_PERFORMANCE", "MANUAL"]).optional(),
   }).optional(),
   facebook: z.object({ format: z.enum(["POST", "STORY"]).optional() }).optional(),
   pinterest: z.object({
@@ -56,6 +59,7 @@ export function cleanSettings(s: PlatformSettings | null | undefined): PlatformS
     ...(s.instagram?.collaborators?.length ? { collaborators: [...new Set(s.instagram.collaborators.map((u) => u.trim().replace(/^@+/, "")).filter(Boolean))] } : {}),
     ...(s.instagram?.coverOptions?.length ? { coverOptions: [...new Set(s.instagram.coverOptions)].slice(0, 6) } : {}),
     ...(s.instagram?.coverByClient ? { coverByClient: true } : {}),
+    ...(s.instagram?.trial && s.instagram.format !== "STORY" ? { trial: s.instagram.trial } : {}),
   };
   if (Object.keys(ig).length) out.instagram = ig;
   if (s.facebook?.format === "STORY") out.facebook = { format: "STORY" };
@@ -100,6 +104,7 @@ export function settingsProblem(
     const name = p === "instagram" ? "Instagram" : "Facebook";
     if (!ctx.isVideo && ctx.images !== 1) return `A ${name} Story takes one image or one video. Choose Post for a carousel.`;
   }
+  if (ctx.platforms.includes("instagram") && s.instagram?.trial && !ctx.isVideo) return "A trial reel needs one video. Turn off Trial reel for a photo or carousel.";
   if (ctx.platforms.includes("pinterest")) {
     const pin = s.pinterest ?? {};
     if (!pin.boardId) return "Choose a Pinterest board";

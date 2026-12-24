@@ -825,6 +825,28 @@ export default function Composer({
                   className={`${field} font-normal`}
                 />
               </label>
+              {video && (
+                <div className="flex flex-col gap-1.5 text-[12px] font-bold text-[#444]">
+                  <span className="flex justify-between gap-3">Trial reel <span className="text-right font-medium text-[#9A988F]">Shown to non-followers first, to test it</span></span>
+                  <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Trial reel">
+                    {([[undefined, "Normal reel"], ["SS_PERFORMANCE", "Trial, share if it does well"], ["MANUAL", "Trial, we decide"]] as const).map(([v, label]) => {
+                      const on = (settings.instagram?.trial ?? undefined) === v;
+                      return (
+                        <button key={label} type="button" role="radio" aria-checked={on} onClick={() => patch((x) => { x.instagram = { ...(x.instagram ?? {}), trial: v }; })} className="rounded-full border px-3 py-1.5 text-[12px] font-semibold" style={on ? { background: "#0E0E0E", color: "#fff", borderColor: "#0E0E0E" } : { background: "#fff", borderColor: "#E4E1D8" }}>
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {settings.instagram?.trial && (
+                    <span className="font-medium text-[#6B6A66]">
+                      {settings.instagram.trial === "SS_PERFORMANCE"
+                        ? "Instagram shows it to non-followers first and shares it with your followers on its own if it performs well."
+                        : "Instagram shows it to non-followers only. Check it in the Instagram app after a day or two and press Share to profile if it did well."}
+                    </span>
+                  )}
+                </div>
+              )}
               <div className="flex flex-col gap-1.5 text-[12px] font-bold text-[#444]">
                 <span className="flex justify-between gap-3">Cover options for the client <span className="text-right font-medium text-[#9A988F]">They pick one in their portal feed</span></span>
                 {settings.instagram?.coverByClient && <span className="font-semibold text-[#1F7A3A]">The client chose the {video ? "cover" : "picture"} in their portal.</span>}

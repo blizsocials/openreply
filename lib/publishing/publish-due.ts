@@ -311,11 +311,13 @@ type ReelPost = { caption: string; videoUrl: string | null; coverAssetId: string
 function reelParams(post: ReelPost): Record<string, string> {
   const settings = (post.platformSettings as PlatformSettings | null) ?? null;
   const collaborators = settings?.instagram?.collaborators?.slice(0, 3) ?? [];
+  const trial = settings?.instagram?.trial;
   return {
     media_type: "REELS",
     video_url: post.videoUrl ?? "",
     caption: captionFor(post.caption, settings, "instagram"),
-    share_to_feed: "true",
+    // A trial reel goes to non-followers first, so it is not shared to the feed.
+    ...(trial ? { trial_params: JSON.stringify({ graduation_strategy: trial }) } : { share_to_feed: "true" }),
     ...(post.coverAssetId ? { cover_url: `${getBaseUrl()}/api/media/${post.coverAssetId}` } : {}),
     ...(collaborators.length ? { collaborators: JSON.stringify(collaborators) } : {}),
   };
@@ -324,7 +326,7 @@ function reelParams(post: ReelPost): Record<string, string> {
 /** What the container was made from; an edit to any of these makes it stale. */
 function reelKey(post: ReelPost): string {
   const p = reelParams(post);
-  return createHash("sha256").update(JSON.stringify([p.caption, post.videoUrl, post.coverAssetId, p.collaborators ?? ""])).digest("hex").slice(0, 32);
+  return createHash("sha256").update(JSON.stringify([p.caption, post.videoUrl, post.coverAssetId, p.collaborators ?? "", p.trial_params ?? ""])).digest("hex").slice(0, 32);
 }
 
 async function usablePrepared(
