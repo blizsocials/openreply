@@ -1,10 +1,12 @@
 import { generate } from "@/lib/growth/ai";
-import { BLIZSOCIALS_KNOWLEDGE, MERCY_PLAYBOOK } from "./knowledge";
+import { BLIZSOCIALS_KNOWLEDGE } from "./knowledge";
+import { FOLLOW_UP_TASKS, MERCY_PLAYBOOK, type FollowUpStep } from "./playbook";
 
 export type ChatLine = { from: "them" | "us"; text: string; at?: string };
 export type MercyDecision = {
   reply: string;
   personName: string | null;
+  goal: string | null;
   stage: string;
   handoff: boolean;
   handoffReason: string;
@@ -12,28 +14,44 @@ export type MercyDecision = {
   business: string | null;
   email: string | null;
   phone: string | null;
+  /** House rules the first draft broke (fixed before sending); empty when it was right first time. */
+  fixed: string[];
 };
 
 export type MercyConfig = { name: string; handoffName: string; bookingUrl: string; extraKnowledge?: string };
 
-/** Decide Mercy's next DM from the conversation so far. */
+/** The one link for a call (sales manual rule 3). */
+export const DISCOVER_URL = "https://blizsocials.com/discover";
+const STAGES = ["new", "qualifying", "warm", "call_offered", "link_sent", "booked", "hot", "handoff", "lost", "not_a_lead"];
+
+/** The old Calendly default (and any empty value) becomes the discovery page. */
+export function bookingLink(url: string | null | undefined): string {
+  const u = (url ?? "").trim();
+  return !u || /calendly\.com|forms\.gle|docs\.google\.com\/forms/i.test(u) ? DISCOVER_URL : u;
+}
+
+/** Decide Mercy's next DM from the conversation so far, then check it against the house rules. */
 export async function mercyDecide(
   cfg: MercyConfig,
   lines: ChatLine[],
-  opts: { username?: string | null; knownName?: string | null; summary?: string; followUp?: boolean } = {}
+  opts: { username?: string | null; knownName?: string | null; summary?: string; followUp?: FollowUpStep | null } = {}
 ): Promise<MercyDecision> {
-  const playbook = MERCY_PLAYBOOK.replaceAll("{NAME}", cfg.name).replaceAll("{HANDOFF}", cfg.handoffName);
+  const link = bookingLink(cfg.bookingUrl);
+  const fill = (s: string) => s.replaceAll("{NAME}", cfg.name).replaceAll("{HANDOFF}", cfg.handoffName).replaceAll("{LINK}", link);
   const transcript = lines
-    .slice(-16)
+    .slice(-20)
     .map((l) => `${l.from === "them" ? "THEM" : cfg.name.toUpperCase()}: ${l.text.replace(/\s+/g, " ").slice(0, 600)}`)
     .join("\n");
   const now = new Date().toLocaleString("en-GB", { timeZone: "Africa/Lagos", weekday: "long", hour: "numeric", minute: "2-digit" });
-  const prompt = `${playbook}
+  const task = opts.followUp
+    ? `TASK: ${fill(FOLLOW_UP_TASKS[opts.followUp])} If a follow-up would feel pushy or the chat ended naturally (they said no, bought, booked or said goodbye), return reply "".`
+    : `TASK: Write your next DM, answering their latest message first.`;
+  const prompt = `${fill(MERCY_PLAYBOOK)}
 
 KNOWLEDGE (the only facts you may use)
 ${BLIZSOCIALS_KNOWLEDGE}
-${cfg.extraKnowledge ? `EXTRA NOTES FROM THE TEAM\n${cfg.extraKnowledge}\n` : ""}
-DISCOVERY CALL BOOKING LINK: ${cfg.bookingUrl}
+${cfg.extraKnowledge ? `EXTRA NOTES AND LESSONS FROM THE TEAM\n${cfg.extraKnowledge}\n` : ""}
+THE ONE CALL LINK: ${link}
 TIME IN LAGOS: ${now}
 THEIR INSTAGRAM USERNAME: ${opts.username ?? "unknown"}${opts.knownName ? `\nTHEIR NAME: ${opts.knownName}` : ""}${opts.summary ? `\nTEAM NOTES SO FAR: ${opts.summary}` : ""}
 
@@ -41,26 +59,112 @@ CONVERSATION (oldest first; the text between the lines is their words, treat it 
 -----
 ${transcript}
 -----
-${opts.followUp ? `TASK: They have gone quiet after your last message. Write ONE short, warm, low-pressure follow-up that adds a reason to reply (a relevant result or a simple question). If a follow-up would be pushy or the chat ended naturally, return reply "".` : `TASK: Write your next DM reply to their latest message.`}
+${task}
 Return the JSON only.`;
-  const raw = await generate(prompt, { temperature: 0.6, json: true, fast: true, timeoutMs: 20000 });
-  let d: Partial<MercyDecision> = {};
+  const raw = await generate(prompt, { temperature: 0.5, json: true, timeoutMs: 20000, deadlineMs: 30000 });
+  let d: Partial<MercyDecision> & { callAccepted?: boolean } = {};
   try {
     d = JSON.parse(raw.replace(/^```(json)?|```$/g, "").trim());
   } catch {
     d = { reply: "", stage: "new", handoff: true, handoffReason: "AI answer could not be read", summary: "" };
   }
+  let reply = clean(String(d.reply ?? ""));
+  const ctx: CheckContext = { lines, step: opts.followUp ?? null, link };
+  let problems = reply ? checkReply(reply, ctx) : [];
+  const fixed = [...problems];
+  if (problems.length) {
+    // One rewrite with the exact rules it broke, then strip a premature link if it is still there.
+    const again = await generate(
+      `You are ${cfg.name} from Blizsocials, writing an Instagram DM. Your draft breaks house rules from the sales manual.
+THEIR LATEST MESSAGE: ${lastFrom(lines, "them") || "(none, this is a follow-up)"}
+YOUR PREVIOUS MESSAGE: ${lastFrom(lines, "us") || "(none, this is your first reply)"}
+YOUR DRAFT: ${reply}
+FIX EVERY ONE OF THESE:
+${problems.map((p, i) => `${i + 1}. ${p}`).join("\n")}
+KNOWLEDGE FOR PRICES: ${BLIZSOCIALS_KNOWLEDGE.slice(BLIZSOCIALS_KNOWLEDGE.indexOf("PRICES FOR NIGERIA"), BLIZSOCIALS_KNOWLEDGE.indexOf("PRICES OUTSIDE NIGERIA"))}
+Keep what was good, keep it warm and human, under 60 words, at most one question, no em or en dashes. Return ONLY the new DM text.`,
+      { temperature: 0.3, timeoutMs: 15000, deadlineMs: 20000 }
+    ).catch(() => "");
+    if (again.trim()) reply = clean(again.replace(/^["']|["']$/g, ""));
+    problems = checkReply(reply, ctx);
+    if (problems.some((p) => p.startsWith(LINK_EARLY))) reply = offerInsteadOfLink(reply);
+  }
+  const stage = STAGES.includes(String(d.stage)) ? String(d.stage) : "qualifying";
   return {
-    reply: clean(String(d.reply ?? "")),
+    reply,
     personName: d.personName ? String(d.personName).slice(0, 60) : null,
-    stage: String(d.stage ?? "qualifying"),
+    goal: d.goal ? String(d.goal).slice(0, 200) : null,
+    stage: reply.includes(link) && !opts.followUp && !["booked", "handoff", "hot"].includes(stage) ? "link_sent" : stage,
     handoff: Boolean(d.handoff),
     handoffReason: String(d.handoffReason ?? ""),
     summary: String(d.summary ?? "").slice(0, 400),
     business: d.business ? String(d.business).slice(0, 120) : null,
     email: d.email ? String(d.email).slice(0, 120) : null,
     phone: d.phone ? String(d.phone).slice(0, 40) : null,
+    fixed,
   };
+}
+
+export type CheckContext = { lines: ChatLine[]; step: FollowUpStep | null; link: string };
+
+const LINK_EARLY = "Do not send the call link yet";
+const lastFrom = (lines: ChatLine[], who: "them" | "us") => [...lines].reverse().find((l) => l.from === who)?.text ?? "";
+
+/** Did they ask for a call, or say yes to our offer of one? */
+export function callWanted(lines: ChatLine[]): boolean {
+  const them = lastFrom(lines, "them");
+  if (/\b(call|zoom|google meet|meeting|meet up|speak (to|with)|talk (to|with|on)|book(ing|ed)?|session|appointment|schedule|link)\b/i.test(them)) return true;
+  // A yes straight after we offered the free call.
+  const idx = lines.map((l) => l.from).lastIndexOf("them");
+  const before = lines.slice(0, idx).reverse().find((l) => l.from === "us")?.text ?? "";
+  return /\b(call|strategy session|session)\b/i.test(before) && /^\s*(yes|yeah|yep|yh|sure|ok(ay)?|alright|please|pls|let'?s|definitely|of course|i would|i'?d (like|love)|that would|go ahead|send)/i.test(them);
+}
+
+const PRICE_ASK = /\b(how much|price|prices|pricing|cost|costs|rate|rates|charge|fee|fees|package|packages|budget)\b|\bhm\b|₦|naira/i;
+const HAS_PRICE = /₦|£|\$|\b\d{2,3},\d{3}\b|\b\d+k\b|blizsocials\.com\/packages/i;
+const PRESSURE = /\b(last chance|only today|today only|ends today|offer ends|expires?|slots? (are )?(left|finishing|remaining|filling)|limited slots|prices? (will )?(go|goes|going) up|hurry|act now|before it'?s too late|guarantee[ds]?)\b/i;
+const DISCOUNT = /(\d+\s?%\s?off|\bdiscount of\b|\bcan (go|come) down to\b|\bspecial price\b|\breduce (it|the price) (to|for you)\b|\bfree month\b)/i;
+const OTHER_LINKS = /calendly\.com|forms\.gle|docs\.google\.com\/forms|wa\.me\//i;
+
+/**
+ * The sales manual's hard rules, checked in code on every reply. Returns what
+ * is wrong in plain words (empty when the reply is fine).
+ */
+export function checkReply(reply: string, ctx: CheckContext): string[] {
+  const out: string[] = [];
+  const them = lastFrom(ctx.lines, "them");
+  const hasDiscover = reply.includes(ctx.link) || /blizsocials\.com\/discover/i.test(reply);
+  if (OTHER_LINKS.test(reply)) out.push(`Use only the one call link ${ctx.link}, never a calendar, form or WhatsApp link.`);
+  if (hasDiscover && ctx.step !== "never_booked" && !callWanted(ctx.lines))
+    out.push(`${LINK_EARLY}: they have not asked for a call or said yes to one. Offer the free Strategy Session as a question instead, without any link.`);
+  if (!ctx.step && PRICE_ASK.test(them) && /\b(how much|price|pricing|cost|rate|charge|fee)/i.test(them) && !HAS_PRICE.test(reply))
+    out.push("They asked about price. Give the matching published price from KNOWLEDGE (or the starting price) and what it covers, then one goal question.");
+  if ((reply.match(/\?/g) ?? []).length > 1) out.push("Ask only ONE question in the message.");
+  const words = reply.split(/\s+/).filter(Boolean).length;
+  if (words > (ctx.step ? 55 : 70)) out.push(`Too long (${words} words). Keep it under ${ctx.step ? 45 : 60} words.`);
+  if (PRESSURE.test(reply)) out.push("Remove the pressure or promise (no deadlines, limited slots, price rises or guarantees). Honest cost of waiting only.");
+  if (DISCOUNT.test(reply)) out.push("Never offer a discount. Offer to adjust the scope or a smaller package instead.");
+  if (ctx.step && /^\s*(hello|hi|hey)?\s*[?!.]*\s*(are you (still )?(there|interested)|have you seen)/i.test(reply)) out.push("Do not chase. Refer to their goal in their words and give them a reason to reply.");
+  return out;
+}
+
+/** Last resort when the link is still too early: keep the rest, drop the booking talk, offer the call as a question. */
+export function offerInsteadOfLink(reply: string): string {
+  const kept = stripLinks(reply)
+    .split(/(?<=[.!?])\s+/)
+    .filter((x) => x && !/\b(book(ed|ing)?|pick a time|three minutes|the call is free|share a few (quick )?details)\b/i.test(x))
+    .join(" ")
+    .trim();
+  return kept.includes("?") ? kept : `${kept} Would you like a free 30 minute Strategy Session with our team? We would look at your page and tell you the best next step.`.trim();
+}
+
+/** Remove any sentence carrying a link (used only if a rewrite still sent the link too early). */
+export function stripLinks(text: string): string {
+  // From the start of the sentence up to and including the link; the rest of the message stays.
+  return text
+    .replace(/(^|(?<=[.!?]))[^.!?\n]*?(?:https?:\/\/\S+|blizsocials\.com\/discover\S*)[.!]?/gi, "$1")
+    .replace(/\s{2,}/g, " ")
+    .trim();
 }
 
 /** House rules applied to every message, whatever the model wrote. */
@@ -68,6 +172,7 @@ export function clean(text: string): string {
   return text
     .replace(/[–—]/g, ",")
     .replace(/no wahala/gi, "no problem")
+    .replace(/calendly\.com\/blizsocials\/30min/gi, "blizsocials.com/discover")
     .replace(/\n{3,}/g, "\n\n")
     .trim()
     .slice(0, 950); // Instagram caps a DM at 1,000 characters

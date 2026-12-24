@@ -1,5 +1,9 @@
 import { prisma } from "@/lib/db/client";
 import { aiReady, generate } from "@/lib/growth/ai";
+import { MERCY_PLAYBOOK } from "./playbook";
+
+/** The manual's eight rules, the yardstick for every lesson. */
+const RULES = MERCY_PLAYBOOK.slice(MERCY_PLAYBOOK.indexOf("THE EIGHT RULES"), MERCY_PLAYBOOK.indexOf("HOW YOU WRITE")).replaceAll("{HANDOFF}", "the team").replaceAll("{LINK}", "the discovery link").replaceAll("{NAME}", "Mercy");
 
 /**
  * Mercy coaching: compare last week's conversations that moved forward (hot,
@@ -31,7 +35,10 @@ ${block(true) || "none"}
 CONVERSATIONS THAT STALLED OR WERE LOST:
 ${block(false) || "none"}
 
-Find what Mercy did in the good ones that the stalled ones lacked, and exactly where people dropped off. Write at most 5 short lessons Mercy can follow in future replies. Each lesson must be a plain instruction under 160 characters, based only on these conversations, never inventing prices, offers or facts.
+THE STANDARD (from the Blizsocials sales training manual):
+${RULES}
+
+Find what Mercy did in the good ones that the stalled ones lacked, exactly where people dropped off, and any reply that broke a rule of the standard (name the rule). Write at most 5 short lessons Mercy can follow in future replies. Each lesson must be a plain instruction under 160 characters, based only on these conversations and consistent with the standard, never inventing prices, offers or facts.
 Reply with JSON only: {"summary":string (2 sentences),"wins":[string],"lostAt":[string] (the moments people went quiet),"lessons":[{"lesson":string,"why":string}]}`, { json: true, temperature: 0.3, timeoutMs: 50000 });
   let parsed: Omit<Coaching, "stats">;
   try { parsed = JSON.parse(raw); } catch { throw new Error("The coaching answer was not usable. Try again."); }

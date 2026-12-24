@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 export const maxDuration = 60;
 import { getCurrentWorkspaceId } from "@/lib/auth";
 import { prisma } from "@/lib/db/client";
+import { bookingLink } from "@/lib/mercy/brain";
 
 /** Mercy settings, recent replies and measured response times for this workspace. */
 export async function GET() {
@@ -47,7 +48,7 @@ export async function POST(req: NextRequest) {
     name: String(b.name ?? "Mercy").slice(0, 40) || "Mercy",
     handoffName: String(b.handoffName ?? "Loveth").slice(0, 40) || "Loveth",
     handoffEmails: String(b.handoffEmails ?? "").slice(0, 300),
-    bookingUrl: /^https:\/\//.test(String(b.bookingUrl ?? "")) ? String(b.bookingUrl) : "https://calendly.com/blizsocials/30min",
+    bookingUrl: bookingLink(/^https:\/\//.test(String(b.bookingUrl ?? "")) ? String(b.bookingUrl) : ""),
     extraKnowledge: String(b.extraKnowledge ?? "").slice(0, 4000),
   };
   const agent = await prisma.dmAgent.upsert({ where: { instagramAccountId: account.id }, create: { ...data, workspaceId, instagramAccountId: account.id }, update: data });

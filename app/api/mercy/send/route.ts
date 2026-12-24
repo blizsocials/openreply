@@ -9,11 +9,17 @@ import { clean } from "@/lib/mercy/brain";
 export async function POST(req: NextRequest) {
   const workspaceId = await getCurrentWorkspaceId();
   if (!workspaceId) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
-  const b = (await req.json().catch(() => ({}))) as { turnId?: string; text?: string; discard?: boolean };
+  const b = (await req.json().catch(() => ({}))) as { turnId?: string; text?: string; discard?: boolean; sentInApp?: boolean };
   const turn = await prisma.dmAgentTurn.findFirst({ where: { id: String(b.turnId ?? ""), workspaceId, status: "DRAFT" } });
   if (!turn) return NextResponse.json({ success: false, error: "That draft was already handled" }, { status: 404 });
   if (b.discard) {
     await prisma.dmAgentTurn.update({ where: { id: turn.id }, data: { status: "SKIPPED" } });
+    return NextResponse.json({ success: true });
+  }
+  // Day 3 and day 7 follow-ups go out from the Instagram app (Instagram's API window has closed): record that it was sent.
+  if (b.sentInApp || turn.kind.startsWith("follow_up_day")) {
+    if (!b.sentInApp) return NextResponse.json({ success: false, error: "Instagram only lets the API reply within 24 hours of their last message. Copy this and send it from the Instagram app, then press Mark as sent." }, { status: 400 });
+    await prisma.dmAgentTurn.update({ where: { id: turn.id }, data: { status: "SENT", reply: clean(b.text?.trim() || turn.reply), sentAt: new Date() } });
     return NextResponse.json({ success: true });
   }
   const thread = await prisma.dmAgentThread.findUnique({ where: { conversationId: turn.conversationId } });

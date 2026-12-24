@@ -13,7 +13,7 @@ type Data = { accounts: { id: string; username: string }[]; agents: Agent[]; tur
 
 const TABS = [["setup", "Setup"], ["practice", "Practice chat"], ["replies", "Replies"], ["leads", "Leads"]] as const;
 type Tab = (typeof TABS)[number][0];
-const BLANK = { enabled: false, mode: "draft", name: "Mercy", handoffName: "Loveth", handoffEmails: "", bookingUrl: "https://calendly.com/blizsocials/30min", extraKnowledge: "" };
+const BLANK = { enabled: false, mode: "draft", name: "Mercy", handoffName: "Loveth", handoffEmails: "", bookingUrl: "https://blizsocials.com/discover", extraKnowledge: "" };
 
 export default function MercyPage() {
   const { data, error, reload } = useLoad<Data>("/api/mercy");
@@ -31,7 +31,7 @@ export default function MercyPage() {
   useEffect(() => {
     if (!data || !acct) return;
     const a = data.agents.find((x) => x.instagramAccountId === acct);
-    Promise.resolve().then(() => setF(a ? { enabled: a.enabled, mode: a.mode, name: a.name, handoffName: a.handoffName, handoffEmails: a.handoffEmails, bookingUrl: a.bookingUrl, extraKnowledge: a.extraKnowledge } : BLANK));
+    Promise.resolve().then(() => setF(a ? { enabled: a.enabled, mode: a.mode, name: a.name, handoffName: a.handoffName, handoffEmails: a.handoffEmails, bookingUrl: /calendly\.com/i.test(a.bookingUrl) ? "https://blizsocials.com/discover" : a.bookingUrl, extraKnowledge: a.extraKnowledge } : BLANK));
   }, [data, acct]);
 
   async function save(next = f) {
@@ -82,7 +82,7 @@ export default function MercyPage() {
             <textarea className="w-full rounded-lg border border-border p-2 text-sm" rows={3} value={f.extraKnowledge} onChange={(e) => setF({ ...f, extraKnowledge: e.target.value })} placeholder="e.g. December: studio days booked out until 6 January." />
           </label>
           <div className="flex items-center gap-3"><Yellow disabled={saving} onClick={() => save()}>Save</Yellow>{note && <span className="text-sm text-muted">{note}</span>}</div>
-          <p className="text-xs text-muted">{f.name} knows every package and price on blizsocials.com, your real case studies, and the sales playbook. She never invents prices or results, says honestly that she is an AI assistant if asked, and anyone can type &quot;human&quot; to reach {f.handoffName}.</p>
+          <p className="text-xs text-muted">{f.name} knows every package and price on blizsocials.com, your real case studies, and the Sales and Client Relations Training Manual. Every reply is checked against the manual&apos;s rules before it goes out (call link only after a yes, price when asked, one question, no pressure or discounts). When a lead goes quiet she sends one kind nudge, then writes the day 3 and day 7 follow-ups for the team to send from the Instagram app. She never invents prices or results, says honestly that she is an AI assistant if asked, and anyone can type &quot;human&quot; to reach {f.handoffName}.</p>
         </Box>
       )}
 
@@ -93,7 +93,10 @@ export default function MercyPage() {
       {tab === "replies" && (
         <Box className="space-y-3">
           {data.turns.length === 0 && <p className="text-sm text-muted">No DMs answered yet.</p>}
-          {data.turns.map((t) => <TurnRow key={t.id} t={t} onDone={reload} />)}
+          {data.turns.some((t) => t.status === "DRAFT" && t.kind.startsWith("follow_up_day")) && (
+            <p className="rounded-lg bg-[#FFF6C2] p-3 text-xs">Day 3 and day 7 follow-ups can only be sent from the Instagram app, because Instagram stops apps replying 24 hours after the customer&apos;s last message. Copy the message, open the chat, send it, then press Mark as sent.</p>
+          )}
+          {data.turns.map((t) => <TurnRow key={t.id} t={t} username={data.threads.find((x) => x.conversationId === t.conversationId)?.username ?? null} onDone={reload} />)}
         </Box>
       )}
 
@@ -112,22 +115,39 @@ export default function MercyPage() {
   );
 }
 
-function TurnRow({ t, onDone }: { t: Turn; onDone: () => void }) {
+const KIND_LABEL: Record<string, string> = { reply: "", follow_up: "follow-up", follow_up_day3: "day 3 value touch", follow_up_day7: "day 7 close" };
+
+function TurnRow({ t, username, onDone }: { t: Turn; username: string | null; onDone: () => void }) {
   const [text, setText] = useState(t.reply);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  async function act(discard?: boolean) {
+  const [copied, setCopied] = useState(false);
+  const inApp = t.kind.startsWith("follow_up_day");
+  async function act(discard?: boolean, sentInApp?: boolean) {
     setBusy(true); setErr(null);
-    try { await api("/api/mercy/send", { turnId: t.id, text, discard }); onDone(); } catch (e) { setErr(e instanceof Error ? e.message : "Failed"); } finally { setBusy(false); }
+    try { await api("/api/mercy/send", { turnId: t.id, text, discard, sentInApp }); onDone(); } catch (e) { setErr(e instanceof Error ? e.message : "Failed"); } finally { setBusy(false); }
+  }
+  async function copy() {
+    try { await navigator.clipboard.writeText(text); setCopied(true); } catch { setErr("Copy failed. Select the text and copy it."); }
   }
   return (
     <div className="rounded-xl border border-border p-3 text-sm">
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted"><span className="rounded-full bg-gray-100 px-2 py-0.5 font-semibold text-gray-800">{t.status}</span><span>{t.kind === "follow_up" ? "follow-up" : t.stage}</span>{t.latencyMs != null && t.status !== "DRAFT" && <span>answered in {Math.round(t.latencyMs / 1000)}s</span>}<span className="ml-auto">{when(t.createdAt)}</span></div>
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted"><span className="rounded-full bg-gray-100 px-2 py-0.5 font-semibold text-gray-800">{t.status}</span><span>{KIND_LABEL[t.kind] || t.stage}</span>{t.latencyMs != null && t.status !== "DRAFT" && <span>answered in {Math.round(t.latencyMs / 1000)}s</span>}<span className="ml-auto">{when(t.createdAt)}</span></div>
       {t.inbound && <p className="mt-2"><span className="text-muted">They said:</span> {t.inbound}</p>}
       {t.status === "DRAFT" ? (
         <div className="mt-2 space-y-2">
           <textarea className="w-full rounded-lg border border-border p-2 text-sm" rows={3} value={text} onChange={(e) => setText(e.target.value)} />
-          <div className="flex gap-2"><Yellow disabled={busy} onClick={() => act()}>Send</Yellow><Ghost disabled={busy} onClick={() => act(true)}>Discard</Ghost>{err && <span className="text-red-700">{err}</span>}</div>
+          {inApp ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Yellow disabled={busy} onClick={() => void copy()}>{copied ? "Copied" : "Copy message"}</Yellow>
+              {username && <a href={`https://ig.me/m/${encodeURIComponent(username)}`} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-border px-3 py-1.5 text-sm font-semibold">Open chat in Instagram</a>}
+              <Ghost disabled={busy} onClick={() => act(false, true)}>Mark as sent</Ghost>
+              <Ghost disabled={busy} onClick={() => act(true)}>Discard</Ghost>
+              {err && <span className="text-red-700">{err}</span>}
+            </div>
+          ) : (
+            <div className="flex gap-2"><Yellow disabled={busy} onClick={() => act()}>Send</Yellow><Ghost disabled={busy} onClick={() => act(true)}>Discard</Ghost>{err && <span className="text-red-700">{err}</span>}</div>
+          )}
         </div>
       ) : t.reply ? <p className="mt-1"><span className="text-muted">Reply:</span> {t.reply}</p> : null}
     </div>

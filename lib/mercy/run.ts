@@ -6,6 +6,7 @@ import { sendDirectMessage } from "@/lib/instagram/send-messages";
 import { upsertContact } from "@/lib/growth/contacts";
 import { sendEmail, workspaceEmails } from "@/lib/notify/email";
 import { mercyDecide, type ChatLine } from "./brain";
+import type { FollowUpStep } from "./playbook";
 
 /*
  * Mercy, the DM sales agent. Every minute the worker reads the account's 50
@@ -15,12 +16,32 @@ import { mercyDecide, type ChatLine } from "./brain";
  * Instagram rules respected: replies only inside the 24 hour window after the
  * customer's last message; a human can always take over. When a team member
  * replies in a thread, Mercy steps back from that thread for 12 hours.
+ *
+ * The follow-up loop (sales manual): when a lead goes quiet, Mercy sends one
+ * kind nudge while Instagram still allows it (about 20 hours after their last
+ * message). After that the API may not send, so the day 3 value touch and the
+ * day 7 close are written as drafts for the team to send from the Instagram
+ * app. Any reply from them starts the loop again.
  */
 
 const DAY = 24 * 3600_000;
 const SETTLE_MS = 20_000; // let a customer finish a burst of messages before answering
 const HUMAN_PAUSE_MS = 12 * 3600_000;
-const FOLLOW_UP_AFTER_MS = 4 * 3600_000;
+const HOUR = 3600_000;
+const NUDGE_AFTER_MS = 20 * HOUR; // the manual says 24 hours; Instagram closes the window at 24
+const DAY3_AFTER_MS = 3 * DAY;
+const DAY7_AFTER_MS = 6 * DAY + 12 * HOUR; // drafted a little early so it can go out on day 7
+const LOOP_STAGES = ["qualifying", "warm", "hot", "call_offered", "link_sent"];
+
+/** Which follow-up (if any) is due for a quiet thread. Exported for tests. */
+export function followUpDue(t: { stage: string; followUps: number; lastInboundAt: Date | null }, now: number): { step: FollowUpStep; auto: boolean; level: number } | null {
+  if (!t.lastInboundAt || !LOOP_STAGES.includes(t.stage)) return null;
+  const quiet = now - t.lastInboundAt.getTime();
+  if (t.followUps < 1 && quiet >= NUDGE_AFTER_MS && quiet < DAY - HOUR) return { step: t.stage === "link_sent" ? "never_booked" : "nudge", auto: true, level: 1 };
+  if (t.followUps < 2 && quiet >= DAY3_AFTER_MS && quiet < DAY7_AFTER_MS) return { step: "day3", auto: false, level: 2 };
+  if (t.followUps < 3 && quiet >= DAY7_AFTER_MS && quiet < 7 * DAY) return { step: "day7", auto: false, level: 3 };
+  return null;
+}
 
 export type MercyTickStat = { account: string; checked: number; answered: number; drafted: number; followUps: number; handoffs: number; skipped: number; errors: string[]; ms: number };
 
@@ -47,7 +68,7 @@ async function runAgent(agent: Agent, now: number): Promise<MercyTickStat> {
     const last = c.messages?.data?.[0];
     if (!last?.id || !last.from?.id) continue;
     const lastAt = Date.parse(last.created_time ?? c.updated_time ?? "") || 0;
-    if (now - lastAt > DAY) continue; // outside Instagram's reply window
+    if (now - lastAt > 7 * DAY) continue; // too old even for the follow-up loop
     const other = c.participants?.data?.find((p) => p.id !== me);
     if (!other?.id) continue;
     stat.checked++;
@@ -59,15 +80,18 @@ async function runAgent(agent: Agent, now: number): Promise<MercyTickStat> {
     if (thread.pausedUntil && thread.pausedUntil.getTime() > now) { stat.skipped++; continue; }
 
     const inbound = last.from.id !== me;
+    let due: ReturnType<typeof followUpDue> = null;
     if (inbound) {
+      if (now - lastAt > DAY) continue; // outside Instagram's reply window
       if (now - lastAt < SETTLE_MS) continue; // they may still be typing
       if (await prisma.dmAgentTurn.findUnique({ where: { inboundMessageId: last.id } })) continue;
     } else {
-      // Our message is the newest: only a single follow-up can be due.
-      if (!thread.aiMessageIds.includes(last.id)) continue; // a person on the team wrote it
-      if (thread.followUps > 0 || !thread.lastInboundAt || !["qualifying", "warm", "hot"].includes(thread.stage)) continue;
-      if (now - lastAt < FOLLOW_UP_AFTER_MS || now - thread.lastInboundAt.getTime() > DAY - 3600_000) continue;
-      if (await prisma.dmAgentTurn.findUnique({ where: { inboundMessageId: `fu:${last.id}` } })) continue;
+      // Our message is the newest: a step of the follow-up loop may be due.
+      due = followUpDue(thread, now);
+      if (!due) continue;
+      // Mercy sends the in-window nudge only after her own message; a teammate's message means they are handling it.
+      if (due.auto && !thread.aiMessageIds.includes(last.id)) continue;
+      if (await prisma.dmAgentTurn.findUnique({ where: { inboundMessageId: `fu${due.level}:${thread.lastInboundAt?.getTime()}` } })) continue;
     }
 
     // Read the thread (one request) and look for a teammate's reply since we last spoke.
@@ -81,21 +105,24 @@ async function runAgent(agent: Agent, now: number): Promise<MercyTickStat> {
     }
     const lines: ChatLine[] = msgs.filter((m) => m.message).map((m) => ({ from: m.from?.id === me ? "us" : "them", text: m.message ?? "", at: m.created_time }));
     if (inbound && !lines.length) lines.push({ from: "them", text: "[sent a photo, video, sticker or voice note]" });
-    const key = inbound ? last.id : `fu:${last.id}`;
+    const key = inbound ? last.id : `fu${due!.level}:${thread.lastInboundAt?.getTime()}`;
+    const kind = inbound ? "reply" : due!.auto ? "follow_up" : `follow_up_${due!.step}`;
     // Claim this message first so two workers can never answer it twice.
     try {
-      await prisma.dmAgentTurn.create({ data: { workspaceId: agent.workspaceId, instagramAccountId: account.id, conversationId: c.id, inboundMessageId: key, inbound: inbound ? lines.filter((l) => l.from === "them").slice(-1)[0]?.text ?? "" : "", status: "PENDING", kind: inbound ? "reply" : "follow_up" } });
+      await prisma.dmAgentTurn.create({ data: { workspaceId: agent.workspaceId, instagramAccountId: account.id, conversationId: c.id, inboundMessageId: key, inbound: inbound ? lines.filter((l) => l.from === "them").slice(-1)[0]?.text ?? "" : "", status: "PENDING", kind } });
     } catch { continue; }
 
     try {
       const d = await mercyDecide(
         { name: agent.name, handoffName: agent.handoffName, bookingUrl: agent.bookingUrl, extraKnowledge: agent.extraKnowledge },
         lines,
-        { username: other.username ?? thread.username, knownName: thread.personName, summary: thread.summary, followUp: !inbound }
+        { username: other.username ?? thread.username, knownName: thread.personName, summary: thread.summary, followUp: due?.step ?? null }
       );
-      let status = d.reply ? (agent.mode === "live" ? "SENT" : "DRAFT") : "SKIPPED";
+      // Day 3 and day 7 follow-ups are outside Instagram's window: always a draft for the team.
+      const canSend = inbound || due!.auto;
+      let status = d.reply ? (agent.mode === "live" && canSend ? "SENT" : "DRAFT") : "SKIPPED";
       let sentId: string | null = null;
-      if (d.reply && agent.mode === "live") {
+      if (d.reply && agent.mode === "live" && canSend) {
         const r = await sendDirectMessage({ context, instagramAccountId: account.instagramId, userId: other.id, message: d.reply });
         sentId = r?.message_id ?? null;
       }
@@ -104,15 +131,25 @@ async function runAgent(agent: Agent, now: number): Promise<MercyTickStat> {
       await prisma.dmAgentThread.update({
         where: { id: thread.id },
         data: {
-          stage: d.handoff ? "handoff" : d.stage,
-          summary: d.summary || thread.summary,
+          // A follow-up never moves the stage; only their replies do.
+          stage: !inbound ? thread.stage : d.handoff ? "handoff" : d.stage,
+          summary: (inbound && d.summary) || thread.summary,
           personName: d.personName ?? thread.personName,
-          ...(inbound ? { lastInboundAt: new Date(lastAt) } : { followUps: { increment: 1 } }),
+          // A reply from them restarts the follow-up loop.
+          ...(inbound ? { lastInboundAt: new Date(lastAt), followUps: 0 } : { followUps: due!.level }),
           ...(sentId ? { lastReplyAt: new Date(), aiMessageIds: { push: sentId } } : {}),
         },
       });
       if (sentId) { if (inbound) stat.answered++; else stat.followUps++; }
       else if (status === "DRAFT") stat.drafted++;
+      if (status === "DRAFT" && !canSend) {
+        const label = due!.step === "day3" ? "day 3 value touch" : "day 7 close";
+        await prisma.inboxThreadState.upsert({
+          where: { workspaceId_key: { workspaceId: agent.workspaceId, key: `ig:${c.id}` } },
+          create: { workspaceId: agent.workspaceId, key: `ig:${c.id}`, followUp: true, note: `${agent.name} wrote the ${label}. Copy it from Automations, Mercy, Replies and send it from the Instagram app.` },
+          update: { followUp: true, note: `${agent.name} wrote the ${label}. Copy it from Automations, Mercy, Replies and send it from the Instagram app.` },
+        }).catch(() => null);
+      }
       if (d.stage !== "not_a_lead") {
         await upsertContact({
           workspaceId: agent.workspaceId, instagramAccountId: account.id, instagramId: other.id, instagramUsername: other.username ?? thread.username ?? null,
