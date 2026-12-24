@@ -7,6 +7,9 @@ ALTER TABLE "ScheduledPost" ADD COLUMN "repeatUntil" TIMESTAMP(3);
 ALTER TABLE "ScheduledPost" ADD COLUMN "repeatOfId" TEXT;
 ALTER TABLE "ScheduledPost" ADD COLUMN "planId" TEXT;
 
+-- Inbox: team labels on a conversation (Lead, Complaint, Order...).
+ALTER TABLE "InboxThreadState" ADD COLUMN "labels" TEXT[] DEFAULT ARRAY[]::TEXT[];
+
 -- Per-client settings such as time zone.
 CREATE TABLE "ClientSetting" (
     "id" TEXT NOT NULL,

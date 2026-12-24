@@ -38,7 +38,19 @@ type Thread = {
   fullText?: string;
 };
 type Msg = { id: string; text: string; fromMe: boolean; createdTime: string | null };
-type State = { key: string; assigneeId: string | null; priority: boolean; followUp: boolean; note: string | null };
+type State = { key: string; assigneeId: string | null; priority: boolean; followUp: boolean; note: string | null; labels?: string[] };
+
+/** Labels the team puts on conversations, so leads and complaints are found in one tap. */
+const LABELS = [
+  { id: "Lead", bg: "#E7F5EA", fg: "#1F7A3A" },
+  { id: "Order", bg: "#E3ECFF", fg: "#1D3F8F" },
+  { id: "Question", bg: "#F1EFE8", fg: "#444" },
+  { id: "Complaint", bg: "#FDECEA", fg: "#B42318" },
+  { id: "Collab", bg: "#FFF6C2", fg: "#5C4600" },
+];
+const labelStyle = (l: string) => LABELS.find((x) => x.id === l) ?? { bg: "#F1EFE8", fg: "#444" };
+/** A conversation whose last message is theirs and older than this is flagged as waiting too long. */
+const WAIT_ALERT_MS = 2 * 60 * 60 * 1000;
 type Mate = { id: string; name: string };
 
 function ago(iso: string | null, now: number): string {
@@ -136,7 +148,7 @@ export default function InboxPage() {
   const [sendError, setSendError] = useState<string | null>(null);
 
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<"all" | "unread" | "priority" | "follow" | "mine" | "open">("all");
+  const [filter, setFilter] = useState<"all" | "unread" | "priority" | "follow" | "mine" | "open" | "waiting" | `label:${string}`>("all");
   const [showInfo, setShowInfo] = useState(true);
   const [showEmoji, setShowEmoji] = useState(false);
   const [showSaved, setShowSaved] = useState(false);
@@ -290,7 +302,7 @@ export default function InboxPage() {
 
   async function saveState(key: string, patch: Partial<State>) {
     setStates((s) => {
-      const base: State = s[key] ?? { key, assigneeId: null, priority: false, followUp: false, note: null };
+      const base: State = s[key] ?? { key, assigneeId: null, priority: false, followUp: false, note: null, labels: [] };
       return { ...s, [key]: { ...base, ...patch } };
     });
     await fetch("/api/inbox/state", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key, ...patch }) }).catch(() => {});
@@ -326,6 +338,8 @@ export default function InboxPage() {
   const isUnread = (t: Thread) =>
     t.kind === "dm" ? !t.fromMe && !!t.time && (!seen[t.key] || t.time > seen[t.key]) : !t.replied;
   const windowClosed = (t: Thread) => t.kind === "dm" && !t.fromMe && !!t.time && now - new Date(t.time).getTime() > WINDOW_MS;
+  // Their message is the last one and has waited over 2 hours (and the DM window is still open).
+  const waitingTooLong = (t: Thread) => !t.fromMe && !!t.time && (t.kind === "comment" ? !t.replied : !windowClosed(t)) && now - new Date(t.time).getTime() > WAIT_ALERT_MS;
 
   const tabLists: Record<Tab, Thread[]> = {
     all: [...igDms, ...fbDms].sort((a, b) => (b.time ?? "").localeCompare(a.time ?? "")),
@@ -343,6 +357,8 @@ export default function InboxPage() {
     if (filter === "follow") return !!st?.followUp;
     if (filter === "mine") return !!me && st?.assigneeId === me;
     if (filter === "open") return t.kind === "dm" && !windowClosed(t);
+    if (filter === "waiting") return waitingTooLong(t);
+    if (filter.startsWith("label:")) return !!st?.labels?.includes(filter.slice(6));
     return true;
   });
   const count = (list: Thread[]) => list.filter(isUnread).length;
@@ -410,7 +426,7 @@ export default function InboxPage() {
             <div className="space-y-2 border-b border-border p-3">
               <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search people or messages" className="h-9 w-full rounded-lg border border-border bg-white px-3 text-sm focus:outline-none" />
               <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none]">
-                {([["all", "All"], ["unread", tab.endsWith("c") ? "Not replied" : "Unread"], ["priority", "Priority"], ["follow", "Follow up"], ["mine", "Assigned to me"], ...(tab.endsWith("c") ? [] : [["open", "Window open"]])] as Array<[typeof filter, string]>).map(([id, label]) => (
+                {([["all", "All"], ["unread", tab.endsWith("c") ? "Not replied" : "Unread"], ["waiting", "Waiting 2 h+"], ["priority", "Priority"], ["follow", "Follow up"], ["mine", "Assigned to me"], ...(tab.endsWith("c") ? [] : [["open", "Window open"]]), ...LABELS.map((l) => [`label:${l.id}`, l.id])] as Array<[typeof filter, string]>).map(([id, label]) => (
                   <button key={id} type="button" onClick={() => setFilter(id)} className="shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold" style={filter === id ? { background: BLACK, color: "#fff" } : { background: "#F0EEE6" }}>
                     {label}
                   </button>
@@ -446,6 +462,8 @@ export default function InboxPage() {
                           {st?.priority && <span className="rounded-md bg-[#FDE2E1] px-1.5 py-0.5 text-[10px] font-bold text-[#B42318]">Priority</span>}
                           {st?.followUp && <span className="rounded-md bg-[#E1ECFD] px-1.5 py-0.5 text-[10px] font-bold text-[#1D4ED8]">Follow up</span>}
                           {st?.assigneeId && <span className="rounded-md bg-[#F0EEE6] px-1.5 py-0.5 text-[10px] font-semibold">👤 {nameOf(st.assigneeId) ?? "Assigned"}</span>}
+                          {st?.labels?.map((l) => <span key={l} className="rounded-md px-1.5 py-0.5 text-[10px] font-bold" style={{ background: labelStyle(l).bg, color: labelStyle(l).fg }}>{l}</span>)}
+                          {waitingTooLong(t) && <span className="rounded-md bg-[#B42318] px-1.5 py-0.5 text-[10px] font-bold text-white">Waiting {Math.floor((now - Date.parse(t.time ?? "")) / 3600000)} h</span>}
                           {t.kind === "comment" && <span className="rounded-md px-1.5 py-0.5 text-[10px] font-semibold" style={{ background: t.replied ? "#DFF3DF" : "#FFF1E0", color: t.replied ? "#1E6B1E" : "#C2620A" }}>{t.replied ? "Replied" : "Needs a reply"}</span>}
                           {windowClosed(t) && <span className="rounded-md bg-[#FFF1E0] px-1.5 py-0.5 text-[10px] font-semibold text-[#C2620A]">Reply window closed</span>}
                         </span>
@@ -482,6 +500,15 @@ export default function InboxPage() {
                     </select>
                   </div>
                   <button type="button" onClick={() => void saveState(active.key, { priority: !activeState?.priority })} className="rounded-lg px-2.5 py-1 text-xs font-bold" style={activeState?.priority ? { background: "#FDE2E1", color: "#B42318" } : { background: "#F0EEE6" }}>Priority</button>
+                  <select
+                    aria-label="Add a label"
+                    value=""
+                    onChange={(e) => { const l = e.target.value; if (!l) return; const cur = activeState?.labels ?? []; void saveState(active.key, { labels: cur.includes(l) ? cur.filter((x) => x !== l) : [...cur, l] }); }}
+                    className="rounded-lg bg-[#F0EEE6] px-2 py-1 text-xs font-bold"
+                  >
+                    <option value="">{activeState?.labels?.length ? `🏷 ${activeState.labels.join(", ")}` : "🏷 Label"}</option>
+                    {LABELS.map((l) => <option key={l.id} value={l.id}>{activeState?.labels?.includes(l.id) ? `✓ ${l.id} (remove)` : l.id}</option>)}
+                  </select>
                   <button type="button" onClick={() => void saveState(active.key, { followUp: !activeState?.followUp })} className="rounded-lg px-2.5 py-1 text-xs font-bold" style={activeState?.followUp ? { background: "#E1ECFD", color: "#1D4ED8" } : { background: "#F0EEE6" }}>Follow up</button>
                 </div>
 

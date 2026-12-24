@@ -579,6 +579,8 @@ model InboxThreadState {
   priority    Boolean  @default(false)
   followUp    Boolean  @default(false)
   note        String?
+  /// Team labels on the conversation, e.g. Lead, Complaint, Order.
+  labels      String[] @default([])
   updatedById String?
   updatedAt   DateTime @updatedAt
   createdAt   DateTime @default(now())

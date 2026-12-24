@@ -25,6 +25,7 @@ const patch = z.object({
   priority: z.boolean().optional(),
   followUp: z.boolean().optional(),
   note: z.string().max(2000).nullable().optional(),
+  labels: z.array(z.string().trim().min(1).max(24)).max(6).optional(),
 });
 
 export async function PATCH(request: NextRequest) {
