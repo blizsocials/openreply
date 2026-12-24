@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/client";
+import { hasEnv, refreshOnWeb } from "@/lib/connect/refresh-on-web";
 import { requireEnv } from "@/lib/env";
 import { decryptToken, encryptToken } from "@/lib/meta/oauth";
 
@@ -70,6 +71,12 @@ export async function threadsAccessToken(connectionId: string): Promise<string> 
   const token = decryptToken(c.accessToken);
   if (!c.expiresAt || c.expiresAt.getTime() > Date.now() + 7 * 86_400_000) return token;
   if (c.expiresAt.getTime() < Date.now()) throw new Error("Threads connection expired; reconnect the account");
+  if (!hasEnv("THREADS_APP_SECRET")) {
+    // The worker does not hold this app secret: the web app refreshes the token.
+    await refreshOnWeb(c.id);
+    const fresh = await prisma.socialConnection.findUnique({ where: { id: c.id } });
+    return decryptToken(fresh!.accessToken);
+  }
   const url = new URL(`${GRAPH}/refresh_access_token`);
   url.searchParams.set("grant_type", "th_refresh_token");
   url.searchParams.set("access_token", token);

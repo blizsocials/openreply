@@ -5,6 +5,7 @@ import { youtubeAccessToken } from "@/lib/connect/youtube";
 import { linkedinAccessToken } from "@/lib/connect/linkedin";
 import { pinterestAccessToken } from "@/lib/connect/pinterest";
 import { tiktokAccessToken } from "@/lib/connect/tiktok";
+import { threadsAccessToken } from "@/lib/connect/threads";
 
 export const runtime = "nodejs";
 
@@ -17,7 +18,7 @@ export async function POST(request: NextRequest) {
   }
   const c = await prisma.socialConnection.findUnique({ where: { id: body.connectionId }, select: { id: true, platform: true } });
   if (!c) return NextResponse.json({ error: "Connection not found" }, { status: 404 });
-  const refresh = { youtube: youtubeAccessToken, linkedin: linkedinAccessToken, pinterest: pinterestAccessToken, tiktok: tiktokAccessToken }[c.platform];
+  const refresh = { youtube: youtubeAccessToken, linkedin: linkedinAccessToken, pinterest: pinterestAccessToken, tiktok: tiktokAccessToken, threads: threadsAccessToken }[c.platform];
   if (!refresh) return NextResponse.json({ error: "This platform has no token to refresh" }, { status: 400 });
   try {
     await refresh(c.id);
