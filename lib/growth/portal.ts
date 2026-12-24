@@ -2,6 +2,7 @@ import { reportRecipients } from "@/lib/reports/client-monthly";
 import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/db/client";
 import { approvedMonths } from "@/lib/reports/approvals";
+import { currentMonth, goalReport, monthElapsed } from "@/lib/growth/goals";
 import { draftsFromPlan } from "@/lib/growth/plan-drafts";
 import { draftFromPitch } from "@/lib/growth/trend-pitches";
 import { captionFor, formatFor, type PlatformSettings } from "@/lib/schedule/platform-settings";
@@ -98,6 +99,8 @@ export async function portalData(token: string) {
     rewards,
     plan: plan ?? null,
     months,
+    goals: await goalReport(acct.workspaceId, acct.id).catch(() => null),
+    goalsElapsed: monthElapsed(currentMonth()),
     feed: await feedFor(acct.workspaceId, acct.id),
     trends: await prisma.$queryRaw<{ id: string; title: string; url: string; why: string; idea: string; status: string; client_note: string | null }[]>`
       SELECT id::text, title, url, why, idea, status, client_note FROM growth.trend_pitches

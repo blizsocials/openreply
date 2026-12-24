@@ -16,6 +16,7 @@ import ResultsOverview from "@/components/results-overview";
 import { useEffect, useState } from "react";
 import AccountSelect from "@/components/account-select";
 import ShareReport from "@/components/dashboard/share-report";
+import GoalsPanel from "@/components/growth/goals-panel";
 import {
   AttentionPanel,
   AutomationsTable,
@@ -227,6 +228,8 @@ export default function DashboardPage() {
           />
         </div>
       )}
+
+      <GoalsPanel accountId={accountId} />
 
       {loading && !data && <Skeleton />}
 

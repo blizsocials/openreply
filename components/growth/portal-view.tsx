@@ -100,6 +100,29 @@ export function PortalView({ token, data }: { token: string; data: PortalData })
               {card("New contacts, 30 days", fmt(n.leads30), "People who reached out or signed up")}
               {card("Automated replies, 30 days", fmt(n.dms30), "Comment-to-DM messages sent")}
             </div>
+            {data.goals && data.goals.length > 0 && (
+              <div style={{ background: "#fff", borderRadius: 16, padding: 16, border: "1px solid #E8E6DF" }}>
+                <p style={{ fontWeight: 700, margin: 0 }}>Your goals this month</p>
+                <p style={{ fontSize: 12.5, color: "#71717A", margin: "2px 0 12px" }}>What we agreed to aim for together. The line shows where we should be by today.</p>
+                <div style={{ display: "grid", gap: 14 }}>
+                  {data.goals.map((g) => {
+                    const colour = g.onPace == null ? "#BDB9AE" : g.onPace ? "#1F7A3A" : "#C2620A";
+                    return (
+                      <div key={g.metric}>
+                        <div style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 14 }}>
+                          <span style={{ fontWeight: 600 }}>{g.label}</span>
+                          <span style={{ color: "#71717A", whiteSpace: "nowrap" }}><b style={{ color: "#0E0E0E" }}>{g.actual == null ? "counting" : fmt(g.actual)}</b> of {fmt(g.target)}</span>
+                        </div>
+                        <div role="progressbar" aria-label={g.label} aria-valuenow={g.pct ?? 0} aria-valuemin={0} aria-valuemax={100} style={{ position: "relative", height: 10, borderRadius: 99, background: "#EEECE5", marginTop: 6, overflow: "hidden" }}>
+                          <div style={{ height: "100%", width: `${Math.min(100, g.pct ?? 0)}%`, background: colour, borderRadius: 99 }} />
+                          {data.goalsElapsed < 1 && <div style={{ position: "absolute", top: 0, bottom: 0, left: `${Math.round(data.goalsElapsed * 100)}%`, width: 2, background: "rgba(14,14,14,.55)" }} />}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             {data.email.length > 0 && (
               <div style={{ background: "#fff", borderRadius: 16, padding: 16, border: "1px solid #E8E6DF" }}>
                 <p style={{ fontWeight: 700, margin: "0 0 8px" }}>Recent emails</p>
