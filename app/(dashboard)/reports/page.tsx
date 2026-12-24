@@ -237,12 +237,12 @@ export default function ReportsPage() {
               {platform === "facebook" && !a.insightsAvailable && <p className="rounded-xl bg-[#F4F7FF] p-3 text-xs text-[#2B4C9B]">Facebook Page: posts, reactions, comments and shares are counted from the Page itself. Meta has not yet let us read reach and views per post for this Page, so they show as n/a. They fill in automatically once Meta approves our App Review.</p>}
               {platform === "youtube" && <p className="rounded-xl bg-[#FFF1F1] p-3 text-xs text-[#9B2B2B]">YouTube: subscribers, videos, views, likes and comments come straight from the channel. Watch time and audience details need YouTube Analytics access, which comes with Google&apos;s verification.</p>}
               {platform === "instagram" && !a.insightsAvailable && <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-800">Instagram did not share reach and views for this account, so those show as 0. Reconnect the client with insights permission to fill them in.</p>}
-              <div className="rounded-xl p-4 text-sm leading-relaxed" style={{ background: "#FFFBE3", border: "1px solid #F3E3A0" }}><b>In one minute.</b> {platform === "facebook" ? summary.replace(`@${name}`, a.account.username || `@${name}`).replace(/reached [^ ]+ accounts( \([^)]*\))? and /, "") : summary}</div>
+              <div className="rounded-xl p-4 text-sm leading-relaxed" style={{ background: "#FFFBE3", border: "1px solid #F3E3A0" }}><b>In one minute.</b> {platform === "facebook" || platform === "youtube" ? summary.replace(`@${name}`, a.account.username || title || `@${name}`).replace(/reached [^ ]+ accounts( \([^)]*\))? and /, platform === "youtube" ? `had ${fmt(a.totals.views)} views and ` : "") : summary}</div>
 
               <Block title="Audience summary">
-                <Metric label="Total followers" value={followersAt(a, range) ?? a.followers} prev={followersAt(b, prev)} />
+                <Metric label={platform === "youtube" ? "Subscribers" : "Total followers"} value={followersAt(a, range) ?? a.followers} prev={followersAt(b, prev)} />
                 <Metric label="Net follower growth" value={gained(a, range)} prev={gained(b, prev)} perDay={n} />
-                <Metric label="Profile and website taps" value={null} note="Not shared per period by Instagram" />
+                {platform === "instagram" && <Metric label="Profile and website taps" value={null} note="Not shared per period by Instagram" />}
               </Block>
 
               {view !== "compare" && (
