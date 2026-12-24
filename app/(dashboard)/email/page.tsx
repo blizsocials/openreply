@@ -340,6 +340,21 @@ function Senders() {
         <p className="text-sm font-semibold">Cheapest way to send</p>
         <p className="mt-1 text-sm text-muted">Start every client on a free Brevo account: 300 emails a day each, and the tool spreads bigger lists over several days by itself. When a client grows past that, switch them to Amazon SES at about ₦160 per 1,000 emails. Each client sends from their own domain, so their reputation stays theirs.</p>
       </Box>
+      {data && data.length > 0 && (() => {
+        // Senders sharing a from address work as one pool: when one reaches its
+        // daily limit the next carries on, and the rest goes out the next day.
+        const pools = new Map<string, number>();
+        for (const s of data) pools.set(s.fromEmail.toLowerCase(), (pools.get(s.fromEmail.toLowerCase()) ?? 0) + s.dailyLimit);
+        const days = (n: number, per: number) => { const d = Math.ceil(n / Math.max(1, per)); return d <= 1 ? "today" : `${d} days`; };
+        return (
+          <Box className="space-y-1">
+            <p className="text-sm font-semibold">Daily sending capacity</p>
+            {[...pools].map(([from, per]) => (
+              <p key={from} className="text-sm">{from}: <b>{per.toLocaleString("en-NG")} emails a day</b> across its senders. A list of 1,000 finishes {days(1000, per)}; 10,000 takes {days(10000, per)}. Add more free senders with this same from address to go faster.</p>
+            ))}
+          </Box>
+        );
+      })()}
       {!data ? <Msg error={error} /> : data.map((s) => (
         <Box key={s.id} className="flex flex-wrap items-center gap-3">
           <div className="flex-1"><p className="font-semibold">{s.fromName} &lt;{s.fromEmail}&gt;</p><p className="text-xs text-muted">{s.label} · {s.provider === "resend" ? "Resend" : "SMTP"} · {s.sentDay === day ? s.sentToday : 0} of {s.dailyLimit} sent today</p></div>

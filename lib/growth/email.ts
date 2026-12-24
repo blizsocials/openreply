@@ -55,6 +55,9 @@ export async function queueCampaign(workspaceId: string, campaignId: string, sch
   return { total };
 }
 
+/** Provider replies that mean "this account cannot send more right now". */
+const QUOTA_ERROR = /quota|daily limit|sending limit|limit exceeded|rate limit|too many (messages|emails|requests)|throttl|\b(421|450|451|452|454)\b|4\.7\.0|5\.4\.5/i;
+
 /** Worker tick: send the next small batch for every campaign that is due. */
 export async function processEmailQueue() {
   const due = await prisma.emailCampaign.findMany({ where: { OR: [{ status: "SENDING" }, { status: "SCHEDULED", scheduledAt: { lte: new Date() } }] }, take: 20 });
@@ -85,7 +88,7 @@ export async function processEmailQueue() {
       continue;
     }
     const blocks = (c.blocks ?? []) as Block[];
-    let ok = 0, bad = 0;
+    let ok = 0, bad = 0, senderFull = false;
     for (const s of batch) {
       const contact = await prisma.contact.findUnique({ where: { id: s.contactId }, select: { name: true, emailStatus: true } });
       if (contact?.emailStatus !== "subscribed") {
@@ -105,12 +108,22 @@ export async function processEmailQueue() {
         await prisma.contactActivity.create({ data: { workspaceId: c.workspaceId, contactId: s.contactId, kind: "email_sent", summary: `Was sent the email "${c.subject}"` } });
         ok++;
       } catch (e) {
-        await prisma.emailSend.update({ where: { id: s.id }, data: { status: "FAILED", error: e instanceof Error ? e.message.slice(0, 300) : "Failed" } });
+        const message = e instanceof Error ? e.message : "Failed";
+        // The provider says this account is out of sends (its own count can run
+        // ahead of ours, e.g. after test emails) or is throttling us: keep the
+        // email queued, mark this sender full for today, and let the next sender
+        // with the same from address carry on from the next minute.
+        if (QUOTA_ERROR.test(message)) {
+          await prisma.emailSend.update({ where: { id: s.id }, data: { error: `Waiting for another sender: ${message.slice(0, 200)}` } });
+          senderFull = true;
+          break;
+        }
+        await prisma.emailSend.update({ where: { id: s.id }, data: { status: "FAILED", error: message.slice(0, 300) } });
         bad++;
       }
     }
     sentNow += ok;
-    await prisma.emailSender.update({ where: { id: sender.id }, data: { sentDay: day, sentToday: usedToday + ok + bad } });
+    await prisma.emailSender.update({ where: { id: sender.id }, data: { sentDay: day, sentToday: senderFull ? Math.max(sender.dailyLimit, usedToday + ok + bad) : usedToday + ok + bad } });
     await prisma.emailCampaign.update({ where: { id: c.id }, data: { sent: { increment: ok }, failed: { increment: bad } } });
   }
   return { sentNow };
