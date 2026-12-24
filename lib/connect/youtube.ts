@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/client";
+import { hasEnv, refreshOnWeb } from "@/lib/connect/refresh-on-web";
 import { requireEnv } from "@/lib/env";
 import { decryptToken, encryptToken } from "@/lib/meta/oauth";
 
@@ -65,6 +66,12 @@ export async function youtubeAccessToken(connectionId: string): Promise<string> 
   if (!c) throw new Error("YouTube channel is no longer connected");
   if (c.expiresAt && c.expiresAt.getTime() > Date.now() + 60_000) return decryptToken(c.accessToken);
   if (!c.refreshToken) throw new Error("YouTube connection expired; reconnect the channel");
+  if (!hasEnv("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET")) {
+    // The worker does not hold this app secret: the web app refreshes the token.
+    await refreshOnWeb(c.id);
+    const fresh = await prisma.socialConnection.findUnique({ where: { id: c.id } });
+    return decryptToken(fresh!.accessToken);
+  }
   const t = await tokenRequest({ refresh_token: decryptToken(c.refreshToken), grant_type: "refresh_token" });
   await prisma.socialConnection.update({
     where: { id: c.id },

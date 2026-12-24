@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/client";
+import { hasEnv, refreshOnWeb } from "@/lib/connect/refresh-on-web";
 import { requireEnv } from "@/lib/env";
 import { decryptToken, encryptToken } from "@/lib/meta/oauth";
 
@@ -60,6 +61,12 @@ export async function pinterestAccessToken(connectionId: string): Promise<string
   if (!c || c.platform !== "pinterest") throw new Error("Pinterest account is no longer connected");
   if (!c.expiresAt || c.expiresAt.getTime() > Date.now() + 5 * 60_000) return decryptToken(c.accessToken);
   if (!c.refreshToken) throw new Error("Pinterest connection expired; reconnect the account");
+  if (!hasEnv("PINTEREST_APP_ID", "PINTEREST_APP_SECRET")) {
+    // The worker does not hold this app secret: the web app refreshes the token.
+    await refreshOnWeb(c.id);
+    const fresh = await prisma.socialConnection.findUnique({ where: { id: c.id } });
+    return decryptToken(fresh!.accessToken);
+  }
   const t = await tokenRequest({ grant_type: "refresh_token", refresh_token: decryptToken(c.refreshToken) });
   await prisma.socialConnection.update({
     where: { id: c.id },
