@@ -57,24 +57,26 @@ export default function ShareReport({
     }
   }
 
-  if (!open) {
-    return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="min-h-11 rounded-xl border border-border bg-surface px-4 text-sm font-medium text-foreground hover:bg-surface-hover"
-      >
-        Share client report
-      </button>
-    );
-  }
+  const trigger = (
+    <button
+      type="button"
+      onClick={() => setOpen(!open)}
+      aria-expanded={open}
+      className={`h-10 rounded-xl border px-4 text-[13px] font-semibold ${open ? "border-[#0E0E0E] bg-[#FFD701] text-black" : "border-border bg-surface text-foreground hover:bg-surface-hover"}`}
+    >
+      Share client report
+    </button>
+  );
+  if (!open) return trigger;
 
   const message = created
     ? `Hello! Here are the Instagram automation results for @${username}, ${created.monthLabel}: ${created.url}`
     : "";
 
   return (
-    <div className="panel w-full space-y-3 p-4 sm:max-w-md" role="group" aria-label="Share client report">
+    <div className="relative">
+    {trigger}
+    <div className="panel absolute left-0 top-full z-30 mt-2 w-[min(26rem,calc(100vw-2rem))] space-y-3 p-4 shadow-[0_18px_40px_rgba(0,0,0,0.14)] sm:left-auto sm:right-0" role="group" aria-label="Share client report">
       <div className="flex items-start justify-between gap-3">
         <p className="text-sm font-semibold text-foreground">Report for @{username}</p>
         <button
@@ -159,6 +161,7 @@ export default function ShareReport({
           </div>
         </div>
       )}
+    </div>
     </div>
   );
 }

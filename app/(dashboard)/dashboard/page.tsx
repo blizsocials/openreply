@@ -166,12 +166,29 @@ export default function DashboardPage() {
         </p>
       </div>
 
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between print:hidden">
-        <p className="text-sm text-muted">
-          What your automations did for {single ? clientLabel : "every client"}, compared with the period before.
-        </p>
-        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
-          <div role="group" aria-label="Time period" className="inline-flex overflow-hidden rounded-xl border border-border bg-surface">
+      {/* One toolbar: who and when on the left, the client on the right, actions on one line. */}
+      <section className="panel p-4 sm:p-5 print:hidden" aria-label="Results controls">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0">
+            <h1 className="truncate text-xl font-bold tracking-tight text-foreground" style={{ fontFamily: "var(--font-display)" }}>
+              {single ? clientLabel : "All clients"}
+            </h1>
+            <p className="mt-0.5 text-sm text-muted">Automation results for the last {periodLabel}, compared with the {periodLabel} before.</p>
+          </div>
+          {data && data.accounts.length > 1 && (
+            <div className="sm:w-64">
+              <AccountSelect
+                accounts={data.accounts.map((a) => ({ id: a.id, username: a.username, name: a.name, instagramId: "" }))}
+                value={accountId}
+                onChange={changeClient}
+                label=""
+              />
+            </div>
+          )}
+        </div>
+
+        <div className="mt-4 flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <div role="group" aria-label="Time period" className="inline-flex w-full overflow-hidden rounded-xl border border-border bg-surface sm:w-auto">
             {RANGES.map((r) => {
               const active = r.days === range;
               return (
@@ -180,29 +197,26 @@ export default function DashboardPage() {
                   type="button"
                   aria-pressed={active}
                   onClick={() => changeRange(r.days)}
-                  className={`h-9 flex-1 px-4 text-[13px] font-semibold sm:flex-none ${
-                    active ? "bg-accent text-white" : "text-foreground hover:bg-surface-hover"
-                  }`}
+                  className={`h-10 flex-1 px-4 text-[13px] font-semibold sm:flex-none ${active ? "bg-[#0E0E0E] text-white" : "text-foreground hover:bg-surface-hover"}`}
                 >
                   {r.label}
                 </button>
               );
             })}
           </div>
-          {data && data.accounts.length > 1 && (
-            <AccountSelect
-              accounts={data.accounts.map((a) => ({ id: a.id, username: a.username, name: a.name, instagramId: "" }))}
-              value={accountId}
-              onChange={changeClient}
-              label="Client"
-            />
-          )}
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {data && single && (
+              <ShareReport
+                key={accountId}
+                accountId={accountId}
+                username={data.accounts.find((a) => a.id === accountId)?.username ?? ""}
+              />
+            )}
             <button
               type="button"
               disabled={!data}
               onClick={() => data && downloadCsv(data)}
-              className="h-9 rounded-xl border border-border bg-surface px-3 text-[13px] font-semibold text-foreground hover:bg-surface-hover disabled:opacity-50"
+              className="h-10 rounded-xl border border-border bg-surface px-4 text-[13px] font-semibold text-foreground hover:bg-surface-hover disabled:opacity-50"
             >
               Download CSV
             </button>
@@ -210,24 +224,13 @@ export default function DashboardPage() {
               type="button"
               disabled={!data}
               onClick={() => window.print()}
-              className="h-9 rounded-xl px-3 text-[13px] font-semibold text-white disabled:opacity-50"
-              style={{ background: "#0E0E0E" }}
+              className="h-10 rounded-xl bg-[#0E0E0E] px-4 text-[13px] font-semibold text-white disabled:opacity-50"
             >
               Save as PDF
             </button>
           </div>
         </div>
-      </div>
-
-      {data && single && (
-        <div className="print:hidden">
-          <ShareReport
-            key={accountId}
-            accountId={accountId}
-            username={data.accounts.find((a) => a.id === accountId)?.username ?? ""}
-          />
-        </div>
-      )}
+      </section>
 
       <GoalsPanel accountId={accountId} />
 

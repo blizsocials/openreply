@@ -55,10 +55,10 @@ export default function GoalsPanel({ accountId }: { accountId: string }) {
   }
 
   return (
-    <section className="panel p-5 print:hidden" aria-labelledby="goals-title">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
+    <section className="panel p-4 sm:p-5 print:hidden" aria-labelledby="goals-title">
+      <div>
         <h2 id="goals-title" className="text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>{monthName} goals</h2>
-        <p className="text-[12px] text-muted">The line marks where each goal should be by today. Organic only, ads never count.</p>
+        <p className="mt-0.5 text-sm text-muted">What we are aiming for this month. The dark line on each bar marks where it should be by today. Organic results only.</p>
       </div>
 
       {editing ? (
@@ -93,14 +93,21 @@ export default function GoalsPanel({ accountId }: { accountId: string }) {
               ))}
             </div>
           )}
-          {without.length > 0 && (
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <span className="text-[13px] text-muted">{withGoals.length ? "No goal yet:" : `No goals set for ${monthName} yet. Set one for:`}</span>
-              {without.map((c) => (
-                <button key={c.id} type="button" onClick={() => edit(c)} className="min-h-[36px] rounded-full border border-dashed border-[#BDB9AE] px-3 text-[12.5px] font-semibold">+ @{c.username}</button>
-              ))}
+          {without.length > 0 && (withGoals.length === 0 && without.length === 1 ? (
+            <div className="mt-4 flex flex-col gap-3 rounded-xl border border-dashed border-[#CFCBBF] bg-[#FAF9F5] p-4 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm">No goals for @{without[0].username} in {monthName} yet.</p>
+              <button type="button" onClick={() => edit(without[0])} className="h-10 rounded-xl bg-[#FFD701] px-4 text-[13px] font-bold">Set {monthName} goals</button>
             </div>
-          )}
+          ) : (
+            <div className="mt-4 border-t border-border pt-3">
+              <p className="text-[13px] text-muted">{withGoals.length ? "No goals yet for these clients:" : `No goals for ${monthName} yet. Choose a client to set them:`}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {without.map((c) => (
+                  <button key={c.id} type="button" onClick={() => edit(c)} className="h-9 rounded-xl border border-border bg-surface px-3 text-[12.5px] font-semibold hover:bg-surface-hover">@{c.username}</button>
+                ))}
+              </div>
+            </div>
+          ))}
         </>
       )}
     </section>
