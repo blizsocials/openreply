@@ -23,6 +23,10 @@
     {
       "path": "/api/cron/morning-brief",
       "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/cron/clean-videos",
+      "schedule": "0 3 * * *"
     }
   ]
 }
