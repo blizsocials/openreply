@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db/client";
 import { tiktokSettingsProblem } from "@/lib/connect/tiktok";
 import { cleanSettings, platformSettingsSchema, settingsProblem, type PlatformSettings } from "@/lib/schedule/platform-settings";
 import type { SchedulePlatform } from "@/lib/schedule/media-fit";
+import { isOwnVideoUrl } from "@/lib/schedule/video-hosts";
 
 /**
  * One set of checks for creating and editing a post. A DRAFT is saved with
@@ -72,7 +73,7 @@ export async function checkPost(input: PostInput, workspaceId: string): Promise<
     const owned = await prisma.mediaAsset.count({ where: { id: { in: assetIds }, workspaceId } });
     if (owned !== assetIds.length) return fail("Image not found");
   }
-  if (input.videoUrl && !new URL(input.videoUrl).hostname.endsWith(".blob.vercel-storage.com")) return fail("Upload the video again");
+  if (input.videoUrl && !isOwnVideoUrl(input.videoUrl)) return fail("Upload the video again");
 
   const isVideo = input.mediaKind === "REEL";
   if (!draft) {
