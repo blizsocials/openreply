@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cleanPublishedVideos } from "@/lib/publishing/clean-videos";
+import { warnWhenDriveFills } from "@/lib/publishing/drive-space";
 
 export const maxDuration = 60;
 
@@ -10,5 +11,6 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
   }
   const result = await cleanPublishedVideos();
+  await warnWhenDriveFills().catch(() => undefined);
   return NextResponse.json({ success: true, data: result });
 }

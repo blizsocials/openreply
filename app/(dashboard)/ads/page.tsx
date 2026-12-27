@@ -8,7 +8,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
-import { upload as blobUpload } from "@vercel/blob/client";
+import { uploadVideo } from "@/lib/schedule/upload-video";
 import { PaidAdsReport } from "@/components/paid-ads-report";
 import type { AdAccount } from "@/lib/meta/ads";
 import type { ManagedCampaign, ScoredCreative } from "@/lib/meta/ads-tools";
@@ -546,12 +546,12 @@ function Launch({ account }: { account: string }) {
     for (const r of todo) {
       try {
         edit(r.id, { state: "uploading", note: undefined });
-        const up = await blobUpload(`ads/${r.file.name.replace(/[^A-Za-z0-9._-]/g, "_")}`, r.file, { access: "public", handleUploadUrl: "/api/blob-upload", contentType: r.file.type });
+        const mediaUrl = await uploadVideo(r.file);
         edit(r.id, { state: "launching" });
         const ids: string[] = [];
         for (const as of adsets) {
           const asName = camps?.flatMap((c) => c.adsets).find((s) => s.id === as)?.name ?? "";
-          const res = await api<{ adId: string }>("/api/ads/launch", { accountId: account, adsetId: as, pageId: page, instagramId: pg?.instagramId, goLive, row: { name: r.name, mediaUrl: up.url, kind: r.kind, primaryText: r.primaryText, headline: r.headline, link: withUtm(r.link, asName, r.name), cta: r.cta } });
+          const res = await api<{ adId: string }>("/api/ads/launch", { accountId: account, adsetId: as, pageId: page, instagramId: pg?.instagramId, goLive, row: { name: r.name, mediaUrl, kind: r.kind, primaryText: r.primaryText, headline: r.headline, link: withUtm(r.link, asName, r.name), cta: r.cta } });
           ids.push(res.adId);
         }
         edit(r.id, { state: "done", note: `${ids.length} ad${ids.length === 1 ? "" : "s"} created` });

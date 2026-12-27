@@ -1,3 +1,4 @@
+import { openVideo } from "@/lib/connect/gdrive";
 import { prisma } from "@/lib/db/client";
 import { hasEnv, refreshOnWeb } from "@/lib/connect/refresh-on-web";
 import { requireEnv } from "@/lib/env";
@@ -141,7 +142,7 @@ export async function linkedinUploadImage(token: string, pageId: string, imageUr
  * finalise, then wait until LinkedIn has processed it). Returns the video URN.
  */
 export async function linkedinUploadVideo(token: string, pageId: string, videoUrl: string, opts: { maxWaitMs?: number } = {}): Promise<string> {
-  const src = await fetch(videoUrl);
+  const src = await openVideo(videoUrl);
   if (!src.ok) throw new Error("LinkedIn: could not read the video to upload");
   const bytes = Buffer.from(await src.arrayBuffer());
   if (bytes.length < 75 * 1024) throw new Error("LinkedIn: videos must be at least 75 KB");

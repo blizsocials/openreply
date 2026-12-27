@@ -4,6 +4,7 @@ import LanguageSwitcher from "@/components/language-switcher";
 import { useI18n } from "@/lib/i18n/provider";
 import { Suspense, useEffect, useState } from "react";
 import type { AccountOption } from "@/components/account-select";
+import { VideoStorage } from "@/components/video-storage";
 import { ZernioConnection } from "@/components/zernio-connection";
 import { InstagramConnectNotice } from "@/components/instagram-connect-notice";
 
@@ -146,6 +147,10 @@ export default function SettingsPage() {
         <LanguageSwitcher />
         <p className="text-sm text-muted">{t("Saved in this browser. Campaign messages stay unchanged.")}</p>
       </section>
+
+      <Suspense fallback={null}>
+        <VideoStorage canManage={canManageMembers} />
+      </Suspense>
 
       <ZernioConnection canManage={canManageMembers} />
 

@@ -1,5 +1,7 @@
 import { del } from "@vercel/blob";
+import { binDriveVideo } from "@/lib/connect/gdrive";
 import { prisma } from "@/lib/db/client";
+import { readDriveVideoUrl } from "@/lib/schedule/drive-link";
 
 const KEEP_DAYS = 3;
 
@@ -13,11 +15,11 @@ export function canDelete(posts: { status: string; publishedAt: Date | null; rep
 /**
  * Frees video storage: Instagram and the other platforms keep their own copy
  * once a post is live, so our stored copy is deleted KEEP_DAYS after the last
- * post that uses it. The post, caption and results stay; only the file goes.
+ * post that uses it (Google Drive files go to the bin, kept 30 more days). The post, caption and results stay; only the file goes.
  */
 export async function cleanPublishedVideos(limit = 200): Promise<{ deleted: number; checked: number }> {
   const candidates = await prisma.scheduledPost.findMany({
-    where: { status: "PUBLISHED", videoUrl: { contains: "blob.vercel-storage.com" }, publishedAt: { lt: new Date(Date.now() - KEEP_DAYS * 86_400_000) } },
+    where: { status: "PUBLISHED", OR: [{ videoUrl: { contains: "blob.vercel-storage.com" } }, { videoUrl: { contains: "/api/video/" } }], publishedAt: { lt: new Date(Date.now() - KEEP_DAYS * 86_400_000) } },
     select: { videoUrl: true },
     distinct: ["videoUrl"],
     take: limit,
@@ -28,8 +30,14 @@ export async function cleanPublishedVideos(limit = 200): Promise<{ deleted: numb
     const uses = await prisma.scheduledPost.findMany({ where: { videoUrl: url }, select: { status: true, publishedAt: true, repeatEveryDays: true } });
     if (canDelete(uses)) gone.push(url);
   }
-  for (let i = 0; i < gone.length; i += 50) {
-    await del(gone.slice(i, i + 50)).catch(() => undefined);
+  const blobs: string[] = [];
+  for (const url of gone) {
+    const own = readDriveVideoUrl(url);
+    if (own) await binDriveVideo(own.connectionId, own.fileId).catch(() => undefined);
+    else blobs.push(url);
+  }
+  for (let i = 0; i < blobs.length; i += 50) {
+    await del(blobs.slice(i, i + 50)).catch(() => undefined);
   }
   return { deleted: gone.length, checked: urls.length };
 }

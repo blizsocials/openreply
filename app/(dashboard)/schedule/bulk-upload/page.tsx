@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { upload as blobUpload } from "@vercel/blob/client";
+import { uploadVideo } from "@/lib/schedule/upload-video";
 
 type Row = { name: string; size: number; progress: number; url?: string; error?: string };
 
@@ -32,13 +32,8 @@ export default function BulkUploadPage() {
         continue;
       }
       try {
-        const result = await blobUpload(`videos/${file.name.replace(/[^A-Za-z0-9._-]/g, "_")}`, file, {
-          access: "public",
-          handleUploadUrl: "/api/blob-upload",
-          contentType: file.type || "video/mp4",
-          onUploadProgress: (e) => update({ progress: Math.round(e.percentage) }),
-        });
-        update({ url: result.url, progress: 100 });
+        const url = await uploadVideo(file, { onProgress: (progress) => update({ progress }) });
+        update({ url, progress: 100 });
       } catch (e) {
         update({ error: e instanceof Error ? e.message : "Upload failed" });
       }

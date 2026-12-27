@@ -1,3 +1,4 @@
+import { videoReachable } from "@/lib/connect/gdrive";
 import { prisma } from "@/lib/db/client";
 import { getMetaGraphApiVersion } from "@/lib/env";
 import { decryptToken } from "@/lib/meta/oauth";
@@ -47,8 +48,7 @@ async function checkPost(post: Due, accountProblem: Map<string, string | null>, 
   if (post.mediaKind === "REEL") {
     if (!post.videoUrl) problems.push("The Reel has no video attached.");
     else {
-      const head = await fetch(post.videoUrl, { method: "HEAD" }).catch(() => null);
-      if (!head || !head.ok) problems.push("The video file can no longer be reached. Upload it again.");
+      if (!(await videoReachable(post.videoUrl))) problems.push("The video file can no longer be reached. Upload it again.");
     }
   } else if (post.mediaAssetIds.length) {
     const found = await prisma.mediaAsset.count({ where: { id: { in: post.mediaAssetIds } } });

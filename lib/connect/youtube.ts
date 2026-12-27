@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db/client";
+import { openVideo } from "@/lib/connect/gdrive";
 import { hasEnv, refreshOnWeb } from "@/lib/connect/refresh-on-web";
 import { requireEnv } from "@/lib/env";
 import { decryptToken, encryptToken } from "@/lib/meta/oauth";
@@ -28,9 +29,9 @@ export function youtubeAuthUrl(redirectUri: string, state: string) {
   return url.toString();
 }
 
-type TokenResponse = { access_token: string; refresh_token?: string; expires_in: number; error?: string; error_description?: string };
+type TokenResponse = { access_token: string; refresh_token?: string; expires_in: number; scope?: string; error?: string; error_description?: string };
 
-async function tokenRequest(params: Record<string, string>): Promise<TokenResponse> {
+export async function googleTokenRequest(params: Record<string, string>): Promise<TokenResponse> {
   const res = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
     body: new URLSearchParams({
@@ -45,7 +46,7 @@ async function tokenRequest(params: Record<string, string>): Promise<TokenRespon
 }
 
 export function exchangeYoutubeCode(code: string, redirectUri: string) {
-  return tokenRequest({ code, redirect_uri: redirectUri, grant_type: "authorization_code" });
+  return googleTokenRequest({ code, redirect_uri: redirectUri, grant_type: "authorization_code" });
 }
 
 export async function getMyChannels(accessToken: string) {
@@ -72,7 +73,7 @@ export async function youtubeAccessToken(connectionId: string): Promise<string> 
     const fresh = await prisma.socialConnection.findUnique({ where: { id: c.id } });
     return decryptToken(fresh!.accessToken);
   }
-  const t = await tokenRequest({ refresh_token: decryptToken(c.refreshToken), grant_type: "refresh_token" });
+  const t = await googleTokenRequest({ refresh_token: decryptToken(c.refreshToken), grant_type: "refresh_token" });
   await prisma.socialConnection.update({
     where: { id: c.id },
     data: { accessToken: encryptToken(t.access_token), expiresAt: new Date(Date.now() + t.expires_in * 1000) },
@@ -85,7 +86,7 @@ export type YoutubePrivacy = "public" | "unlisted" | "private";
 /** Uploads a video URL to YouTube with a resumable upload, at the chosen visibility. Returns the video id. */
 export async function uploadToYoutube(connectionId: string, videoUrl: string, caption: string, privacy: YoutubePrivacy = "public", titleOverride?: string | null): Promise<string> {
   const token = await youtubeAccessToken(connectionId);
-  const source = await fetch(videoUrl);
+  const source = await openVideo(videoUrl);
   if (!source.ok || !source.body) throw new Error("Could not read the video file");
   const length = source.headers.get("content-length");
   const firstLine = caption.split("\n").find((l) => l.trim()) ?? "New video";

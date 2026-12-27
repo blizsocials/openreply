@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db/client";
 import { tiktokSettingsProblem } from "@/lib/connect/tiktok";
 import { cleanSettings, platformSettingsSchema, settingsProblem, type PlatformSettings } from "@/lib/schedule/platform-settings";
 import type { SchedulePlatform } from "@/lib/schedule/media-fit";
+import { readDriveVideoUrl } from "@/lib/schedule/drive-link";
 import { isOwnVideoUrl } from "@/lib/schedule/video-hosts";
 
 /**
@@ -74,6 +75,8 @@ export async function checkPost(input: PostInput, workspaceId: string): Promise<
     if (owned !== assetIds.length) return fail("Image not found");
   }
   if (input.videoUrl && !isOwnVideoUrl(input.videoUrl)) return fail("Upload the video again");
+  const inDrive = input.videoUrl ? readDriveVideoUrl(input.videoUrl) : null;
+  if (inDrive && !(await prisma.socialConnection.count({ where: { id: inDrive.connectionId, workspaceId } }))) return fail("Upload the video again");
 
   const isVideo = input.mediaKind === "REEL";
   if (!draft) {

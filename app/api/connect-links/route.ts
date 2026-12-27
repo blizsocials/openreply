@@ -15,7 +15,8 @@ export async function GET() {
   const [links, connections] = await Promise.all([
     prisma.connectLink.findMany({ where: { workspaceId: ctx.workspaceId }, orderBy: { createdAt: "desc" }, take: 100 }),
     prisma.socialConnection.findMany({
-      where: { workspaceId: ctx.workspaceId },
+      // The agency's own Drive is storage, not a client's account.
+      where: { workspaceId: ctx.workspaceId, platform: { not: "gdrive" } },
       orderBy: { createdAt: "desc" },
       select: { id: true, clientName: true, instagramAccountId: true, platform: true, name: true, handle: true, avatarUrl: true, createdAt: true },
     }),

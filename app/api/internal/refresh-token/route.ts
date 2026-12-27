@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db/client";
 import { verifyRefreshRequest } from "@/lib/connect/refresh-on-web";
 import { youtubeAccessToken } from "@/lib/connect/youtube";
+import { driveAccessToken } from "@/lib/connect/gdrive";
 import { linkedinAccessToken } from "@/lib/connect/linkedin";
 import { pinterestAccessToken } from "@/lib/connect/pinterest";
 import { tiktokAccessToken } from "@/lib/connect/tiktok";
@@ -18,7 +19,7 @@ export async function POST(request: NextRequest) {
   }
   const c = await prisma.socialConnection.findUnique({ where: { id: body.connectionId }, select: { id: true, platform: true } });
   if (!c) return NextResponse.json({ error: "Connection not found" }, { status: 404 });
-  const refreshers: Record<string, (connectionId: string) => Promise<string>> = { youtube: youtubeAccessToken, linkedin: linkedinAccessToken, pinterest: pinterestAccessToken, tiktok: tiktokAccessToken, threads: threadsAccessToken };
+  const refreshers: Record<string, (connectionId: string) => Promise<string>> = { youtube: youtubeAccessToken, linkedin: linkedinAccessToken, pinterest: pinterestAccessToken, tiktok: tiktokAccessToken, threads: threadsAccessToken, gdrive: driveAccessToken };
   const refresh = refreshers[String(c.platform)];
   if (!refresh) return NextResponse.json({ error: "This platform has no token to refresh" }, { status: 400 });
   try {

@@ -1,3 +1,4 @@
+import { openVideo } from "@/lib/connect/gdrive";
 import { prisma } from "@/lib/db/client";
 import { hasEnv, refreshOnWeb } from "@/lib/connect/refresh-on-web";
 import { requireEnv } from "@/lib/env";
@@ -197,7 +198,7 @@ async function pinterestPost<T>(path: string, token: string, body: unknown): Pro
 /** Uploads a video to Pinterest and waits until it is ready to pin. */
 async function uploadPinterestVideo(token: string, videoUrl: string): Promise<string> {
   const reg = await pinterestPost<{ media_id: string; upload_url: string; upload_parameters: Record<string, string> }>("/media", token, { media_type: "video" });
-  const file = await fetch(videoUrl);
+  const file = await openVideo(videoUrl);
   if (!file.ok) throw new Error("The video file can no longer be reached. Upload it again.");
   const form = new FormData();
   for (const [k, v] of Object.entries(reg.upload_parameters ?? {})) form.set(k, v);

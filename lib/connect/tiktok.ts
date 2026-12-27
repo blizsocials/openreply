@@ -1,3 +1,4 @@
+import { openVideo } from "@/lib/connect/gdrive";
 import { prisma } from "@/lib/db/client";
 import { hasEnv, refreshOnWeb } from "@/lib/connect/refresh-on-web";
 import { requireEnv } from "@/lib/env";
@@ -138,7 +139,7 @@ export async function postToTiktok(connectionId: string, videoUrl: string, capti
     throw new Error("TikTok: the chosen audience is no longer available for this account. Choose who can view again.");
   }
 
-  const file = await fetch(videoUrl);
+  const file = await openVideo(videoUrl);
   if (!file.ok) throw new Error("Could not read the video file");
   const bytes = new Uint8Array(await file.arrayBuffer());
   const size = bytes.byteLength;

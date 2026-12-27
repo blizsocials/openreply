@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { upload as blobUpload } from "@vercel/blob/client";
 import { PlatformIcon } from "@/components/platform-icon";
 import { TiktokPostPanel, TiktokDeclaration, tiktokBlock, EMPTY_TIKTOK, type TiktokSettings } from "@/components/tiktok-post-panel";
 import { CAPTION_LIMIT, describeMedia, durationLabel, fitFor, mediaKindOf, ratioLabel, shapeOf, sizeLabel, type Fit, type MediaFacts, type SchedulePlatform, type VideoFacts } from "@/lib/schedule/media-fit";
 import { captionFor, formatFor, type PlatformSettings, type PostFormat } from "@/lib/schedule/platform-settings";
+import { uploadVideo } from "@/lib/schedule/upload-video";
 import { dateToZonedInput, LAGOS, relativeToLagos, zonedInputToDate, zonedTimeLabel, zoneName } from "@/lib/schedule/time-zone";
 import { Preview, PlatformTab } from "./previews";
 import { PLATFORM_LABEL, POSTABLE, timeLabel, upcomingBest, type Account, type BestSlot, type Channel, type Post } from "./types";
@@ -335,14 +335,9 @@ export default function Composer({
       try {
         const preview = URL.createObjectURL(file);
         const factsPromise = probeVideo(preview, file.size);
-        const result = await blobUpload(`videos/${file.name.replace(/[^A-Za-z0-9._-]/g, "_")}`, file, {
-          access: "public",
-          handleUploadUrl: "/api/blob-upload",
-          contentType: file.type || "video/mp4",
-          onUploadProgress: (e) => setProgress(Math.round(e.percentage)),
-        });
+        const url = await uploadVideo(file, { instagramAccountId: account?.id ?? null, onProgress: setProgress });
         setImages([]);
-        setVideo({ url: result.url, preview, facts: await factsPromise });
+        setVideo({ url, preview, facts: await factsPromise });
       } catch (e) {
         setError(e instanceof Error ? e.message : "Video upload failed");
       } finally {
