@@ -86,6 +86,9 @@ export async function POST(request: NextRequest) {
     } else if (body.action === "setCampaignStatus") {
       if (!id(body.campaignId) || !["ACTIVE", "PAUSED"].includes(String(body.status))) return fail("Choose a campaign and status");
       result = created(await call<Batch<Entity>>(`${base}/campaigns`, token, "PATCH", [{ id: body.campaignId, status: body.status }]));
+    } else if (body.action === "setEntityStatus") {
+      if (!id(body.entityId) || !["ACTIVE", "PAUSED"].includes(String(body.status)) || !["ad_groups", "ads"].includes(String(body.entityType))) return fail("Choose an ad group or ad and status");
+      result = created(await call<Batch<Entity>>(`${base}/${body.entityType}`, token, "PATCH", [{ id: body.entityId, status: body.status }]));
     } else if (body.action === "setCampaignBudget") {
       if (!id(body.campaignId) || !money(body.dailyBudget)) return fail("Choose a campaign and valid budget");
       result = created(await call<Batch<Entity>>(`${base}/campaigns`, token, "PATCH", [{ id: body.campaignId, daily_spend_cap: micro(body.dailyBudget as number) }]));
