@@ -22,6 +22,7 @@ export function VideoStorage({ canManage }: { canManage: boolean }) {
   const [status, setStatus] = useState<Status | null>(null);
   const [failed, setFailed] = useState(false);
   const [copied, setCopied] = useState<"yes" | "no" | null>(null);
+  const [key, setKey] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -38,8 +39,13 @@ export function VideoStorage({ canManage }: { canManage: boolean }) {
     try {
       const p = await fetch("/api/drive/delivery-key").then((r) => r.json());
       if (!p.success) throw new Error();
-      await navigator.clipboard.writeText(p.data.key);
-      setCopied("yes");
+      try {
+        await navigator.clipboard.writeText(p.data.key);
+        setCopied("yes");
+      } catch {
+        // Some browsers block copying: show the key to copy by hand.
+        setKey(p.data.key);
+      }
     } catch {
       setCopied("no");
     }
@@ -95,7 +101,13 @@ export function VideoStorage({ canManage }: { canManage: boolean }) {
               {copied === "yes" ? "Copied" : "Copy the key"}
             </button>
           )}
-          {copied === "no" && <p role="alert" className="w-full text-sm text-error">Could not copy the key. Try again.</p>}
+          {copied === "no" && <p role="alert" className="w-full text-sm text-error">Could not get the key. Try again.</p>}
+          {key && (
+            <label className="w-full text-sm">
+              Click the box, then press Ctrl+C
+              <input readOnly autoFocus value={key} onFocus={(e) => e.currentTarget.select()} onClick={(e) => e.currentTarget.select()} className="mt-2 min-h-11 w-full rounded-lg border border-border bg-white px-3 font-mono text-sm" />
+            </label>
+          )}
         </div>
       )}
     </section>
