@@ -152,6 +152,8 @@ export default function Composer({
   const [saved, setSaved] = useState<Date | null>(null);
   const [tab, setTab] = useState<string | null>(null);
   const [phoneView, setPhoneView] = useState<"edit" | "preview">("edit");
+  const [boardJump, setBoardJump] = useState(0);
+  const boardSelect = useRef<HTMLSelectElement>(null);
   const [rewrites, setRewrites] = useState<string[] | null>(null);
   const [rewriting, setRewriting] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -172,11 +174,24 @@ export default function Composer({
   useEffect(() => {
     if (!pinConnId || boards?.forId === pinConnId) return;
     let live = true;
-    fetch(`/api/pinterest/boards?connectionId=${pinConnId}`).then((r) => r.json()).then((p) => {
+    fetch(`/api/pinterest/boards?connectionId=${encodeURIComponent(pinConnId)}`).then(async (r) => {
+      const p = await r.json().catch(() => null);
+      if (!p) throw new Error("The board list returned an unexpected response. Try again.");
+      return p;
+    }).then((p) => {
       if (live) setBoards({ forId: pinConnId, list: p.success ? p.data : [], error: p.success ? undefined : p.error ?? "Pinterest did not answer" });
-    }).catch(() => live && setBoards({ forId: pinConnId, list: [], error: "Pinterest did not answer" }));
+    }).catch((e) => live && setBoards({ forId: pinConnId, list: [], error: e instanceof Error ? e.message : "Pinterest did not answer" }));
     return () => { live = false; };
   }, [pinConnId, boards?.forId]);
+
+  useEffect(() => {
+    if (!boardJump || tab !== "pinterest") return;
+    const frame = requestAnimationFrame(() => {
+      boardSelect.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      boardSelect.current?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [boardJump, tab, phoneView]);
 
   const facts: MediaFacts = { kind: mediaKindOf(images.length, !!video), images: images.length, video: video?.facts ?? null, captionLength: caption.length };
   const chosenDests = dests.filter((d) => chosen.has(d.key));
@@ -882,15 +897,16 @@ export default function Composer({
               <label className="flex flex-col gap-1.5 text-[12px] font-bold text-[#444]">
                 Board
                 <select
+                  ref={boardSelect}
                   value={settings.pinterest?.boardId ?? ""}
                   onChange={(e) => { const b = boards?.list.find((x) => x.id === e.target.value); patch((x) => { x.pinterest = { ...(x.pinterest ?? {}), boardId: e.target.value, boardName: b?.name ?? "" }; }); }}
-                  className={`${field} font-semibold ${!settings.pinterest?.boardId ? "border-[#E0B400]" : ""}`}
+                  className={`${field} min-h-12 border-2 font-bold ${!settings.pinterest?.boardId ? "border-[#B45309] bg-[#FFF8DF]" : ""}`}
                 >
                   <option value="">{boards ? (boards.list.length ? "Choose a board" : "No boards found") : "Loading boards…"}</option>
                   {settings.pinterest?.boardId && !boards?.list.some((b) => b.id === settings.pinterest?.boardId) && <option value={settings.pinterest.boardId}>{settings.pinterest.boardName || "Saved board"}</option>}
                   {boards?.list.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
                 </select>
-                {boards?.error && <span className="font-medium text-[#B42318]">{boards.error}. Reconnect Pinterest on Clients if this continues.</span>}
+                {boards?.error && <span className="font-medium text-[#B42318]">{boards.error}. Reconnect Pinterest on Clients if this continues. <button type="button" className="underline" onClick={() => setBoards(null)}>Try again</button></span>}
               </label>
               <label className="flex flex-col gap-1.5 text-[12px] font-bold text-[#444]">
                 <span className="flex justify-between">Title <span className="font-medium text-[#9A988F]">{(settings.pinterest?.title ?? "").length} / 100</span></span>
@@ -945,8 +961,8 @@ export default function Composer({
     const state = todo ? "warn" : shownState(f) === "todo" ? "warn" : f.state;
     const style = state === "ok" ? "bg-[#E7F5EA] text-[#1F7A3A]" : state === "warn" ? "bg-[#FFF1D6] text-[#9A5B05]" : "bg-[#FDECEA] text-[#B42318]";
     return (
-      <button key={d.key} type="button" onClick={() => { setTab(d.platform); setPhoneView("preview"); }} className={`flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11.5px] font-bold ${style}`}>
-        <PlatformIcon id={d.platform} size={12} color={state === "ok" ? "#1F7A3A" : state === "warn" ? "#9A5B05" : "#B42318"} />
+      <button key={d.key} type="button" onClick={() => { setTab(d.platform); setPhoneView("preview"); if (d.platform === "pinterest") setBoardJump((n) => n + 1); }} aria-label={d.platform === "pinterest" && !settings.pinterest?.boardId ? "Choose a Pinterest board" : undefined} className={`flex shrink-0 items-center gap-2 rounded-full px-3 py-2 text-[13px] font-bold ${d.platform === "pinterest" && !settings.pinterest?.boardId ? "border-2 border-[#0E0E0E] bg-[#FFD701] text-[#0E0E0E] shadow-sm" : style}`}>
+        <PlatformIcon id={d.platform} size={18} color={d.platform === "pinterest" && !settings.pinterest?.boardId ? "#0E0E0E" : state === "ok" ? "#1F7A3A" : state === "warn" ? "#9A5B05" : "#B42318"} />
         {todo ? (d.platform === "pinterest" ? (settings.pinterest?.boardId ? "Fix the link" : "Choose a board") : "Choose who can view") : f.state === "ok" ? "Ready" : !started ? PLATFORM_LABEL[d.platform] : f.label}
       </button>
     );

@@ -14,7 +14,7 @@ import { decryptToken, encryptToken } from "@/lib/meta/oauth";
  * access, granted after Pinterest reviews a demo, makes them public.
  */
 
-export const PINTEREST_SCOPES = ["user_accounts:read", "boards:read", "boards:write", "pins:read", "pins:write", "ads:read"];
+export const PINTEREST_SCOPES = ["user_accounts:read", "boards:read", "boards:write", "pins:read", "pins:write", "ads:read", "ads:write"];
 const API = "https://api.pinterest.com/v5";
 
 export function pinterestAuthUrl(redirectUri: string, state: string) {

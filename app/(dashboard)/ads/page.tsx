@@ -14,6 +14,8 @@ import type { AdAccount } from "@/lib/meta/ads";
 import type { ManagedCampaign, ScoredCreative } from "@/lib/meta/ads-tools";
 import type { Performance, Recommendation } from "@/lib/meta/ads-insights";
 import AdRules from "@/components/ads/ad-rules";
+import PinterestAds from "@/components/ads/pinterest-ads";
+import { PlatformIcon } from "@/components/platform-icon";
 
 const KEY = "bliz.adAccount";
 const TABS = [
@@ -67,12 +69,16 @@ const Msg = ({ error, text }: { error?: string | null; text?: string }) => (erro
 
 export default function AdsPage() {
   const [tab, setTab] = useState<Tab>("today");
+  const [platform, setPlatform] = useState<"facebook" | "pinterest" | "tiktok">("facebook");
   const [accounts, setAccounts] = useState<AdAccount[] | null>(null);
   const [account, setAccount] = useState("");
   const [connectMsg, setConnectMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    const q = new URLSearchParams(window.location.search).get("tab");
+    const params = new URLSearchParams(window.location.search);
+    const selectedPlatform = params.get("platform");
+    if (selectedPlatform === "pinterest" || selectedPlatform === "tiktok") void Promise.resolve().then(() => setPlatform(selectedPlatform));
+    const q = params.get("tab");
     if (q && TABS.some(([id]) => id === q)) void Promise.resolve().then(() => setTab(q as Tab));
     fetch("/api/ads/accounts")
       .then((r) => r.json())
@@ -103,9 +109,22 @@ export default function AdsPage() {
     window.history.replaceState(null, "", `/ads?tab=${t}`);
   };
   const acct = accounts?.find((a) => a.id === account);
+  const choosePlatform = (next: "facebook" | "pinterest" | "tiktok") => {
+    setPlatform(next);
+    window.history.replaceState(null, "", next === "facebook" ? `/ads?tab=${tab}` : `/ads?platform=${next}`);
+  };
 
   return (
     <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-3" role="group" aria-label="Choose advertising platform">
+        {([["facebook", "Facebook & Instagram", "Manage Meta ads"], ["pinterest", "Pinterest", "Create and manage Pin campaigns"], ["tiktok", "TikTok", "Ad account setup"]] as const).map(([id, label, description]) => (
+          <button key={id} type="button" onClick={() => choosePlatform(id)} aria-pressed={platform === id} className={`flex min-h-20 items-center gap-3 rounded-2xl border-2 p-4 text-left transition ${platform === id ? "border-[#0E0E0E] bg-[#FFD701] shadow-[4px_4px_0_#0E0E0E]" : "border-[#E4E1D8] bg-white hover:border-[#0E0E0E]"}`}>
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white"><PlatformIcon id={id} size={24} /></span>
+            <span><strong className="block text-sm">{label}</strong><span className="text-xs text-[#555]">{description}</span></span>
+          </button>
+        ))}
+      </div>
+      {platform === "pinterest" ? <PinterestAds /> : platform === "tiktok" ? <div className="rounded-2xl border border-[#E4E1D8] bg-white p-6"><h2 className="text-xl font-bold">TikTok Ads</h2><p className="mt-2 max-w-xl text-sm text-[#555]">TikTok campaign management is being connected. Your TikTok posting connection does not grant advertising access. This area will require a TikTok ad account and the appropriate Marketing API approval before campaigns can be created here.</p></div> : <>
       <div className="flex flex-wrap items-center gap-2">
         {accounts && accounts.length > 0 && (
           <select value={account} onChange={(e) => pick(e.target.value)} className="h-9 rounded-lg border border-border bg-white px-3 text-sm font-semibold">
@@ -159,6 +178,7 @@ export default function AdsPage() {
       ) : (
         <Changes account={account} />
       )}
+      </>}
     </div>
   );
 }
