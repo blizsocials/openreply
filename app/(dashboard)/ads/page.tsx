@@ -32,6 +32,7 @@ const TABS = [
   ["changes", "Change log"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
+type AdsPlatform = "facebook" | "pinterest" | "tiktok" | "google" | "snapchat";
 
 const DAY = 86400000;
 const iso = (t: number) => new Date(t + 3600000).toISOString().slice(0, 10);
@@ -69,7 +70,7 @@ const Msg = ({ error, text }: { error?: string | null; text?: string }) => (erro
 
 export default function AdsPage() {
   const [tab, setTab] = useState<Tab>("today");
-  const [platform, setPlatform] = useState<"facebook" | "pinterest" | "tiktok">("facebook");
+  const [platform, setPlatform] = useState<AdsPlatform>("facebook");
   const [accounts, setAccounts] = useState<AdAccount[] | null>(null);
   const [account, setAccount] = useState("");
   const [connectMsg, setConnectMsg] = useState<string | null>(null);
@@ -77,7 +78,7 @@ export default function AdsPage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const selectedPlatform = params.get("platform");
-    if (selectedPlatform === "pinterest" || selectedPlatform === "tiktok") void Promise.resolve().then(() => setPlatform(selectedPlatform));
+    if (selectedPlatform === "pinterest" || selectedPlatform === "tiktok" || selectedPlatform === "google" || selectedPlatform === "snapchat") void Promise.resolve().then(() => setPlatform(selectedPlatform));
     const q = params.get("tab");
     if (q && TABS.some(([id]) => id === q)) void Promise.resolve().then(() => setTab(q as Tab));
     fetch("/api/ads/accounts")
@@ -109,22 +110,22 @@ export default function AdsPage() {
     window.history.replaceState(null, "", `/ads?tab=${t}`);
   };
   const acct = accounts?.find((a) => a.id === account);
-  const choosePlatform = (next: "facebook" | "pinterest" | "tiktok") => {
+  const choosePlatform = (next: AdsPlatform) => {
     setPlatform(next);
     window.history.replaceState(null, "", next === "facebook" ? `/ads?tab=${tab}` : `/ads?platform=${next}`);
   };
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-3" role="group" aria-label="Choose advertising platform">
-        {([["facebook", "Facebook & Instagram", "Manage Meta ads"], ["pinterest", "Pinterest", "Create and manage Pin campaigns"], ["tiktok", "TikTok", "Ad account setup"]] as const).map(([id, label, description]) => (
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5" role="group" aria-label="Choose advertising platform">
+        {([["facebook", "Facebook & Instagram", "Live campaign desk"], ["pinterest", "Pinterest", "Pin campaign desk"], ["tiktok", "TikTok", "Marketing API setup"], ["google", "Google Ads", "API access setup"], ["snapchat", "Snapchat", "Marketing API setup"]] as const).map(([id, label, description]) => (
           <button key={id} type="button" onClick={() => choosePlatform(id)} aria-pressed={platform === id} className={`flex min-h-20 items-center gap-3 rounded-2xl border-2 p-4 text-left transition ${platform === id ? "border-[#0E0E0E] bg-[#FFD701] shadow-[4px_4px_0_#0E0E0E]" : "border-[#E4E1D8] bg-white hover:border-[#0E0E0E]"}`}>
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white"><PlatformIcon id={id} size={24} /></span>
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white">{id === "google" ? <span aria-hidden className="text-2xl font-black text-[#4285F4]">G</span> : <PlatformIcon id={id} size={24} />}</span>
             <span><strong className="block text-sm">{label}</strong><span className="text-xs text-[#555]">{description}</span></span>
           </button>
         ))}
       </div>
-      {platform === "pinterest" ? <PinterestAds /> : platform === "tiktok" ? <div className="rounded-2xl border border-[#E4E1D8] bg-white p-6"><h2 className="text-xl font-bold">TikTok Ads</h2><p className="mt-2 max-w-xl text-sm text-[#555]">TikTok campaign management is being connected. Your TikTok posting connection does not grant advertising access. This area will require a TikTok ad account and the appropriate Marketing API approval before campaigns can be created here.</p></div> : <>
+      {platform === "pinterest" ? <PinterestAds /> : platform !== "facebook" ? <AdsSetupPanel platform={platform} /> : <>
       <div className="flex flex-wrap items-center gap-2">
         {accounts && accounts.length > 0 && (
           <select value={account} onChange={(e) => pick(e.target.value)} className="h-9 rounded-lg border border-border bg-white px-3 text-sm font-semibold">
@@ -181,6 +182,19 @@ export default function AdsPage() {
       </>}
     </div>
   );
+}
+
+function AdsSetupPanel({ platform }: { platform: "tiktok" | "google" | "snapchat" }) {
+  const setup = {
+    tiktok: { title: "TikTok Ads", summary: "Publishing access does not grant ad account access. TikTok Marketing API authorization is required.", steps: ["Approve a TikTok for Business developer app and Marketing API permissions.", "Authorize each client advertiser account or Business Center.", "Build and test current Smart+ campaign, ad group, creative and reporting flows."], url: "https://business-api.tiktok.com/portal/docs/marketing-api/v2.0", color: "#0E0E0E" },
+    google: { title: "Google Ads", summary: "YouTube sign-in does not authorize Google Ads. This needs separate OAuth and API access.", steps: ["Enable Google Ads API in Google Cloud and obtain appropriate developer access.", "Authorize the agency or client ad account with the adwords OAuth scope.", "Build and test campaign, budget, ad group, creative and reporting flows."], url: "https://developers.google.com/google-ads/api/docs/get-started/introduction", color: "#4285F4" },
+    snapchat: { title: "Snapchat Ads", summary: "Snap Marketing API needs an OAuth app and advertiser account access.", steps: ["Create an OAuth app in Snap Business Manager.", "Authorize the snapchat-marketing-api scope for each advertiser.", "Build and test campaign, ad squad, creative and reporting flows."], url: "https://developers.snap.com/marketing-api/Ads-API/quick-start", color: "#615400" },
+  }[platform];
+  return <section className="overflow-hidden rounded-[24px] border border-[#E4E1D8] bg-white">
+    <div className="px-5 py-6 text-white sm:px-7" style={{ background: setup.color }}><p className="text-xs font-bold uppercase tracking-[0.18em] text-white/75">Advertising setup</p><h2 className="mt-1 text-2xl font-bold">{setup.title}</h2><p className="mt-2 max-w-2xl text-sm text-white/85">{setup.summary}</p></div>
+    <div className="grid gap-4 p-5 sm:grid-cols-3 sm:p-7">{setup.steps.map((step, i) => <div key={step} className="rounded-2xl border border-[#E4E1D8] bg-[#FAF9F6] p-4"><span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#FFD701] text-sm font-bold">{i + 1}</span><p className="mt-3 text-sm font-semibold leading-6">{step}</p></div>)}</div>
+    <div className="border-t border-[#E4E1D8] px-5 py-4 sm:px-7"><a href={setup.url} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center rounded-xl bg-[#0E0E0E] px-4 text-sm font-bold text-white">Open official setup guide ↗</a><span className="ml-3 text-xs text-[#6B6A66]">Campaign actions stay off until this connection is ready.</span></div>
+  </section>;
 }
 
 function AcademyWorkflows() {
