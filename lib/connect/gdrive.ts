@@ -64,11 +64,20 @@ export function driveConnection(workspaceId: string) {
   return prisma.socialConnection.findFirst({ where: { workspaceId, platform: DRIVE_PLATFORM }, orderBy: { createdAt: "desc" }, select: { id: true, name: true } });
 }
 
+/** Passes already fetched, so a busy moment does not ask the database for each video. */
+const passes = new Map<string, { token: string; expires: number }>();
+
 /** @param life how much longer the pass must stay good, in milliseconds. */
 export async function driveAccessToken(connectionId: string, life = 120_000): Promise<string> {
+  const held = passes.get(connectionId);
+  if (held && held.expires > Date.now() + life) return held.token;
   const c = await prisma.socialConnection.findUnique({ where: { id: connectionId } });
   if (!c || c.platform !== DRIVE_PLATFORM) throw new Error("Google Drive is no longer connected");
-  if (c.expiresAt && c.expiresAt.getTime() > Date.now() + life) return decryptToken(c.accessToken);
+  if (c.expiresAt && c.expiresAt.getTime() > Date.now() + life) {
+    const token = decryptToken(c.accessToken);
+    passes.set(connectionId, { token, expires: c.expiresAt.getTime() });
+    return token;
+  }
   if (!c.refreshToken) throw new Error("Google Drive needs connecting again in Settings");
   if (!hasEnv("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET")) {
     await refreshOnWeb(c.id);
@@ -80,6 +89,7 @@ export async function driveAccessToken(connectionId: string, life = 120_000): Pr
     where: { id: c.id },
     data: { accessToken: encryptToken(t.access_token), expiresAt: new Date(Date.now() + t.expires_in * 1000) },
   });
+  passes.set(connectionId, { token: t.access_token, expires: Date.now() + t.expires_in * 1000 });
   return t.access_token;
 }
 
