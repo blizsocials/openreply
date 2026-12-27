@@ -642,6 +642,24 @@ export default function Composer({
             ))}
           </div>
         )}
+        {chosenDests.some((d) => d.platform === "instagram") && formatFor(settings, "instagram") !== "STORY" && (
+        <label className="mt-3 flex flex-col gap-1.5 rounded-2xl border border-[#E4E1D8] bg-white p-3.5 text-[12px] font-bold text-[#444]">
+                <span className="flex justify-between gap-3"><span className="flex items-center gap-1.5"><PlatformIcon id="instagram" size={13} />Collaborators</span> <span className="text-right font-medium text-[#9A988F]">Up to 3. They accept on Instagram.</span></span>
+                <input
+                  defaultValue={(settings.instagram?.collaborators ?? []).map((u) => `@${u}`).join(" ")}
+                  onBlur={(e) => {
+                    const list = e.target.value.split(/[\s,]+/).map((u) => u.replace(/^@+/, "").trim()).filter(Boolean).slice(0, 3);
+                    patch((x) => { x.instagram = { ...(x.instagram ?? {}), collaborators: list }; });
+                    e.target.value = list.map((u) => `@${u}`).join(" ");
+                  }}
+                  placeholder="@blizstudio.create"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  className={`${field} font-normal`}
+                />
+              </label>
+        )}
         {keywordHit && <p className="mt-2 text-[12px] text-[#6B6A66]">The word <b className="text-[#0E0E0E]">{keywordHit.keyword.toUpperCase()}</b> triggers your “{keywordHit.name}” automation.</p>}
         {rewrites && (
           <div className="mt-3 flex flex-col gap-2">
@@ -833,22 +851,7 @@ export default function Composer({
                 <span className="flex justify-between gap-3">First comment <span className="text-right font-medium text-[#9A988F]">Posted right after, e.g. hashtags</span></span>
                 <textarea value={settings.instagram?.firstComment ?? ""} maxLength={2200} rows={2} onChange={(e) => patch((x) => { x.instagram = { ...(x.instagram ?? {}), firstComment: e.target.value }; })} placeholder="#lagos #smallbusiness #blizsocials" className={`${field} resize-none font-normal`} />
               </label>
-              <label className="flex flex-col gap-1.5 text-[12px] font-bold text-[#444]">
-                <span className="flex justify-between gap-3">Collaborators <span className="text-right font-medium text-[#9A988F]">Up to 3. They accept on Instagram.</span></span>
-                <input
-                  defaultValue={(settings.instagram?.collaborators ?? []).map((u) => `@${u}`).join(" ")}
-                  onBlur={(e) => {
-                    const list = e.target.value.split(/[\s,]+/).map((u) => u.replace(/^@+/, "").trim()).filter(Boolean).slice(0, 3);
-                    patch((x) => { x.instagram = { ...(x.instagram ?? {}), collaborators: list }; });
-                    e.target.value = list.map((u) => `@${u}`).join(" ");
-                  }}
-                  placeholder="@blizstudio.create"
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  className={`${field} font-normal`}
-                />
-              </label>
+
               <div className="flex flex-col gap-1.5 text-[12px] font-bold text-[#444]">
                 <span className="flex justify-between gap-3">Cover options for the client <span className="text-right font-medium text-[#9A988F]">They pick one in their portal feed</span></span>
                 {settings.instagram?.coverByClient && <span className="font-semibold text-[#1F7A3A]">The client chose the {video ? "cover" : "picture"} in their portal.</span>}
