@@ -1,3 +1,4 @@
+import { deliveryUrl } from "@/lib/publishing/video-delivery";
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db/client";
 import { getBaseUrl, getMetaGraphApiVersion } from "@/lib/env";
@@ -178,11 +179,11 @@ async function publishOne(postId: string) {
     let fbId: string;
     const fbCaption = captionFor(post.caption, settings, "facebook");
     if (formatFor(settings, "facebook") === "STORY") {
-      fbId = await publishFacebookStory(token, media[0] ?? null, post.mediaKind === "REEL" ? post.videoUrl : null);
+      fbId = await publishFacebookStory(token, media[0] ?? null, post.mediaKind === "REEL" && post.videoUrl ? await deliveryUrl(post.videoUrl) : null);
     } else if (post.mediaKind === "REEL" && post.videoUrl) {
       const fb = decodeFacebookLoginToken(token);
       if (!fb) throw new Error("Facebook posting needs the account connected with Continue with Facebook");
-      const res = await fbGraph<{ id: string }>(`${fb.page}/videos`, fb.t, { file_url: post.videoUrl, description: fbCaption });
+      const res = await fbGraph<{ id: string }>(`${fb.page}/videos`, fb.t, { file_url: await deliveryUrl(post.videoUrl), description: fbCaption });
       fbId = res.id;
       if (post.coverAssetId) await setFacebookThumbnail(res.id, fb.t, `${getBaseUrl()}/api/media/${post.coverAssetId}`).catch(() => {});
     } else {
@@ -228,7 +229,7 @@ async function publishOne(postId: string) {
   if (story) {
     // Stories: one image or one video, no caption.
     const container = await graph<{ id: string }>("POST", `${ig}/media`, token, post.mediaKind === "REEL" && post.videoUrl
-      ? { media_type: "STORIES", video_url: post.videoUrl }
+      ? { media_type: "STORIES", video_url: await deliveryUrl(post.videoUrl) }
       : { media_type: "STORIES", image_url: urls[0] ?? "" });
     creationId = container.id;
     if (post.mediaKind === "REEL") await waitUntilReady(creationId, token, 100);
@@ -239,7 +240,7 @@ async function publishOne(postId: string) {
     if (prepared) {
       creationId = prepared;
     } else {
-      const container = await graph<{ id: string }>("POST", `${ig}/media`, token, reelParams(post));
+      const container = await graph<{ id: string }>("POST", `${ig}/media`, token, await reelRequest(post));
       creationId = container.id;
     }
     // Videos take a while for Instagram to process: up to about 5 minutes.
@@ -324,6 +325,11 @@ function reelParams(post: ReelPost): Record<string, string> {
   };
 }
 
+/** The same settings with the address Instagram collects the video from. It changes each time, so it stays out of reelKey. */
+async function reelRequest(post: ReelPost): Promise<Record<string, string>> {
+  return { ...reelParams(post), video_url: post.videoUrl ? await deliveryUrl(post.videoUrl) : "" };
+}
+
 /** What the container was made from; an edit to any of these makes it stale. */
 function reelKey(post: ReelPost): string {
   const p = reelParams(post);
@@ -366,7 +372,7 @@ export async function prepareUpcomingReels(): Promise<number> {
       if (!post.instagramAccountId) continue;
       const account = await prisma.instagramAccount.findUnique({ where: { id: post.instagramAccountId } });
       if (!account) continue;
-      const container = await graph<{ id: string }>("POST", `${account.instagramId}/media`, decryptToken(account.accessToken), reelParams(post));
+      const container = await graph<{ id: string }>("POST", `${account.instagramId}/media`, decryptToken(account.accessToken), await reelRequest(post));
       await prisma.scheduledPost.updateMany({
         where: { id: post.id, status: "SCHEDULED", publishedMediaId: null },
         data: { igContainerId: container.id, igContainerKey: key, igContainerAt: new Date() },

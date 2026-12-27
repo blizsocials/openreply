@@ -64,10 +64,11 @@ export function driveConnection(workspaceId: string) {
   return prisma.socialConnection.findFirst({ where: { workspaceId, platform: DRIVE_PLATFORM }, orderBy: { createdAt: "desc" }, select: { id: true, name: true } });
 }
 
-export async function driveAccessToken(connectionId: string): Promise<string> {
+/** @param life how much longer the pass must stay good, in milliseconds. */
+export async function driveAccessToken(connectionId: string, life = 120_000): Promise<string> {
   const c = await prisma.socialConnection.findUnique({ where: { id: connectionId } });
   if (!c || c.platform !== DRIVE_PLATFORM) throw new Error("Google Drive is no longer connected");
-  if (c.expiresAt && c.expiresAt.getTime() > Date.now() + 120_000) return decryptToken(c.accessToken);
+  if (c.expiresAt && c.expiresAt.getTime() > Date.now() + life) return decryptToken(c.accessToken);
   if (!c.refreshToken) throw new Error("Google Drive needs connecting again in Settings");
   if (!hasEnv("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET")) {
     await refreshOnWeb(c.id);
@@ -151,9 +152,10 @@ export async function videoReachable(videoUrl: string): Promise<boolean> {
   return !!head?.ok;
 }
 
-/** Moves a finished video to the Drive's bin, where Google keeps it 30 more days. */
-export async function binDriveVideo(connectionId: string, fileId: string) {
-  await drive(await driveAccessToken(connectionId), `/files/${encodeURIComponent(fileId)}?fields=id`, { method: "PATCH", body: JSON.stringify({ trashed: true }) });
+/** Deletes a finished video for good, so it stops using Drive space. */
+export async function deleteDriveVideo(connectionId: string, fileId: string) {
+  const res = await fetch(`${API}/files/${encodeURIComponent(fileId)}`, { method: "DELETE", headers: { Authorization: `Bearer ${await driveAccessToken(connectionId)}` } });
+  if (!res.ok && res.status !== 404) throw new Error(`Google Drive could not delete the video (${res.status})`);
 }
 
 export type DriveSpace = { used: number; limit: number | null; percent: number | null };

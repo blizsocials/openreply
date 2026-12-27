@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
-type Status = { connected: boolean; email?: string; error?: string; space?: { used: number; limit: number | null; percent: number | null } };
+type Status = { connected: boolean; email?: string; error?: string; cloudflare?: boolean; space?: { used: number; limit: number | null; percent: number | null } };
 
 const gb = (bytes: number) => `${(bytes / 1e9).toLocaleString("en-NG", { maximumFractionDigits: 1 })} GB`;
 
@@ -21,6 +21,7 @@ export function VideoStorage({ canManage }: { canManage: boolean }) {
   const query = useSearchParams();
   const [status, setStatus] = useState<Status | null>(null);
   const [failed, setFailed] = useState(false);
+  const [copied, setCopied] = useState<"yes" | "no" | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -32,6 +33,17 @@ export function VideoStorage({ canManage }: { canManage: boolean }) {
       live = false;
     };
   }, []);
+
+  async function copyKey() {
+    try {
+      const p = await fetch("/api/drive/delivery-key").then((r) => r.json());
+      if (!p.success) throw new Error();
+      await navigator.clipboard.writeText(p.data.key);
+      setCopied("yes");
+    } catch {
+      setCopied("no");
+    }
+  }
 
   const result = query.get("drive");
   const reason = query.get("reason");
@@ -71,7 +83,19 @@ export function VideoStorage({ canManage }: { canManage: boolean }) {
           <p className="mt-2 text-sm">
             {gb(status.space.used)} used{status.space.limit ? ` of ${gb(status.space.limit)} (${percent}%)` : ""}
           </p>
-          <p className="mt-1 text-xs text-muted">Videos move to the Drive bin 3 days after their last post goes live.</p>
+          <p className="mt-1 text-xs text-muted">Each video is deleted from Drive a day after its last post goes live. Keep your own copy of anything you may need again.</p>
+        </div>
+      )}
+
+      {status?.connected && status.cloudflare !== undefined && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+          <p className="text-sm">{status.cloudflare ? "Videos reach Instagram through Cloudflare." : "Cloudflare delivery needs its key."}</p>
+          {canManage && !status.cloudflare && (
+            <button type="button" onClick={copyKey} className="inline-flex min-h-11 items-center rounded-lg border border-border px-4 text-sm font-semibold">
+              {copied === "yes" ? "Copied" : "Copy the key"}
+            </button>
+          )}
+          {copied === "no" && <p role="alert" className="w-full text-sm text-error">Could not copy the key. Try again.</p>}
         </div>
       )}
     </section>

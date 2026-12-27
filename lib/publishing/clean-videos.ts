@@ -1,9 +1,10 @@
 import { del } from "@vercel/blob";
-import { binDriveVideo } from "@/lib/connect/gdrive";
+import { deleteDriveVideo } from "@/lib/connect/gdrive";
 import { prisma } from "@/lib/db/client";
 import { readDriveVideoUrl } from "@/lib/schedule/drive-link";
 
-const KEEP_DAYS = 3;
+/** One day, so a post that went out wrong can still be sent again. */
+const KEEP_DAYS = 1;
 
 /** True when every post using this video has posted at least KEEP_DAYS ago and none will post it again. */
 export function canDelete(posts: { status: string; publishedAt: Date | null; repeatEveryDays: number | null }[], now = new Date()): boolean {
@@ -15,7 +16,9 @@ export function canDelete(posts: { status: string; publishedAt: Date | null; rep
 /**
  * Frees video storage: Instagram and the other platforms keep their own copy
  * once a post is live, so our stored copy is deleted KEEP_DAYS after the last
- * post that uses it (Google Drive files go to the bin, kept 30 more days). The post, caption and results stay; only the file goes.
+ * post that uses it, in Google Drive
+ * and the older storage alike. The post, caption and results stay; only the
+ * file goes.
  */
 export async function cleanPublishedVideos(limit = 200): Promise<{ deleted: number; checked: number }> {
   const candidates = await prisma.scheduledPost.findMany({
@@ -33,7 +36,7 @@ export async function cleanPublishedVideos(limit = 200): Promise<{ deleted: numb
   const blobs: string[] = [];
   for (const url of gone) {
     const own = readDriveVideoUrl(url);
-    if (own) await binDriveVideo(own.connectionId, own.fileId).catch(() => undefined);
+    if (own) await deleteDriveVideo(own.connectionId, own.fileId).catch(() => undefined);
     else blobs.push(url);
   }
   for (let i = 0; i < blobs.length; i += 50) {
