@@ -20,7 +20,7 @@ export async function GET(request: NextRequest) {
     let instagramAccountId: string | null = null;
     if (state.l) {
       const link = await prisma.connectLink.findUnique({ where: { token: state.l } });
-      if (!link || link.workspaceId !== state.w) return back("threads=invalid");
+      if (!link || link.workspaceId !== state.w || link.expiresAt < new Date()) return back("threads=invalid");
       clientName = link.clientName;
       instagramAccountId = link.instagramAccountId;
     }

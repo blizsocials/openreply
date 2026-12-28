@@ -14,6 +14,7 @@ import { shortNumber } from "@/components/schedule/calendar";
 import PostSheet, { postLinks } from "@/components/schedule/post-sheet";
 import { addDays, POSTABLE, postPlatforms, sameDay, startOfWeek, STATUS, timeLabel, type Account, type BestSlot, type Channel, type Post } from "@/components/schedule/types";
 import type { SchedulePlatform } from "@/lib/schedule/media-fit";
+import { groupScheduleClients, type ClientLink } from "@/lib/schedule/client-groups";
 
 /**
  * Blizsocials Schedule: plan, draft and publish every client's posts.
@@ -22,7 +23,7 @@ import type { SchedulePlatform } from "@/lib/schedule/media-fit";
  */
 
 type View = "calendar" | "feed" | "queue" | "trends" | "drafts";
-type Client = { key: string; label: string; account: Account | null; channels: Channel[] };
+type Client = ReturnType<typeof groupScheduleClients>[number];
 
 function useIsPhone() {
   const [phone, setPhone] = useState(false);
@@ -44,6 +45,7 @@ export default function SchedulePage() {
   const phone = useIsPhone();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [channels, setChannels] = useState<Channel[]>([]);
+  const [links, setLinks] = useState<ClientLink[]>([]);
   const [clientKey, setClientKey] = useState("");
   const [allClients, setAllClients] = useState(false);
   const [posts, setPosts] = useState<Post[] | null>(null);
@@ -78,10 +80,11 @@ export default function SchedulePage() {
       const conns: Channel[] = (c?.success ? c.data.connections : []).filter((x: Channel) => POSTABLE.includes(x.platform as SchedulePlatform));
       setAccounts(list);
       setChannels(conns);
+      setLinks(c?.success ? c.data.links ?? [] : []);
       const q = new URLSearchParams(window.location.search).get("client");
       const saved = q ?? readClient();
-      const keys = [...list.map((x) => x.id), ...conns.filter((x) => !x.instagramAccountId).map((x) => `conn:${x.clientName || x.name}`)];
-      setClientKey((cur) => cur || (saved && keys.includes(saved) ? saved : keys[0] ?? ""));
+      const grouped = groupScheduleClients(list, conns, c?.success ? c.data.links ?? [] : []);
+      setClientKey((cur) => cur || (saved && grouped.some((item) => item.key === saved) ? saved : grouped[0]?.key ?? ""));
     });
     return onClientChange((id) => {
       if (id === "all") setAllClients(true);
@@ -111,14 +114,8 @@ export default function SchedulePage() {
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", onShow); };
   }, [loadPosts]);
 
-  const clients = useMemo<Client[]>(() => {
-    const out: Client[] = accounts.map((a) => ({ key: a.id, label: `@${a.username}`, account: a, channels: channels.filter((c) => c.instagramAccountId === a.id) }));
-    const names = new Map<string, Channel[]>();
-    for (const c of channels) if (!c.instagramAccountId) names.set(c.clientName || c.name, [...(names.get(c.clientName || c.name) ?? []), c]);
-    for (const [name, list] of names) out.push({ key: `conn:${name}`, label: name, account: null, channels: list });
-    return out;
-  }, [accounts, channels]);
-  const client = clients.find((c) => c.key === clientKey) ?? null;
+  const clients = useMemo<Client[]>(() => groupScheduleClients(accounts, channels, links), [accounts, channels, links]);
+  const client = clients.find((c) => c.key === clientKey) ?? clients[0] ?? null;
   const channelOf = useMemo(() => new Map(channels.map((c) => [c.id, c])), [channels]);
   const accountOf = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
 
@@ -193,7 +190,7 @@ export default function SchedulePage() {
       if (composer || sheet || e.metaKey || e.ctrlKey || e.altKey) return;
       const t = e.target as HTMLElement;
       if (t.closest("input, textarea, select, [contenteditable=true]")) return;
-      if (e.key === "n" || e.key === "N") { e.preventDefault(); setComposer({}); }
+      if (e.key === "n" || e.key === "N") { e.preventDefault(); if (allClients) say("Choose a client above before creating a post"); else setComposer({}); }
       if (view === "calendar" && e.key === "ArrowLeft") step(-1);
       if (view === "calendar" && e.key === "ArrowRight") step(1);
       if (view === "calendar" && (e.key === "t" || e.key === "T")) setCursor(new Date());
@@ -314,7 +311,7 @@ export default function SchedulePage() {
   }
 
   const onOpen = (p: Post) => setSheet(p);
-  const onCreate = (at: Date) => setComposer({ at });
+  const onCreate = (at: Date) => allClients ? say("Choose a client above before creating a post") : setComposer({ at });
 
   // Header range label.
   const weekStart = startOfWeek(cursor);
@@ -396,8 +393,8 @@ export default function SchedulePage() {
           ))}
         </div>
 
-        <button type="button" onClick={() => setComposer({})} className="ml-auto hidden h-11 items-center gap-2 rounded-xl bg-[#0E0E0E] px-5 text-[14px] font-bold text-white shadow-[0_8px_20px_-10px_#000a] transition hover:-translate-y-px lg:flex" style={{ fontFamily: "var(--font-display)" }}>
-          <span className="text-[18px] leading-none text-[#FFD701]">+</span> Create post <kbd className="ml-1 rounded bg-white/15 px-1.5 text-[10.5px] font-semibold text-white/80">N</kbd>
+        <button type="button" onClick={() => allClients ? say("Choose a client above before creating a post") : setComposer({})} className="ml-auto hidden h-11 items-center gap-2 rounded-xl bg-[#0E0E0E] px-5 text-[14px] font-bold text-white shadow-[0_8px_20px_-10px_#000a] transition hover:-translate-y-px lg:flex" style={{ fontFamily: "var(--font-display)" }}>
+          <span className="text-[18px] leading-none text-[#FFD701]">+</span> {allClients ? "Choose client to post" : "Create post"} <kbd className="ml-1 rounded bg-white/15 px-1.5 text-[10.5px] font-semibold text-white/80">N</kbd>
         </button>
       </div>
 
@@ -556,12 +553,12 @@ export default function SchedulePage() {
       {!composer && !sheet && (
         <button
           type="button"
-          onClick={() => setComposer(view === "calendar" && cursor > now && !sameDay(cursor, now) ? { at: (() => { const t = new Date(cursor); t.setHours(10, 0, 0, 0); return t; })() } : {})}
+          onClick={() => allClients ? say("Choose a client above before creating a post") : setComposer(view === "calendar" && cursor > now && !sameDay(cursor, now) ? { at: (() => { const t = new Date(cursor); t.setHours(10, 0, 0, 0); return t; })() } : {})}
           aria-label="Create post"
           className="fixed right-4 z-30 flex h-14 items-center gap-2 rounded-full bg-[#0E0E0E] pl-4 pr-5 text-[14.5px] font-bold text-white shadow-[0_14px_30px_-10px_#000c] active:scale-95 lg:hidden"
           style={{ bottom: "calc(76px + env(safe-area-inset-bottom))", fontFamily: "var(--font-display)" }}
         >
-          <span className="text-[24px] leading-none text-[#FFD701]">+</span> Post
+          <span className="text-[24px] leading-none text-[#FFD701]">+</span> {allClients ? "Choose client" : "Post"}
         </button>
       )}
 

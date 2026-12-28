@@ -13,9 +13,9 @@ const PLATFORMS = [
   { id: "pinterest", name: "Pinterest", note: "Sign in to Pinterest, then approve read-only access for reports.", ready: true },
   { id: "tiktok", name: "TikTok", note: "Sign in to TikTok, then approve posting.", ready: true },
   { id: "linkedin", name: "LinkedIn", note: "Sign in as an admin of your Company Page, then approve.", ready: true },
-  { id: "threads", name: "Threads", note: "Sign in to Threads, then approve posting and insights.", ready: threadsConfigured() },
-  { id: "snapchat", name: "Snapchat", note: "Coming soon", ready: false },
-  { id: "x", name: "X", note: "Coming soon", ready: false },
+  { id: "threads", name: "Threads", note: "Sign in to Threads, then approve posting and insights.", unavailable: "Blizsocials is completing its Threads app connection. No action is needed from you yet.", ready: threadsConfigured() },
+  { id: "snapchat", name: "Snapchat", note: "Connect a Public Profile for content and insights.", unavailable: "Blizsocials needs Snapchat Public Profile API partner access before this connection can open.", ready: false },
+  { id: "x", name: "X", note: "Authorize your X account for publishing.", unavailable: "Blizsocials is setting up X developer access before this connection can open.", ready: false },
 ] as const;
 
 const MESSAGES: Record<string, string> = {
@@ -78,7 +78,7 @@ export default async function ConnectPage({
                   <div style={{ flex: "1 1 200px", display: "flex", flexDirection: "column", gap: 2 }}>
                     <span style={{ fontWeight: 700 }}>{p.name}</span>
                     <span style={{ fontSize: 13, color: "#5A5A5A" }}>
-                      {done.length ? `Connected: ${done.map((d) => d.name).join(", ")}` : p.ready ? p.note : "This platform cannot be connected from this page yet."}
+                      {done.length ? `Connected: ${done.map((d) => d.name).join(", ")}` : p.ready ? p.note : "unavailable" in p ? p.unavailable : "This connection is not ready yet."}
                     </span>
                   </div>
                   {p.ready ? (
@@ -89,7 +89,7 @@ export default async function ConnectPage({
                       {done.length ? "Connect another" : "Connect"}
                     </a>
                   ) : (
-                    <span style={{ fontSize: 12, fontWeight: 700, color: "#6B5A00", background: "#FFF6BF", borderRadius: 999, padding: "6px 12px" }}>Unavailable</span>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: "#6B5A00", background: "#FFF6BF", borderRadius: 999, padding: "6px 12px" }}>Setup pending</span>
                   )}
                 </div>
               );

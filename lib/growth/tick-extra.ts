@@ -15,6 +15,8 @@ export async function everyMinute() {
   await processStudyQueue(); // one viral creator studied at a time
   const { pollTelegram } = await import("@/lib/connect/telegram-inbox");
   await pollTelegram().catch((e: unknown) => console.error("[Telegram inbox]", e instanceof Error ? e.message : e)); // new Telegram messages for the inbox
+  const { processTelegramAutomations } = await import("@/lib/connect/telegram-automations");
+  await processTelegramAutomations().catch((e: unknown) => console.error("[Telegram automations]", e instanceof Error ? e.message : e));
 }
 
 export async function everyHour() {

@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { PlatformIcon } from "@/components/platform-icon";
+import CrossPlatformResults from "@/components/cross-platform-results";
 
 type Post = { timestamp: string; reach: number | null; likes: number; comments: number; saved: number | null; shares: number | null };
 type Ov = { followers: number | null; followerHistory: Array<{ date: string; followers: number }>; totals: { posts: number; reach: number; interactions: number }; posts: Post[] };
@@ -21,6 +22,7 @@ const pct = (a: number, b: number) => (b ? Math.round(((a - b) / b) * 1000) / 10
 const COLORS = [["#FFE0D6", "#B23A12"], ["#DDF0FF", "#0B5C9E"], ["#E3F6E8", "#1E7A3C"], ["#F0E6FF", "#6B2FC4"], ["#FFF3C4", "#7A6300"], ["#EEEEEE", "#444444"]];
 
 export default function ResultsOverview({ accounts, range, dmsDelivered, dmsChange }: { accounts: Account[]; range: 7 | 30 | 90; dmsDelivered: number; dmsChange: number | null }) {
+  const [platform, setPlatform] = useState<"instagram" | "facebook" | "youtube" | "tiktok">("instagram");
   const [today] = useState(() => Date.now());
   const cur = useMemo(() => ({ from: iso(today - (range - 1) * DAY), to: iso(today) }), [today, range]);
   const prev = useMemo(() => ({ from: iso(today - (2 * range - 1) * DAY), to: iso(today - range * DAY) }), [today, range]);
@@ -86,14 +88,22 @@ export default function ResultsOverview({ accounts, range, dmsDelivered, dmsChan
           <span className="text-xs text-muted">vs previous {range} days</span>
         </span>
         <div className="flex-1" />
-        <div className="flex rounded-xl bg-[#F1EFE8] p-0.5">
-          {[["instagram", "Instagram", true], ["facebook", "Facebook", false], ["youtube", "YouTube", false], ["tiktok", "TikTok", false]].map(([id, nm, on]) => (
-            <span key={id as string} title={on ? "" : "Per-platform totals come in the client report"} className="flex h-8 items-center gap-1.5 rounded-lg px-3 text-[12.5px] font-semibold" style={on ? { background: "#fff", boxShadow: "0 1px 2px #0002" } : { color: "#999" }}>
-              <PlatformIcon id={id as never} size={14} />{nm as string}
-            </span>
+        <div className="flex flex-wrap rounded-xl bg-[#F1EFE8] p-0.5" role="group" aria-label="Results platform">
+          {([ ["instagram", "Instagram"], ["facebook", "Facebook"], ["youtube", "YouTube"], ["tiktok", "TikTok"] ] as const).map(([id, name]) => (
+            <button key={id} type="button" aria-pressed={platform === id} onClick={() => setPlatform(id)} className="flex h-9 items-center gap-1.5 rounded-lg px-3 text-[12.5px] font-semibold hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black" style={platform === id ? { background: "#fff", boxShadow: "0 1px 2px #0002" } : { color: "#555" }}>
+              <PlatformIcon id={id} size={14} />{name}
+            </button>
           ))}
         </div>
       </div>
+
+      {platform === "facebook" || platform === "youtube" ? <CrossPlatformResults platform={platform} accounts={accounts} range={range} /> : platform === "tiktok" ? (
+        <section className="rounded-2xl border border-border bg-white p-6">
+          <h2 className="text-lg font-semibold">TikTok results</h2>
+          <p className="mt-2 max-w-2xl text-sm text-muted">TikTok publishing is being prepared for verification. This overview cannot show reliable TikTok reach or automation delivery yet. We will display numbers here only after the account access and reporting source are verified.</p>
+          <div className="mt-4 flex flex-wrap gap-2"><Link href="/clients" className="rounded-lg bg-black px-4 py-2 text-sm font-semibold text-white">Check TikTok connection</Link><Link href="/schedule" className="rounded-lg border border-border px-4 py-2 text-sm font-semibold">Open publishing</Link></div>
+        </section>
+      ) : <>
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Card dark label="Followers" value={none ? "…" : fmt(followers)} sub={none ? "" : `${gained >= 0 ? "▲" : "▼"} ${fmt(Math.abs(gained))} this period`} up={gained >= 0} />
@@ -150,6 +160,7 @@ export default function ResultsOverview({ accounts, range, dmsDelivered, dmsChan
           </table>
         </div>
       </div>
+      </>}
     </div>
   );
 }

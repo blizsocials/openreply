@@ -32,6 +32,12 @@ const TABS = [
   ["changes", "Change log"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
+const ADS_GROUPS: Array<{ label: string; tabs: Tab[] }> = [
+  { label: "Overview", tabs: ["today", "overview"] },
+  { label: "Create", tabs: ["promote", "launch"] },
+  { label: "Manage", tabs: ["manage", "rules", "workflows"] },
+  { label: "Improve", tabs: ["scores", "alerts", "hygiene", "changes"] },
+];
 type AdsPlatform = "facebook" | "pinterest" | "tiktok" | "google" | "snapchat";
 
 const DAY = 86400000;
@@ -110,20 +116,29 @@ export default function AdsPage() {
     window.history.replaceState(null, "", `/ads?tab=${t}`);
   };
   const acct = accounts?.find((a) => a.id === account);
+  const activeGroup = ADS_GROUPS.find((group) => group.tabs.includes(tab)) ?? ADS_GROUPS[0];
   const choosePlatform = (next: AdsPlatform) => {
     setPlatform(next);
     window.history.replaceState(null, "", next === "facebook" ? `/ads?tab=${tab}` : `/ads?platform=${next}`);
   };
 
   return (
-    <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5" role="group" aria-label="Choose advertising platform">
-        {([["facebook", "Facebook & Instagram", "Live campaign desk"], ["pinterest", "Pinterest", "Pin campaign desk"], ["tiktok", "TikTok", "Marketing API setup"], ["google", "Google Ads", "API access setup"], ["snapchat", "Snapchat", "Marketing API setup"]] as const).map(([id, label, description]) => (
-          <button key={id} type="button" onClick={() => choosePlatform(id)} aria-pressed={platform === id} className={`flex min-h-20 items-center gap-3 rounded-2xl border-2 p-4 text-left transition ${platform === id ? "border-[#0E0E0E] bg-[#FFD701] shadow-[4px_4px_0_#0E0E0E]" : "border-[#E4E1D8] bg-white hover:border-[#0E0E0E]"}`}>
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white">{id === "google" ? <span aria-hidden className="text-2xl font-black text-[#4285F4]">G</span> : <PlatformIcon id={id} size={24} />}</span>
-            <span><strong className="block text-sm">{label}</strong><span className="text-xs text-[#555]">{description}</span></span>
-          </button>
-        ))}
+    <div className="space-y-5 pb-10">
+      <header className="rounded-[28px] bg-[#10130F] px-6 py-8 text-white sm:px-9">
+        <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#FFD701]">Blizsocials / Paid media</p>
+        <h1 className="mt-3 text-3xl font-semibold tracking-tight">Campaign control, without the clutter.</h1>
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-white/70">Choose an ad network, then focus on its campaigns, performance and next action.</p>
+      </header>
+      <div className="rounded-[24px] border border-[#E4E1D8] bg-white p-3 sm:p-5">
+        <p className="px-2 pb-3 text-xs font-bold uppercase tracking-[0.15em] text-[#777]">Advertising network</p>
+        <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="Choose advertising platform">
+          {([["facebook", "Facebook & Instagram", "Campaign desk"], ["pinterest", "Pinterest", "Pin ads"], ["tiktok", "TikTok", "Access setup"], ["google", "Google Ads", "Access setup"], ["snapchat", "Snapchat", "Access setup"]] as const).map(([id, label, description]) => (
+            <button key={id} type="button" onClick={() => choosePlatform(id)} aria-pressed={platform === id} className={`flex min-h-14 shrink-0 items-center gap-3 rounded-xl px-4 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111] ${platform === id ? "bg-[#10130F] text-white" : "bg-[#F5F4F0] text-[#222] hover:bg-[#EBE8DF]"}`}>
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white">{id === "google" ? <span aria-hidden className="text-xl font-black text-[#4285F4]">G</span> : <PlatformIcon id={id} size={20} />}</span>
+              <span><strong className="block whitespace-nowrap text-sm">{label}</strong><span className={`text-[11px] ${platform === id ? "text-white/65" : "text-[#777]"}`}>{description}</span></span>
+            </button>
+          ))}
+        </div>
       </div>
       {platform === "pinterest" ? <PinterestAds /> : platform !== "facebook" ? <AdsSetupPanel platform={platform} /> : <>
       <div className="flex flex-wrap items-center gap-2">
@@ -137,14 +152,15 @@ export default function AdsPage() {
             ))}
           </select>
         )}
-        <div className="flex flex-wrap gap-1 rounded-xl bg-[#F4F2EC] p-1">
-          {TABS.map(([id, label]) => (
-            <button key={id} type="button" onClick={() => go(id)} className="h-8 rounded-lg px-3 text-xs font-semibold" style={tab === id ? { background: "#0E0E0E", color: "#fff" } : undefined}>
-              {label}
-            </button>
-          ))}
-        </div>
       </div>
+      <nav className="rounded-2xl border border-[#E4E1D8] bg-white p-2" aria-label="Ads workspace">
+        <div className="grid grid-cols-2 gap-1 sm:grid-cols-4">
+          {ADS_GROUPS.map((group) => <button key={group.label} type="button" onClick={() => go(group.tabs[0])} aria-current={activeGroup.label === group.label ? "page" : undefined} className={`min-h-10 rounded-xl px-4 text-sm font-bold transition ${activeGroup.label === group.label ? "bg-[#10130F] text-white" : "text-[#555] hover:bg-[#F4F2EC]"}`}>{group.label}</button>)}
+        </div>
+        <div className="mt-2 flex gap-1 overflow-x-auto border-t border-[#ECEAE4] pt-2" role="tablist" aria-label={`${activeGroup.label} tools`}>
+          {TABS.filter(([id]) => activeGroup.tabs.includes(id)).map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => go(id)} className={`min-h-9 shrink-0 rounded-lg px-3 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111] ${tab === id ? "bg-[#FFD701] text-[#10130F]" : "text-[#666] hover:bg-[#F4F2EC]"}`}>{label}</button>)}
+        </div>
+      </nav>
 
       {tab === "workflows" ? <AcademyWorkflows /> : connectMsg ? (
         <Box>
