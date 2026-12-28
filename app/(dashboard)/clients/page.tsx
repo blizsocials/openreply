@@ -99,6 +99,26 @@ export default function ClientsPage() {
     }
   }
 
+  async function assignToClient(connectionId: string, instagramAccountId: string | null) {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const res = await fetch("/api/connections/assign", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ connectionId, instagramAccountId }),
+      });
+      const result = await res.json();
+      if (!res.ok || !result.success) throw new Error(result.error ?? "Could not assign this account");
+      setConnections((current) => current.map((item) => item.id === connectionId ? { ...item, instagramAccountId } : item));
+      setMessage("Account assignment saved. It will appear with this client in Schedule.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not assign this account");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function whatsappText(l: Link) {
     return encodeURIComponent(
       `Hi ${l.clientName}, please use this secure link to connect your YouTube and other accounts to Blizsocials, so our team can post and report for you. You sign in yourself, so we never see your password: ${l.url}`
@@ -231,16 +251,30 @@ export default function ClientsPage() {
 
       <section className="panel p-5 flex flex-col gap-3">
         <h2 className="text-lg font-semibold">Connected accounts outside Meta</h2>
+        <p className="text-xs text-muted">Choose which client&apos;s Instagram account each connection belongs with. Schedule will then show all of that client&apos;s channels together.</p>
         {clientsWithConnections.length === 0 && <p className="text-sm text-muted">Nothing connected yet.</p>}
         {clientsWithConnections.map(([client, list]) => (
           <div key={client} className="flex flex-col gap-2 border-t border-border pt-3">
             <span className="text-sm font-semibold">{client}</span>
             <div className="flex flex-wrap gap-2">
               {list.map((c) => (
-                <span key={c.id} className="flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold" style={{ background: "#F0EEE6" }}>
+                <div key={c.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-[#FAFAF7] px-3 py-2 text-xs font-semibold">
                   {c.platform in LOGOS && <PlatformIcon id={c.platform as PlatformId} size={16} />}
-                  {PLATFORM_NAMES[c.platform] ?? c.platform}: {c.name}
-                </span>
+                  <span>{PLATFORM_NAMES[c.platform] ?? c.platform}: {c.name}</span>
+                  <label className="ml-auto flex items-center gap-2 text-muted">
+                    Schedule with
+                    <select
+                      aria-label={`Schedule ${c.name} with client`}
+                      className="max-w-[190px] rounded-lg border border-border bg-white px-2 py-1.5 text-xs text-[#0E0E0E]"
+                      value={c.instagramAccountId ?? ""}
+                      disabled={busy}
+                      onChange={(event) => void assignToClient(c.id, event.target.value || null)}
+                    >
+                      <option value="">No Instagram link</option>
+                      {accounts.map((a) => <option key={a.id} value={a.id}>@{a.username}</option>)}
+                    </select>
+                  </label>
+                </div>
               ))}
             </div>
           </div>

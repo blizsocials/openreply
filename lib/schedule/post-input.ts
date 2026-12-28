@@ -4,6 +4,8 @@ import { prisma } from "@/lib/db/client";
 import { tiktokSettingsProblem } from "@/lib/connect/tiktok";
 import { cleanSettings, platformSettingsSchema, settingsProblem, type PlatformSettings } from "@/lib/schedule/platform-settings";
 import type { SchedulePlatform } from "@/lib/schedule/media-fit";
+import { POSTABLE } from "@/components/schedule/types";
+import { groupScheduleClients, selectionBelongsToClient } from "@/lib/schedule/client-groups";
 import { readDriveVideoUrl } from "@/lib/schedule/drive-link";
 import { isOwnVideoUrl } from "@/lib/schedule/video-hosts";
 
@@ -64,9 +66,19 @@ export async function checkPost(input: PostInput, workspaceId: string): Promise<
   if (input.instagramAccountId && !account) return fail("Account not found", 404);
 
   const conns = input.socialConnectionIds.length
-    ? await prisma.socialConnection.findMany({ where: { id: { in: input.socialConnectionIds }, workspaceId }, select: { platform: true } })
+    ? await prisma.socialConnection.findMany({ where: { id: { in: input.socialConnectionIds }, workspaceId }, select: { id: true, platform: true } })
     : [];
   if (conns.length !== input.socialConnectionIds.length) return fail("Connected account not found");
+  if (conns.some((connection) => !POSTABLE.includes(connection.platform as SchedulePlatform))) return fail("This connection cannot publish posts");
+  if (conns.length) {
+    const [accounts, channels, links] = await Promise.all([
+      prisma.instagramAccount.findMany({ where: { workspaceId }, select: { id: true, username: true, name: true } }),
+      prisma.socialConnection.findMany({ where: { workspaceId, platform: { in: POSTABLE } }, select: { id: true, name: true, platform: true, clientName: true, instagramAccountId: true } }),
+      prisma.connectLink.findMany({ where: { workspaceId }, select: { clientName: true, instagramAccountId: true } }),
+    ]);
+    const groups = groupScheduleClients(accounts, channels, links);
+    if (!selectionBelongsToClient(groups, account?.id ?? null, input.socialConnectionIds)) return fail("Choose accounts from the same client. Check their assignment in Clients.");
+  }
   const settings: PlatformSettings | null = cleanSettings(input.platformSettings as PlatformSettings | null);
 
   const assetIds = [...new Set([...input.mediaAssetIds, ...(input.coverAssetId ? [input.coverAssetId] : []), ...(settings?.instagram?.coverOptions ?? [])])];
@@ -86,7 +98,7 @@ export async function checkPost(input: PostInput, workspaceId: string): Promise<
     if (new Date(input.scheduledAt).getTime() < Date.now() - 5 * 60_000) return fail("Pick a time in the future");
     if (isVideo && !input.videoUrl) return fail("Upload a video first");
     if (conns.some((c) => c.platform === "youtube" || c.platform === "tiktok") && !isVideo) return fail("YouTube and TikTok need a video");
-    if (conns.some((c) => c.platform === "linkedin" || c.platform === "telegram") && isVideo) return fail("LinkedIn and Telegram take text or images for now; untick them to post this video");
+    if (conns.some((c) => c.platform === "telegram") && isVideo) return fail("Telegram takes text or images for now; untick it to post this video");
     if (conns.some((c) => c.platform === "tiktok")) {
       const problem = tiktokSettingsProblem(input.tiktokSettings);
       if (problem) return fail(problem);

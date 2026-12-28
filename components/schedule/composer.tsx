@@ -491,7 +491,7 @@ export default function Composer({
       <section>
         <h3 className="mb-2.5 text-[12px] font-bold text-[#444]">Post to</h3>
         {dests.length ? (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2" aria-label="Connected channels for this client">
             {dests.map((d) => {
               const on = chosen.has(d.key);
               const f = fits.get(d.key)!;
@@ -518,6 +518,16 @@ export default function Composer({
           </div>
         ) : (
           <p className="rounded-xl border border-dashed border-[#D6D2C7] p-3 text-[13px] text-[#6B6A66]">No accounts are connected for this client yet. Connect them from Clients.</p>
+        )}
+        {started && dests.some((d) => fits.get(d.key)?.state !== "ok") && (
+          <div className="mt-3 grid gap-1.5" role="status">
+            {dests.filter((d) => fits.get(d.key)?.state !== "ok").map((d) => {
+              const fit = fits.get(d.key)!;
+              return <p key={d.key} className={`rounded-xl px-3 py-2 text-xs leading-relaxed ${fit.state === "block" ? "bg-[#FFF1ED] text-[#8D271A]" : "bg-[#FFF8DA] text-[#655000]"}`}>
+                <b>{PLATFORM_LABEL[d.platform]} · {fit.label}:</b> {fit.detail}
+              </p>;
+            })}
+          </div>
         )}
       </section>
 

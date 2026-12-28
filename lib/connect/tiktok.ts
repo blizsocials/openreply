@@ -10,7 +10,9 @@ import { decryptToken, encryptToken } from "@/lib/meta/oauth";
  * SELF_ONLY (private) and only a few accounts can connect per day.
  */
 
-export const TIKTOK_SCOPES = ["user.info.basic", "video.upload", "video.publish"];
+// Direct Post uses video.publish. Request only scopes exercised by this app;
+// video.upload is for TikTok drafts, which we do not create.
+export const TIKTOK_SCOPES = ["user.info.basic", "video.publish"];
 const API = "https://open.tiktokapis.com/v2";
 
 export function tiktokAuthUrl(redirectUri: string, state: string) {

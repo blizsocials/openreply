@@ -41,6 +41,13 @@ export async function POST(request: NextRequest) {
   if (!canManageWorkspace(ctx.role)) return NextResponse.json({ success: false, error: "Only owners and admins can create links" }, { status: 403 });
   const parsed = createSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ success: false, error: "Enter the client's name" }, { status: 400 });
+  if (parsed.data.instagramAccountId) {
+    const account = await prisma.instagramAccount.findFirst({
+      where: { id: parsed.data.instagramAccountId, workspaceId: ctx.workspaceId },
+      select: { id: true },
+    });
+    if (!account) return NextResponse.json({ success: false, error: "Instagram account not found in this workspace" }, { status: 404 });
+  }
   const link = await prisma.connectLink.create({
     data: {
       workspaceId: ctx.workspaceId,
