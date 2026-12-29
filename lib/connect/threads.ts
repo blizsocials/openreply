@@ -92,7 +92,16 @@ async function post<T>(path: string, token: string, params: Record<string, strin
   const url = new URL(`${GRAPH}/v1.0${path}`);
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
   url.searchParams.set("access_token", token);
-  return read<T>(await fetch(url, { method: "POST" }));
+  try {
+    return await read<T>(await fetch(url, { method: "POST" }));
+  } catch (error) {
+    // Keep the failing Graph operation visible without logging the token or
+    // post text from the URL. Container creation and publishing have different
+    // remedies, but Meta may return the same short error for both.
+    const operation = path.endsWith("/threads_publish") ? "publish container" : "create container";
+    const reason = error instanceof Error ? error.message.replace(/^Threads: /, "") : String(error);
+    throw new Error(`Threads ${operation}: ${reason}`);
+  }
 }
 
 async function waitUntilReady(containerId: string, token: string) {
@@ -114,30 +123,28 @@ async function waitUntilReady(containerId: string, token: string) {
  */
 export async function postToThreads(connectionId: string, text: string, media: { images: string[]; video: string | null }): Promise<string> {
   const token = await threadsAccessToken(connectionId);
-  // The token exchange user_id can differ from the Threads profile ID accepted
-  // by publishing endpoints. Resolve the token's current profile before posting.
-  const me = (await getThreadsProfile(token)).id;
   const caption = text.slice(0, 500);
   let creation: string;
   if (media.video) {
-    creation = (await post<{ id: string }>(`/${me}/threads`, token, { media_type: "VIDEO", video_url: media.video, text: caption })).id;
+    creation = (await post<{ id: string }>("/me/threads", token, { media_type: "VIDEO", video_url: media.video, text: caption })).id;
     await waitUntilReady(creation, token);
   } else if (media.images.length > 1) {
     const children: string[] = [];
     for (const image of media.images.slice(0, 20)) {
-      children.push((await post<{ id: string }>(`/${me}/threads`, token, { media_type: "IMAGE", image_url: image, is_carousel_item: "true" })).id);
+      children.push((await post<{ id: string }>("/me/threads", token, { media_type: "IMAGE", image_url: image, is_carousel_item: "true" })).id);
     }
     for (const child of children) await waitUntilReady(child, token);
-    creation = (await post<{ id: string }>(`/${me}/threads`, token, { media_type: "CAROUSEL", children: children.join(","), text: caption })).id;
+    creation = (await post<{ id: string }>("/me/threads", token, { media_type: "CAROUSEL", children: children.join(","), text: caption })).id;
     await waitUntilReady(creation, token);
   } else if (media.images.length === 1) {
-    creation = (await post<{ id: string }>(`/${me}/threads`, token, { media_type: "IMAGE", image_url: media.images[0], text: caption })).id;
+    creation = (await post<{ id: string }>("/me/threads", token, { media_type: "IMAGE", image_url: media.images[0], text: caption })).id;
     await waitUntilReady(creation, token);
   } else {
     if (!caption.trim()) throw new Error("Threads: write the post text");
-    creation = (await post<{ id: string }>(`/${me}/threads`, token, { media_type: "TEXT", text: caption })).id;
+    creation = (await post<{ id: string }>("/me/threads", token, { media_type: "TEXT", text: caption })).id;
+    await waitUntilReady(creation, token);
   }
-  const done = await post<{ id: string }>(`/${me}/threads_publish`, token, { creation_id: creation });
+  const done = await post<{ id: string }>("/me/threads_publish", token, { creation_id: creation });
   return done.id;
 }
 
