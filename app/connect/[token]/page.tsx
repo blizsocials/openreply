@@ -10,7 +10,7 @@ const YELLOW = "#FFD701";
 
 const PLATFORMS = [
   { id: "youtube", name: "YouTube", note: "Choose your channel, then approve uploads.", ready: true },
-  { id: "pinterest", name: "Pinterest", note: "Sign in to Pinterest, then approve read-only access for reports.", ready: true },
+  { id: "pinterest", name: "Pinterest", note: "Approve access to account insights and to create or manage Pins, boards and ads.", ready: true },
   { id: "tiktok", name: "TikTok", note: "Sign in to TikTok, then approve posting.", ready: true },
   { id: "linkedin", name: "LinkedIn", note: "Sign in as an admin of your Company Page, then approve.", ready: true },
   { id: "threads", name: "Threads", note: "Sign in to Threads, then approve posting and insights.", unavailable: "Blizsocials is completing its Threads app connection. No action is needed from you yet.", ready: threadsConfigured() },
@@ -101,3 +101,4 @@ export default async function ConnectPage({
     </main>
   );
 }
+
