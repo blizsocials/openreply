@@ -6,7 +6,7 @@ import { decryptToken } from "@/lib/meta/oauth";
 import { decodeFacebookLoginToken, metaFetch } from "@/lib/meta/facebook-login";
 import { uploadToYoutube, setYoutubeThumbnail } from "@/lib/connect/youtube";
 import { postToTiktok, type TiktokSettings } from "@/lib/connect/tiktok";
-import { postToThreads } from "@/lib/connect/threads";
+import { postToThreads, threadsPermalink } from "@/lib/connect/threads";
 import { telegramToken, telegramPublish } from "@/lib/connect/telegram";
 import { linkedinAccessToken, linkedinPublish } from "@/lib/connect/linkedin";
 import { alertPostFailed } from "@/lib/publishing/alerts";
@@ -171,6 +171,14 @@ async function publishOne(postId: string) {
       });
     }
     await prisma.scheduledPost.update({ where: { id: post.id }, data: { externalPostIds: done } });
+    if (connection.platform === "threads") {
+      // Persist the published ID first so a link lookup cannot cause a duplicate.
+      const link = await threadsPermalink(connection.id, done[connectionId]).catch(() => null);
+      if (link?.startsWith("https://")) {
+        done[connectionId] = link;
+        await prisma.scheduledPost.update({ where: { id: post.id }, data: { externalPostIds: done } });
+      }
+    }
   }
 
   // Facebook first is not required; each platform is skipped once done so a
