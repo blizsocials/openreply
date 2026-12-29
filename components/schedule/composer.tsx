@@ -519,6 +519,11 @@ export default function Composer({
         ) : (
           <p className="rounded-xl border border-dashed border-[#D6D2C7] p-3 text-[13px] text-[#6B6A66]">No accounts are connected for this client yet. Connect them from Clients.</p>
         )}
+        <div className="mt-2 flex items-center gap-2 rounded-xl border border-dashed border-[#D6D2C7] bg-[#F8F7F3] px-3 py-2 text-[12px] text-[#555]" role="note">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white font-bold text-[#4285F4]">G</span>
+          <span className="flex-1"><b>Google Business Profile</b> · Posting setup awaits Google API access.</span>
+          <span className="rounded-full bg-[#FFF3C4] px-2 py-0.5 text-[10px] font-bold text-[#6B5A00]">Pending</span>
+        </div>
         {started && dests.some((d) => fits.get(d.key)?.state !== "ok") && (
           <div className="mt-3 grid gap-1.5" role="status">
             {dests.filter((d) => fits.get(d.key)?.state !== "ok").map((d) => {
