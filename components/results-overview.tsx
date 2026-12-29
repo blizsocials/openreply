@@ -38,16 +38,26 @@ export default function ResultsOverview({ accounts, range, dmsDelivered, dmsChan
     void Promise.resolve().then(() => { setLoading(true); setData({}); });
     const get = (id: string, r: { from: string; to: string }) =>
       fetch(`/api/instagram/overview?instagramAccountId=${id}&since=${r.from}&until=${r.to}`, { signal: AbortSignal.timeout(60_000) }).then((x) => x.json()).then((p) => (p.success ? (p.data as Ov) : null)).catch(() => null);
-    let left = list.length;
-    if (!left) void Promise.resolve().then(() => setLoading(false));
-    for (const id of list) {
-      Promise.all([get(id, cur), get(id, prev)]).then(([a, b]) => {
+    // All-clients reporting used to fire two requests per account at once.
+    // On Aiven Free, a single Results visit could exhaust the connection cap.
+    // Keep at most two overview requests in flight while still showing each
+    // client's results as soon as they arrive.
+    let next = 0;
+    let completed = 0;
+    if (!list.length) void Promise.resolve().then(() => setLoading(false));
+    async function worker() {
+      while (live && next < list.length) {
+        const id = list[next++];
+        const a = await get(id, cur);
+        if (!live) return;
+        const b = await get(id, prev);
         if (!live) return;
         setData((d) => ({ ...d, [id]: { a, b } }));
-        left -= 1;
-        if (left === 0) setLoading(false);
-      });
+        completed += 1;
+        if (completed === list.length) setLoading(false);
+      }
     }
+    for (let i = 0; i < Math.min(2, list.length); i++) void worker();
     return () => { live = false; };
   }, [ids, cur, prev, platform]);
 

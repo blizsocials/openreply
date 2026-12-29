@@ -50,18 +50,29 @@ export default function Sidebar({
   const [logos, setLogos] = useState<Record<string, string>>({});
   const [switcherOpen, setSwitcherOpen] = useState(false);
 
-  // Each client's Instagram profile picture doubles as their logo.
+  // The sidebar appears on every page. Loading every account's profile at
+  // mount caused a burst of Meta calls and database sessions on each visit.
+  // Load only the selected logo until someone opens the account switcher.
   useEffect(() => {
-    for (const c of clients) {
-      fetch(`/api/instagram/profile?instagramAccountId=${c.id}`)
-        .then((r) => r.json())
-        .then((p) => {
-          const url = p?.data?.profilePictureUrl;
-          if (url) setLogos((m) => ({ ...m, [c.id]: url }));
-        })
-        .catch(() => {});
+    let cancelled = false;
+    const targets = switcherOpen ? clients : clients.filter((c) => c.id === client);
+    async function loadLogos() {
+      for (const c of targets) {
+        if (cancelled) return;
+        try {
+          const response = await fetch(`/api/instagram/profile?instagramAccountId=${encodeURIComponent(c.id)}`);
+          if (!response.ok) continue;
+          const profile = await response.json();
+          const url = profile?.data?.profilePictureUrl;
+          if (!cancelled && url) setLogos((current) => ({ ...current, [c.id]: url }));
+        } catch {
+          // Initials still identify the client when a profile is unavailable.
+        }
+      }
     }
-  }, [clients]);
+    void loadLogos();
+    return () => { cancelled = true; };
+  }, [clients, client, switcherOpen]);
 
   useEffect(() => {
     fetch("/api/instagram/accounts")
