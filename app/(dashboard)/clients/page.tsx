@@ -190,6 +190,11 @@ export default function ClientsPage() {
                 <span aria-hidden className="text-muted transition-transform group-hover:translate-x-0.5">›</span>
               </a>
             ))}
+            <div className="col-span-2 flex items-center gap-3 rounded-xl border border-dashed border-[#D6D2C7] bg-[#F8F7F3] px-3 py-2.5 text-sm" role="status">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white font-bold text-[#4285F4]">G</span>
+              <span className="min-w-0 flex-1"><b>Google Business Profile</b><span className="block text-xs text-[#6B6A66]">Connection setup is awaiting Google API access.</span></span>
+              <span className="shrink-0 rounded-full bg-[#FFF3C4] px-2 py-1 text-[11px] font-semibold text-[#6B5A00]">Pending</span>
+            </div>
           </div>
         </div>
       </section>
