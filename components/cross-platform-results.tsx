@@ -62,14 +62,27 @@ export default function CrossPlatformResults({ platform, accounts, range }: { pl
       if (!payload.success) throw new Error(payload.error || `${platform} report unavailable`);
       return { followers: payload.data.followers ?? null, posts: payload.data.posts ?? [] };
     };
-    void Promise.all(targets.map(async (target): Promise<Row> => {
+    const load = async (target: (typeof targets)[number]): Promise<Row> => {
       try {
-        const [a, b] = await Promise.all([get(target.query, current), get(target.query, previous).catch(() => null)]);
+        const a = await get(target.query, current);
+        const b = await get(target.query, previous).catch(() => null);
         return { key: target.key, name: target.name, current: a, previous: b, error: null };
       } catch (error) {
         return { key: target.key, name: target.name, current: null, previous: null, error: error instanceof Error ? error.message : "Report unavailable" };
       }
-    })).then((next) => { if (live) { setRows(next); setLoading(false); } });
+    };
+    // A client-wide view must not open two database-backed reports for every
+    // account simultaneously on the free database's small connection budget.
+    const results: Row[] = new Array(targets.length);
+    let next = 0;
+    async function worker() {
+      while (live && next < targets.length) {
+        const index = next++;
+        results[index] = await load(targets[index]);
+      }
+    }
+    void Promise.all(Array.from({ length: Math.min(2, targets.length) }, () => worker()))
+      .then(() => { if (live) { setRows(results); setLoading(false); } });
     return () => { live = false; };
   }, [platform, accountKey, accounts, connections, current, previous]);
 
