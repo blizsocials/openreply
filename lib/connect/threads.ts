@@ -114,8 +114,9 @@ async function waitUntilReady(containerId: string, token: string) {
  */
 export async function postToThreads(connectionId: string, text: string, media: { images: string[]; video: string | null }): Promise<string> {
   const token = await threadsAccessToken(connectionId);
-  const c = await prisma.socialConnection.findUnique({ where: { id: connectionId }, select: { externalId: true } });
-  const me = c!.externalId;
+  // The token exchange user_id can differ from the Threads profile ID accepted
+  // by publishing endpoints. Resolve the token's current profile before posting.
+  const me = (await getThreadsProfile(token)).id;
   const caption = text.slice(0, 500);
   let creation: string;
   if (media.video) {
@@ -154,12 +155,12 @@ export type ThreadsResults = { followers: number | null; views: number; likes: n
 /** The profile's organic results for [since, until] (YYYY-MM-DD, Lagos time). */
 export async function threadsInsights(connectionId: string, since: string, until: string): Promise<ThreadsResults> {
   const token = await threadsAccessToken(connectionId);
-  const c = await prisma.socialConnection.findUnique({ where: { id: connectionId }, select: { externalId: true } });
   const from = Math.max(1712991600, Math.floor(new Date(`${since}T00:00:00+01:00`).getTime() / 1000));
   const to = Math.floor(new Date(`${until}T23:59:59+01:00`).getTime() / 1000);
   type Metric = { name: string; values?: Array<{ value: number }>; total_value?: { value: number } };
+  const profileId = (await getThreadsProfile(token)).id;
   const get = async (metric: string, ranged: boolean) => {
-    const url = new URL(`${GRAPH}/v1.0/${c!.externalId}/threads_insights`);
+    const url = new URL(`${GRAPH}/v1.0/${profileId}/threads_insights`);
     url.searchParams.set("metric", metric);
     if (ranged) { url.searchParams.set("since", String(from)); url.searchParams.set("until", String(to)); }
     url.searchParams.set("access_token", token);
@@ -180,3 +181,4 @@ export async function threadsInsights(connectionId: string, since: string, until
     quotes: value("quotes"),
   };
 }
+

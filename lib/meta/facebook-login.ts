@@ -130,6 +130,9 @@ export const FACEBOOK_LOGIN_SCOPES = [
   "pages_show_list",
   "pages_read_engagement",
   "pages_manage_metadata",
+  "pages_messaging",
+  "pages_read_user_content",
+  "pages_manage_engagement",
   "pages_manage_posts",
   "instagram_content_publish",
   "instagram_manage_insights",
@@ -243,3 +246,4 @@ export async function listManagedInstagramAccounts(userToken: string): Promise<M
   }
   return results;
 }
+

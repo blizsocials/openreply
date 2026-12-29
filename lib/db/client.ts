@@ -43,7 +43,11 @@ function createPrismaClient() {
   const pool = new pg.Pool({
     connectionString: connectionUrl.toString(),
     ssl: caCertificate ? { ca: caCertificate, rejectUnauthorized: true } : undefined,
-    max: Number(process.env.DB_POOL_MAX ?? 3),
+    // Each warm Vercel function has its own pool. The free Aiven service can
+    // run out of slots during a burst even when each instance caps at three.
+    // Keep web instances to one connection; the long-lived worker may use a
+    // separately configured cap.
+    max: onVercel ? 1 : Number(process.env.DB_POOL_MAX ?? 3),
     idleTimeoutMillis: onVercel ? 2_000 : 10_000,
     connectionTimeoutMillis: 10_000,
     options: `-c idle_session_timeout=${idleSessionMs}`,

@@ -38,9 +38,9 @@ export async function GET(request: NextRequest) {
       ...(instagramAccountId ? { instagramAccountId } : {}),
     };
     await prisma.socialConnection.upsert({
-      where: { workspaceId_platform_externalId: { workspaceId: state.w, platform: "threads", externalId: t.userId } },
+      where: { workspaceId_platform_externalId: { workspaceId: state.w, platform: "threads", externalId: me.id } },
       update: data,
-      create: { ...data, workspaceId: state.w, platform: "threads", externalId: t.userId, clientName: clientName || name },
+      create: { ...data, workspaceId: state.w, platform: "threads", externalId: me.id, clientName: clientName || name },
     });
     return back("threads=connected");
   } catch (err) {
@@ -49,3 +49,4 @@ export async function GET(request: NextRequest) {
     return back(`threads=failed&reason=${encodeURIComponent(message.slice(0, 150))}`);
   }
 }
+

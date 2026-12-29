@@ -10,6 +10,6 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   const asset = await prisma.mediaAsset.findUnique({ where: { id }, select: { data: true, mimeType: true } });
   if (!asset) return new NextResponse("Not found", { status: 404 });
   return new NextResponse(Buffer.from(asset.data), {
-    headers: { "Content-Type": asset.mimeType, "Cache-Control": "public, max-age=86400" },
+    headers: { "Content-Type": asset.mimeType, "Cache-Control": "public, max-age=86400, s-maxage=86400, immutable" },
   });
 }

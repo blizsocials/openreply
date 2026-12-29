@@ -478,12 +478,17 @@ async function publishClaimed(item: { id: string; attempts: number }): Promise<"
     return "published";
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";
-    const giveUp = item.attempts + 1 >= MAX_ATTEMPTS;
+    // Pinterest Trial apps cannot create production Pins. Repeating the same
+    // request cannot fix an app-tier restriction and obscures the real gate.
+    const trialPinBlocked = message.includes("Pinterest: Apps with Trial access may not create Pins in production");
+    const giveUp = trialPinBlocked || item.attempts + 1 >= MAX_ATTEMPTS;
     await prisma.scheduledPost.update({
       where: { id: item.id },
       data: {
         status: giveUp ? "FAILED" : "SCHEDULED",
-        errorMessage: message.slice(0, 500),
+        errorMessage: (trialPinBlocked
+          ? "Pinterest publishing needs Standard access. This app is still on Trial; no Pin was published. Complete Pinterest's access review before retrying."
+          : message).slice(0, 500),
         // Retry in two minutes, then again; the post is already late.
         ...(giveUp ? {} : { scheduledAt: new Date(Date.now() + 2 * 60 * 1000) }),
       },

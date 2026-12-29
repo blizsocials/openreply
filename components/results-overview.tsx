@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { PlatformIcon } from "@/components/platform-icon";
 import CrossPlatformResults from "@/components/cross-platform-results";
+import LinkedInGrowthResults from "@/components/linkedin-growth-results";
 
 type Post = { timestamp: string; reach: number | null; likes: number; comments: number; saved: number | null; shares: number | null };
 type Ov = { followers: number | null; followerHistory: Array<{ date: string; followers: number }>; totals: { posts: number; reach: number; interactions: number }; posts: Post[] };
@@ -21,8 +22,8 @@ const fmt = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(2).replace(/\.?0+$/,
 const pct = (a: number, b: number) => (b ? Math.round(((a - b) / b) * 1000) / 10 : null);
 const COLORS = [["#FFE0D6", "#B23A12"], ["#DDF0FF", "#0B5C9E"], ["#E3F6E8", "#1E7A3C"], ["#F0E6FF", "#6B2FC4"], ["#FFF3C4", "#7A6300"], ["#EEEEEE", "#444444"]];
 
-export default function ResultsOverview({ accounts, range, dmsDelivered, dmsChange }: { accounts: Account[]; range: 7 | 30 | 90; dmsDelivered: number; dmsChange: number | null }) {
-  const [platform, setPlatform] = useState<"instagram" | "facebook" | "youtube" | "tiktok">("instagram");
+export default function ResultsOverview({ accounts, range, dmsDelivered, dmsChange, showAutomationDms = true, allClients = false }: { accounts: Account[]; range: 7 | 30 | 90; dmsDelivered: number; dmsChange: number | null; showAutomationDms?: boolean; allClients?: boolean }) {
+  const [platform, setPlatform] = useState<"instagram" | "facebook" | "youtube" | "linkedin" | "tiktok">(showAutomationDms ? "instagram" : "facebook");
   const [today] = useState(() => Date.now());
   const cur = useMemo(() => ({ from: iso(today - (range - 1) * DAY), to: iso(today) }), [today, range]);
   const prev = useMemo(() => ({ from: iso(today - (2 * range - 1) * DAY), to: iso(today - range * DAY) }), [today, range]);
@@ -31,6 +32,7 @@ export default function ResultsOverview({ accounts, range, dmsDelivered, dmsChan
 
   const ids = accounts.map((x) => x.id).join(",");
   useEffect(() => {
+    if (platform !== "instagram") return;
     let live = true;
     const list = ids ? ids.split(",") : [];
     void Promise.resolve().then(() => { setLoading(true); setData({}); });
@@ -47,7 +49,7 @@ export default function ResultsOverview({ accounts, range, dmsDelivered, dmsChan
       });
     }
     return () => { live = false; };
-  }, [ids, cur, prev]);
+  }, [ids, cur, prev, platform]);
 
   const rows = accounts.map((acc, i) => {
     const d = data[acc.id];
@@ -57,7 +59,7 @@ export default function ResultsOverview({ accounts, range, dmsDelivered, dmsChan
     return { acc, i, followers: a?.followers ?? 0, reach, prevReach, eng, prevEng: b?.totals.interactions ?? 0, posts: a?.totals.posts ?? 0, rate: reach ? (eng / reach) * 100 : 0, change: pct(reach, prevReach), a, b };
   }).sort((x, y) => y.reach - x.reach);
 
-  const none = Object.keys(data).length === 0;
+  const none = !rows.some((row) => row.a);
   const sum = (f: (r: (typeof rows)[number]) => number) => rows.reduce((s, r) => s + f(r), 0);
   const followers = sum((r) => r.followers);
   const gained = rows.reduce((s, r) => {
@@ -89,7 +91,7 @@ export default function ResultsOverview({ accounts, range, dmsDelivered, dmsChan
         </span>
         <div className="flex-1" />
         <div className="flex flex-wrap rounded-xl bg-[#F1EFE8] p-0.5" role="group" aria-label="Results platform">
-          {([ ["instagram", "Instagram"], ["facebook", "Facebook"], ["youtube", "YouTube"], ["tiktok", "TikTok"] ] as const).map(([id, name]) => (
+          {([ ["instagram", "Instagram"], ["facebook", "Facebook"], ["youtube", "YouTube"], ["linkedin", "LinkedIn"], ["tiktok", "TikTok"] ] as const).map(([id, name]) => (
             <button key={id} type="button" aria-pressed={platform === id} onClick={() => setPlatform(id)} className="flex h-9 items-center gap-1.5 rounded-lg px-3 text-[12.5px] font-semibold hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black" style={platform === id ? { background: "#fff", boxShadow: "0 1px 2px #0002" } : { color: "#555" }}>
               <PlatformIcon id={id} size={14} />{name}
             </button>
@@ -97,7 +99,7 @@ export default function ResultsOverview({ accounts, range, dmsDelivered, dmsChan
         </div>
       </div>
 
-      {platform === "facebook" || platform === "youtube" ? <CrossPlatformResults platform={platform} accounts={accounts} range={range} /> : platform === "tiktok" ? (
+      {platform === "facebook" || platform === "youtube" ? <CrossPlatformResults platform={platform} accounts={accounts} range={range} /> : platform === "linkedin" ? <LinkedInGrowthResults accounts={accounts} range={range} allClients={allClients} /> : platform === "tiktok" ? (
         <section className="rounded-2xl border border-border bg-white p-6">
           <h2 className="text-lg font-semibold">TikTok results</h2>
           <p className="mt-2 max-w-2xl text-sm text-muted">TikTok publishing is being prepared for verification. This overview cannot show reliable TikTok reach or automation delivery yet. We will display numbers here only after the account access and reporting source are verified.</p>
@@ -105,11 +107,12 @@ export default function ResultsOverview({ accounts, range, dmsDelivered, dmsChan
         </section>
       ) : <>
 
+      {!loading && accounts.length > 0 && rows.every((row) => !row.a) && <p role="alert" className="rounded-2xl border border-[#F0C9C4] bg-[#FFF5F3] p-4 text-sm text-[#9B2D21]">Instagram reporting is unavailable for the selected client. Refresh the Meta connection under <Link href="/clients" className="font-semibold underline">Clients</Link>. Other platform tabs remain available.</p>}
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <Card dark label="Followers" value={none ? "…" : fmt(followers)} sub={none ? "" : `${gained >= 0 ? "▲" : "▼"} ${fmt(Math.abs(gained))} this period`} up={gained >= 0} />
-        <Card label="Organic reach" value={none ? "…" : fmt(sum((r) => r.reach))} change={none ? null : pct(sum((r) => r.reach), sum((r) => r.prevReach))} />
-        <Card label="Engagements" value={none ? "…" : fmt(sum((r) => r.eng))} change={none ? null : pct(sum((r) => r.eng), sum((r) => r.prevEng))} />
-        <Card label="DMs delivered by automations" value={fmt(dmsDelivered)} change={dmsChange} />
+        <Card dark label="Followers" value={none ? (loading ? "…" : "Not available") : fmt(followers)} sub={none ? "" : `${gained >= 0 ? "▲" : "▼"} ${fmt(Math.abs(gained))} this period`} up={gained >= 0} />
+        <Card label="Organic reach" value={none ? (loading ? "…" : "Not available") : fmt(sum((r) => r.reach))} change={none ? null : pct(sum((r) => r.reach), sum((r) => r.prevReach))} />
+        <Card label="Engagements" value={none ? (loading ? "…" : "Not available") : fmt(sum((r) => r.eng))} change={none ? null : pct(sum((r) => r.eng), sum((r) => r.prevEng))} />
+        {showAutomationDms && <Card label="DMs delivered by automations" value={fmt(dmsDelivered)} change={dmsChange} />}
       </div>
 
       <div className="rounded-2xl border border-border bg-white">
@@ -148,10 +151,10 @@ export default function ResultsOverview({ accounts, range, dmsDelivered, dmsChan
                 return (
                   <tr key={r.acc.id} className="border-t border-[#F0EEE8]">
                     <td className="px-2 py-2.5"><span className="flex items-center gap-2"><span className="flex h-7 w-7 items-center justify-center rounded-full text-[9px] font-bold" style={{ background: bg, color: fg }}>{r.acc.username.slice(0, 2).toUpperCase()}</span><b>@{r.acc.username}</b></span></td>
-                    <td className="px-2 text-right">{data[r.acc.id] ? fmt(r.followers) : "…"}</td>
-                    <td className="px-2 text-right">{data[r.acc.id] ? fmt(r.reach) : "…"}</td>
-                    <td className="px-2 text-right">{data[r.acc.id] ? `${r.rate.toFixed(1)}%` : "…"}</td>
-                    <td className="px-2 text-right">{data[r.acc.id] ? r.posts : "…"}</td>
+                    <td className="px-2 text-right">{!data[r.acc.id] ? "…" : r.a ? fmt(r.followers) : "Not available"}</td>
+                    <td className="px-2 text-right">{!data[r.acc.id] ? "…" : r.a ? fmt(r.reach) : "Not available"}</td>
+                    <td className="px-2 text-right">{!data[r.acc.id] ? "…" : r.a ? `${r.rate.toFixed(1)}%` : "Not available"}</td>
+                    <td className="px-2 text-right">{!data[r.acc.id] ? "…" : r.a ? r.posts : "Not available"}</td>
                     <td className="px-2 text-right font-semibold" style={{ color: r.change == null ? "#999" : r.change < 0 ? "#E0433A" : "#1F9D55" }}>{!data[r.acc.id] || r.change == null ? "–" : `${r.change > 0 ? "+" : ""}${r.change}%`}</td>
                   </tr>
                 );
@@ -174,3 +177,4 @@ function Card({ label, value, change, sub, up, dark }: { label: string; value: s
     </div>
   );
 }
+
