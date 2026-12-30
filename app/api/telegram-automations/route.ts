@@ -9,12 +9,23 @@ export const dynamic = "force-dynamic";
 
 type Rule = { id: string; connection_id: string; name: string; keyword: string; reply_text: string; active: boolean; activated_at: Date | null; created_at: Date };
 type DeliveryCount = { rule_id: string; status: string; count: bigint };
+type Delivery = { status: string; error: string; created_at: Date; completed_at: Date | null };
 const ruleSchema = z.object({ connectionId: z.string().min(1), name: z.string().trim().min(1).max(80), keyword: z.string().trim().min(2).max(80), replyText: z.string().trim().min(1).max(4096) });
 const toggleSchema = z.object({ id: z.string().min(1), active: z.boolean() });
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const ctx = await getCurrentWorkspaceContext();
   if (!ctx) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+  const ruleId = request.nextUrl.searchParams.get("ruleId");
+  if (ruleId) {
+    const deliveries = await prisma.$queryRaw<Delivery[]>`
+      SELECT d.status, d.error, d.created_at, d.completed_at
+      FROM growth.telegram_automation_deliveries d
+      JOIN growth.telegram_automation_rules r ON r.id=d.rule_id AND r.workspace_id=${ctx.workspaceId}
+      WHERE d.workspace_id=${ctx.workspaceId} AND d.rule_id=${ruleId}
+      ORDER BY d.created_at DESC LIMIT 20`;
+    return NextResponse.json({ success: true, data: deliveries.map((d) => ({ status: d.status, error: d.error, createdAt: d.created_at, completedAt: d.completed_at })) });
+  }
   const [rules, counts] = await Promise.all([
     prisma.$queryRaw<Rule[]>`SELECT id, connection_id, name, keyword, reply_text, active, activated_at, created_at FROM growth.telegram_automation_rules WHERE workspace_id=${ctx.workspaceId} ORDER BY created_at DESC LIMIT 100`,
     prisma.$queryRaw<DeliveryCount[]>`SELECT rule_id, status, count(*) AS count FROM growth.telegram_automation_deliveries WHERE workspace_id=${ctx.workspaceId} GROUP BY rule_id, status`,
@@ -46,3 +57,4 @@ export async function PATCH(request: NextRequest) {
   if (!count) return NextResponse.json({ success: false, error: "Rule not found." }, { status: 404 });
   return NextResponse.json({ success: true });
 }
+
