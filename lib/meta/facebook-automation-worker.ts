@@ -10,6 +10,7 @@ type Rule = { id: string; instagram_account_id: string; post_id: string | null; 
 /** Process Page events after webhook receipt. No automatic retry follows a
  * failed or uncertain send: Meta may have delivered it before a timeout. */
 export async function processFacebookAutomations(): Promise<number> {
+  if (process.env.FACEBOOK_AUTOMATIONS_ENABLED !== "true") return 0;
   const events = await prisma.$queryRaw<Incoming[]>`
     SELECT e.id,e.workspace_id,e.page_id,e.kind,e.post_id,e.event_id,e.sender_id,e.message_text,e.created_at
     FROM growth.facebook_automation_events e

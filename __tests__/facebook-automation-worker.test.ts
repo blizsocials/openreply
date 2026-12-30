@@ -15,6 +15,7 @@ const event = { id: BigInt(1), workspace_id: "workspace", page_id: "page-1", kin
 const rule = { id: "rule-1", instagram_account_id: "account-1", post_id: null, keyword: "price", reply_text: "Here is the price list." };
 
 beforeEach(() => {
+  process.env.FACEBOOK_AUTOMATIONS_ENABLED = "true";
   vi.clearAllMocks();
   mock.execute.mockResolvedValue(1);
   mock.findAccount.mockResolvedValue({ accessToken: "stored-token" });
@@ -24,6 +25,12 @@ beforeEach(() => {
 });
 
 describe("Facebook automation worker", () => {
+  it("does not read events or send when the launch gate is closed", async () => {
+    delete process.env.FACEBOOK_AUTOMATIONS_ENABLED;
+    expect(await processFacebookAutomations()).toBe(0);
+    expect(mock.query).not.toHaveBeenCalled();
+    expect(mock.sendPrivate).not.toHaveBeenCalled();
+  });
   it("delivers one private reply for a matching Page comment", async () => {
     mock.query.mockResolvedValueOnce([event]).mockResolvedValueOnce([rule]);
     expect(await processFacebookAutomations()).toBe(1);

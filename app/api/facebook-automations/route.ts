@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db/client";
 import { decryptToken } from "@/lib/meta/oauth";
 import { decodeFacebookLoginToken } from "@/lib/meta/facebook-login";
 import { listFacebookPageAutomationPosts, subscribeFacebookPageAutomation } from "@/lib/meta/facebook-inbox";
+import { getFacebookWebhookReadiness } from "@/lib/meta/facebook-webhook-readiness";
 import { canManageWorkspace, getCurrentWorkspaceContext } from "@/lib/workspace-access";
 
 export const runtime = "nodejs";
@@ -19,6 +20,10 @@ const toggle = z.object({ id: z.string().min(1), active: z.boolean() });
 export async function GET(request: NextRequest) {
   const ctx = await getCurrentWorkspaceContext();
   if (!ctx) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+  if (request.nextUrl.searchParams.has("readiness")) {
+    try { return NextResponse.json({ success: true, data: await getFacebookWebhookReadiness() }); }
+    catch (error) { return NextResponse.json({ success: false, error: error instanceof Error ? error.message : "Could not check Facebook webhooks" }, { status: 502 }); }
+  }
   const accountId = request.nextUrl.searchParams.get("accountId");
   if (accountId) {
     const account = await prisma.instagramAccount.findFirst({ where: { id: accountId, workspaceId: ctx.workspaceId, provider: "META" }, select: { accessToken: true } });
@@ -82,6 +87,11 @@ export async function PATCH(request: NextRequest) {
   const parsed = toggle.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ success: false, error: "Choose a rule and its status." }, { status: 400 });
   if (parsed.data.active) {
+    if (process.env.FACEBOOK_AUTOMATIONS_ENABLED !== "true") return NextResponse.json({ success: false, error: "Facebook automatic replies are held until the Meta app is published and the Blizsocials Page test passes." }, { status: 409 });
+    try {
+      const readiness = await getFacebookWebhookReadiness();
+      if (!readiness.ready) return NextResponse.json({ success: false, error: "The Meta app Page webhook is not active with this callback, feed and messages. Finish app-level webhook setup before activating a rule." }, { status: 409 });
+    } catch (error) { return NextResponse.json({ success: false, error: error instanceof Error ? error.message : "Could not check Facebook webhooks" }, { status: 502 }); }
     const rows = await prisma.$queryRaw<Array<{ instagram_account_id: string; page_id: string }>>`
       SELECT instagram_account_id,page_id FROM growth.facebook_automation_rules WHERE id=${parsed.data.id} AND workspace_id=${ctx.workspaceId} LIMIT 1`;
     const rule = rows[0];
