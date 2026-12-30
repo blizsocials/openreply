@@ -11,6 +11,7 @@ import Link from "next/link";
 import { PlatformIcon } from "@/components/platform-icon";
 import CrossPlatformResults from "@/components/cross-platform-results";
 import LinkedInGrowthResults from "@/components/linkedin-growth-results";
+import ConnectedGrowthResults from "@/components/connected-growth-results";
 
 type Post = { timestamp: string; reach: number | null; likes: number; comments: number; saved: number | null; shares: number | null };
 type Ov = { followers: number | null; followerHistory: Array<{ date: string; followers: number }>; totals: { posts: number; reach: number; interactions: number }; posts: Post[] };
@@ -23,7 +24,7 @@ const pct = (a: number, b: number) => (b ? Math.round(((a - b) / b) * 1000) / 10
 const COLORS = [["#FFE0D6", "#B23A12"], ["#DDF0FF", "#0B5C9E"], ["#E3F6E8", "#1E7A3C"], ["#F0E6FF", "#6B2FC4"], ["#FFF3C4", "#7A6300"], ["#EEEEEE", "#444444"]];
 
 export default function ResultsOverview({ accounts, range, dmsDelivered, dmsChange, showAutomationDms = true, allClients = false }: { accounts: Account[]; range: 7 | 30 | 90; dmsDelivered: number; dmsChange: number | null; showAutomationDms?: boolean; allClients?: boolean }) {
-  const [platform, setPlatform] = useState<"instagram" | "facebook" | "youtube" | "linkedin" | "tiktok">(showAutomationDms ? "instagram" : "facebook");
+  const [platform, setPlatform] = useState<"instagram" | "facebook" | "youtube" | "linkedin" | "threads" | "pinterest" | "tiktok">(showAutomationDms ? "instagram" : "facebook");
   const [today] = useState(() => Date.now());
   const cur = useMemo(() => ({ from: iso(today - (range - 1) * DAY), to: iso(today) }), [today, range]);
   const prev = useMemo(() => ({ from: iso(today - (2 * range - 1) * DAY), to: iso(today - range * DAY) }), [today, range]);
@@ -101,7 +102,7 @@ export default function ResultsOverview({ accounts, range, dmsDelivered, dmsChan
         </span>
         <div className="flex-1" />
         <div className="flex flex-wrap rounded-xl bg-[#F1EFE8] p-0.5" role="group" aria-label="Results platform">
-          {([ ["instagram", "Instagram"], ["facebook", "Facebook"], ["youtube", "YouTube"], ["linkedin", "LinkedIn"], ["tiktok", "TikTok"] ] as const).map(([id, name]) => (
+          {([ ["instagram", "Instagram"], ["facebook", "Facebook"], ["youtube", "YouTube"], ["linkedin", "LinkedIn"], ["threads", "Threads"], ["pinterest", "Pinterest"], ["tiktok", "TikTok"] ] as const).map(([id, name]) => (
             <button key={id} type="button" aria-pressed={platform === id} onClick={() => setPlatform(id)} className="flex h-9 items-center gap-1.5 rounded-lg px-3 text-[12.5px] font-semibold hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black" style={platform === id ? { background: "#fff", boxShadow: "0 1px 2px #0002" } : { color: "#555" }}>
               <PlatformIcon id={id} size={14} />{name}
             </button>
@@ -109,7 +110,7 @@ export default function ResultsOverview({ accounts, range, dmsDelivered, dmsChan
         </div>
       </div>
 
-      {platform === "facebook" || platform === "youtube" ? <CrossPlatformResults platform={platform} accounts={accounts} range={range} /> : platform === "linkedin" ? <LinkedInGrowthResults accounts={accounts} range={range} allClients={allClients} /> : platform === "tiktok" ? (
+      {platform === "facebook" || platform === "youtube" ? <CrossPlatformResults platform={platform} accounts={accounts} range={range} /> : platform === "linkedin" ? <LinkedInGrowthResults accounts={accounts} range={range} allClients={allClients} /> : platform === "threads" || platform === "pinterest" ? <ConnectedGrowthResults platform={platform} accounts={accounts} range={range} /> : platform === "tiktok" ? (
         <section className="rounded-2xl border border-border bg-white p-6">
           <h2 className="text-lg font-semibold">TikTok results</h2>
           <p className="mt-2 max-w-2xl text-sm text-muted">TikTok publishing is being prepared for verification. This overview cannot show reliable TikTok reach or automation delivery yet. We will display numbers here only after the account access and reporting source are verified.</p>
