@@ -5,11 +5,11 @@ describe("Facebook Page automation webhook parsing", () => {
   it("accepts new visitor comments and inbound Messenger text for the Page", () => {
     expect(parseFacebookAutomationEvents({ object: "page", entry: [{
       id: "page-1",
-      changes: [{ field: "feed", value: { item: "comment", verb: "add", comment_id: "comment-1", from: { id: "visitor-1" }, message: "  price please  " } }],
+      changes: [{ field: "feed", value: { item: "comment", verb: "add", comment_id: "comment-1", post_id: "page-1_post-1", from: { id: "visitor-1" }, message: "  price please  " } }],
       messaging: [{ sender: { id: "visitor-2" }, message: { mid: "message-1", text: "  Hello " } }],
     }] })).toEqual([
-      { pageId: "page-1", eventId: "comment-1", kind: "comment", senderId: "visitor-1", text: "price please" },
-      { pageId: "page-1", eventId: "message-1", kind: "message", senderId: "visitor-2", text: "Hello" },
+      { pageId: "page-1", eventId: "comment-1", kind: "comment", postId: "page-1_post-1", senderId: "visitor-1", text: "price please" },
+      { pageId: "page-1", eventId: "message-1", kind: "message", postId: null, senderId: "visitor-2", text: "Hello" },
     ]);
   });
 

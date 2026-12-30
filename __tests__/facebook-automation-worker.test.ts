@@ -11,8 +11,8 @@ vi.mock("@/lib/meta/facebook-inbox", () => ({ sendFacebookCommentPrivateReply: m
 
 import { processFacebookAutomations } from "@/lib/meta/facebook-automation-worker";
 
-const event = { id: 1n, workspace_id: "workspace", page_id: "page-1", kind: "comment", event_id: "comment-1", sender_id: "visitor", message_text: "What is the price?", created_at: new Date() };
-const rule = { id: "rule-1", instagram_account_id: "account-1", keyword: "price", reply_text: "Here is the price list." };
+const event = { id: BigInt(1), workspace_id: "workspace", page_id: "page-1", kind: "comment", post_id: "page-1_post-1", event_id: "comment-1", sender_id: "visitor", message_text: "What is the price?", created_at: new Date() };
+const rule = { id: "rule-1", instagram_account_id: "account-1", post_id: null, keyword: "price", reply_text: "Here is the price list." };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -42,6 +42,12 @@ describe("Facebook automation worker", () => {
     mock.query.mockResolvedValueOnce([{ ...event, message_text: "Hello" }]).mockResolvedValueOnce([rule]);
     expect(await processFacebookAutomations()).toBe(0);
     expect(mock.execute).toHaveBeenCalledTimes(1);
+    expect(mock.sendPrivate).not.toHaveBeenCalled();
+  });
+
+  it("keeps a post-specific rule silent on another Page post", async () => {
+    mock.query.mockResolvedValueOnce([event]).mockResolvedValueOnce([{ ...rule, post_id: "page-1_post-2" }]);
+    expect(await processFacebookAutomations()).toBe(0);
     expect(mock.sendPrivate).not.toHaveBeenCalled();
   });
 

@@ -3,6 +3,7 @@ export type FacebookAutomationEvent = {
   pageId: string;
   eventId: string;
   kind: "comment" | "message";
+  postId: string | null;
   senderId: string;
   text: string;
 };
@@ -17,6 +18,7 @@ type PagePayload = {
         item?: string;
         verb?: string;
         comment_id?: string;
+        post_id?: string;
         from?: { id?: string };
         message?: string;
       };
@@ -42,7 +44,7 @@ export function parseFacebookAutomationEvents(payload: PagePayload): FacebookAut
       const eventId = value.comment_id;
       const text = value.message?.trim();
       if (senderId && senderId !== pageId && eventId && text) {
-        events.push({ pageId, eventId, kind: "comment", senderId, text });
+        events.push({ pageId, eventId, kind: "comment", postId: value.post_id ?? null, senderId, text });
       }
     }
     for (const item of entry.messaging ?? []) {
@@ -50,7 +52,7 @@ export function parseFacebookAutomationEvents(payload: PagePayload): FacebookAut
       const senderId = item.sender?.id;
       const text = message?.text?.trim();
       if (!message?.mid || !senderId || senderId === pageId || !text || message.is_echo || message.is_deleted) continue;
-      events.push({ pageId, eventId: message.mid, kind: "message", senderId, text });
+      events.push({ pageId, eventId: message.mid, kind: "message", postId: null, senderId, text });
     }
   }
   return events;

@@ -4,21 +4,30 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/client";
 import { decryptToken } from "@/lib/meta/oauth";
 import { decodeFacebookLoginToken } from "@/lib/meta/facebook-login";
-import { subscribeFacebookPageAutomation } from "@/lib/meta/facebook-inbox";
+import { listFacebookPageAutomationPosts, subscribeFacebookPageAutomation } from "@/lib/meta/facebook-inbox";
 import { canManageWorkspace, getCurrentWorkspaceContext } from "@/lib/workspace-access";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-type Rule = { id: string; instagram_account_id: string; page_id: string; name: string; kind: string; keyword: string; reply_text: string; active: boolean; created_at: Date };
+type Rule = { id: string; instagram_account_id: string; page_id: string; post_id: string | null; name: string; kind: string; keyword: string; reply_text: string; active: boolean; created_at: Date };
 type Count = { rule_id: string; status: string; count: bigint };
 type Delivery = { status: string; error: string; created_at: Date; completed_at: Date | null };
-const newRule = z.object({ accountId: z.string().min(1), name: z.string().trim().min(1).max(80), kind: z.enum(["comment", "message"]), keyword: z.string().trim().min(2).max(80), replyText: z.string().trim().min(1).max(2000) });
+const newRule = z.object({ accountId: z.string().min(1), name: z.string().trim().min(1).max(80), kind: z.enum(["comment", "message"]), postScope: z.string().optional(), keyword: z.string().trim().min(2).max(80), replyText: z.string().trim().min(1).max(2000) });
 const toggle = z.object({ id: z.string().min(1), active: z.boolean() });
 
 export async function GET(request: NextRequest) {
   const ctx = await getCurrentWorkspaceContext();
   if (!ctx) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+  const accountId = request.nextUrl.searchParams.get("accountId");
+  if (accountId) {
+    const account = await prisma.instagramAccount.findFirst({ where: { id: accountId, workspaceId: ctx.workspaceId, provider: "META" }, select: { accessToken: true } });
+    let composite = "";
+    try { composite = decryptToken(account?.accessToken ?? ""); } catch { /* invalid connection */ }
+    if (!decodeFacebookLoginToken(composite)) return NextResponse.json({ success: false, error: "This client has no linked Facebook Page." }, { status: 404 });
+    try { return NextResponse.json({ success: true, data: { posts: await listFacebookPageAutomationPosts(composite) } }); }
+    catch (error) { return NextResponse.json({ success: false, error: error instanceof Error ? error.message : "Could not load Page posts" }, { status: 502 }); }
+  }
   const ruleId = request.nextUrl.searchParams.get("ruleId");
   if (ruleId) {
     const history = await prisma.$queryRaw<Delivery[]>`
@@ -37,10 +46,10 @@ export async function GET(request: NextRequest) {
     } catch { return []; }
   });
   const [rules, counts] = await Promise.all([
-    prisma.$queryRaw<Rule[]>`SELECT id, instagram_account_id, page_id, name, kind, keyword, reply_text, active, created_at FROM growth.facebook_automation_rules WHERE workspace_id=${ctx.workspaceId} ORDER BY created_at DESC LIMIT 100`,
+    prisma.$queryRaw<Rule[]>`SELECT id, instagram_account_id, page_id, post_id, name, kind, keyword, reply_text, active, created_at FROM growth.facebook_automation_rules WHERE workspace_id=${ctx.workspaceId} ORDER BY created_at DESC LIMIT 100`,
     prisma.$queryRaw<Count[]>`SELECT rule_id, status, count(*) AS count FROM growth.facebook_automation_deliveries WHERE workspace_id=${ctx.workspaceId} GROUP BY rule_id, status`,
   ]);
-  return NextResponse.json({ success: true, data: { pages, rules: rules.map((r) => ({ id: r.id, accountId: r.instagram_account_id, pageId: r.page_id, name: r.name, kind: r.kind, keyword: r.keyword, replyText: r.reply_text, active: r.active, createdAt: r.created_at, sent: Number(counts.find((c) => c.rule_id === r.id && c.status === "sent")?.count ?? 0), failed: Number(counts.find((c) => c.rule_id === r.id && c.status === "failed")?.count ?? 0), processing: Number(counts.find((c) => c.rule_id === r.id && c.status === "processing")?.count ?? 0) })) } });
+  return NextResponse.json({ success: true, data: { pages, rules: rules.map((r) => ({ id: r.id, accountId: r.instagram_account_id, pageId: r.page_id, postId: r.post_id, name: r.name, kind: r.kind, keyword: r.keyword, replyText: r.reply_text, active: r.active, createdAt: r.created_at, sent: Number(counts.find((c) => c.rule_id === r.id && c.status === "sent")?.count ?? 0), failed: Number(counts.find((c) => c.rule_id === r.id && c.status === "failed")?.count ?? 0), processing: Number(counts.find((c) => c.rule_id === r.id && c.status === "processing")?.count ?? 0) })) } });
 }
 
 export async function POST(request: NextRequest) {
@@ -53,8 +62,16 @@ export async function POST(request: NextRequest) {
   let pageId: string | undefined;
   try { pageId = decodeFacebookLoginToken(decryptToken(account?.accessToken ?? ""))?.page; } catch { /* invalid Page token */ }
   if (!pageId) return NextResponse.json({ success: false, error: "This client has no linked Facebook Page. Refresh the Meta connection." }, { status: 400 });
+  if (parsed.data.kind === "comment" && !parsed.data.postScope) return NextResponse.json({ success: false, error: "Choose one Page post or explicitly select all Page posts." }, { status: 400 });
+  const postId = parsed.data.kind === "comment" && parsed.data.postScope !== "all" ? parsed.data.postScope ?? null : null;
+  if (postId) {
+    try {
+      const posts = await listFacebookPageAutomationPosts(decryptToken(account!.accessToken));
+      if (!posts.some((post) => post.id === postId)) return NextResponse.json({ success: false, error: "That post is not in this Page's recent posts. Refresh the post list." }, { status: 400 });
+    } catch (error) { return NextResponse.json({ success: false, error: error instanceof Error ? error.message : "Could not verify Page post" }, { status: 502 }); }
+  }
   const id = randomUUID();
-  await prisma.$executeRaw`INSERT INTO growth.facebook_automation_rules (id,workspace_id,instagram_account_id,page_id,name,kind,keyword,reply_text) VALUES (${id},${ctx.workspaceId},${parsed.data.accountId},${pageId},${parsed.data.name},${parsed.data.kind},${parsed.data.keyword},${parsed.data.replyText})`;
+  await prisma.$executeRaw`INSERT INTO growth.facebook_automation_rules (id,workspace_id,instagram_account_id,page_id,post_id,name,kind,keyword,reply_text) VALUES (${id},${ctx.workspaceId},${parsed.data.accountId},${pageId},${postId},${parsed.data.name},${parsed.data.kind},${parsed.data.keyword},${parsed.data.replyText})`;
   return NextResponse.json({ success: true, data: { id, active: false } }, { status: 201 });
 }
 

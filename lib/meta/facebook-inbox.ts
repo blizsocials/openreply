@@ -117,6 +117,15 @@ export async function listPageComments(composite: string) {
   return out.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
 }
 
+/** Recent Page posts for scoping a comment keyword rule. */
+export async function listFacebookPageAutomationPosts(composite: string) {
+  const { pageId, token } = pageCredentials(composite);
+  const result = await graph<{ data: Array<{ id: string; message?: string; created_time?: string; permalink_url?: string }> }>(
+    `${pageId}/posts`, token, { fields: "id,message,created_time,permalink_url", limit: "25" }
+  );
+  return result.data.map((post) => ({ id: post.id, label: post.message?.trim().slice(0, 80) || `Post ${post.id}`, createdAt: post.created_time ?? null, permalink: post.permalink_url ?? null }));
+}
+
 export async function replyToPageComment(composite: string, commentId: string, text: string) {
   const { token } = pageCredentials(composite);
   return graph(`${commentId}/comments`, token, {}, "POST", { message: text });
