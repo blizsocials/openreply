@@ -27,7 +27,7 @@ const subtitles: Record<string, string> = {
   "/reports": "Detailed client reports, any period, compared side by side",
   "/schedule": "Plan and publish to every platform at once",
   "/inbox": "Every DM and comment, answered by the right person",
-  "/campaigns": "Comment a keyword, get the DM. Running 24/7",
+  "/campaigns": "Design, test and run each supported channel workflow",
   "/logs": "Every automated DM, and why any failed",
   "/clients": "Who is connected, and what each connection can do",
   "/settings": "Team, workspace and preferences",

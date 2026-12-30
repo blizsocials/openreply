@@ -63,7 +63,7 @@ interface Campaign {
   };
 }
 
-export default function CampaignsPage() {
+export default function CampaignsPage({ onAccountsLoaded }: { onAccountsLoaded?: (accounts: AccountOption[]) => void }) {
   const { t, label } = useI18n();
   const router = useRouter();
   const [automations, setAutomations] = useState<Campaign[]>([]);
@@ -110,10 +110,14 @@ export default function CampaignsPage() {
     fetch("/api/dashboard/stats")
       .then((res) => res.json())
       .then((payload) => {
-        if (payload.success) setAccounts(payload.data.instagramAccounts ?? []);
+        if (payload.success) {
+          const nextAccounts: AccountOption[] = payload.data.instagramAccounts ?? [];
+          setAccounts(nextAccounts);
+          onAccountsLoaded?.(nextAccounts);
+        }
       })
       .catch(console.error);
-  }, []);
+  }, [onAccountsLoaded]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
