@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import InstagramAutomations from "@/components/instagram-automations";
+import type { AccountOption } from "@/components/account-select";
 import TelegramAutomationStudio from "@/components/telegram-automation-studio";
 import WhatsAppPage from "@/app/(dashboard)/whatsapp/page";
 import { PlatformIcon, type PlatformId } from "@/components/platform-icon";
@@ -30,6 +31,7 @@ const channels: Array<{ id: Channel; name: string; purpose: string; next: string
 export default function AutomationsPage() {
   const [selected, setSelected] = useState<Channel>("instagram");
   const [connections, setConnections] = useState<Connection[]>([]);
+  const [instagramAccounts, setInstagramAccounts] = useState<AccountOption[]>([]);
   const [loadState, setLoadState] = useState<"loading" | "loaded" | "error">("loading");
   const [facebookPages, setFacebookPages] = useState<number | null>(null);
   const [facebookPageAccounts, setFacebookPageAccounts] = useState<string[]>([]);
@@ -67,6 +69,8 @@ export default function AutomationsPage() {
   const channel = channels.find((item) => item.id === selected)!;
   const connected = useMemo(() => connections.filter((item) => item.platform === selected && (selectedClient === "all" || item.instagramAccountId === selectedClient)), [connections, selected, selectedClient]);
   const visibleFacebookPages = selectedClient === "all" ? facebookPages : facebookPageAccounts.filter((id) => id === selectedClient).length;
+  const visibleInstagramAccounts = instagramAccounts.filter((account) => selectedClient === "all" || account.id === selectedClient).length;
+  const visibleCount = selected === "instagram" ? visibleInstagramAccounts : connected.length;
   const select = (id: Channel) => {
     setSelected(id);
     window.history.replaceState(null, "", id === "instagram" ? "/campaigns" : `/campaigns?platform=${id}`);
@@ -84,7 +88,7 @@ export default function AutomationsPage() {
 
       <nav aria-label="Automation platforms" className="flex gap-2 overflow-x-auto rounded-2xl border border-[#E8E5DE] bg-white p-2 sm:flex-wrap">
         {channels.map((item) => {
-          const count = item.id === "facebook" ? visibleFacebookPages ?? 0 : connections.filter((c) => c.platform === item.id && (selectedClient === "all" || c.instagramAccountId === selectedClient)).length;
+          const count = item.id === "facebook" ? visibleFacebookPages ?? 0 : item.id === "instagram" ? visibleInstagramAccounts : connections.filter((c) => c.platform === item.id && (selectedClient === "all" || c.instagramAccountId === selectedClient)).length;
           return <button key={item.id} type="button" onClick={() => select(item.id)} aria-current={selected === item.id ? "page" : undefined} className={`flex min-h-12 shrink-0 items-center gap-2 rounded-xl px-4 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111] ${selected === item.id ? "bg-[#10130F] text-white shadow-sm" : "text-[#333] hover:bg-[#F4F2EB]"}`}><PlatformIcon id={item.id as PlatformId} size={18} />{item.name}{count > 0 && <span className={`rounded-full px-1.5 text-[11px] ${selected === item.id ? "bg-white/20" : "bg-[#EEECE5]"}`}>{count}</span>}</button>;
         })}
       </nav>
@@ -97,12 +101,12 @@ export default function AutomationsPage() {
             <p className="mt-2 text-sm leading-6 text-[#666]">{channel.next}.</p>
             <div className="mt-6 flex flex-wrap gap-3"><Link href={channel.href} className="inline-flex min-h-11 items-center rounded-xl bg-[#FFD701] px-5 text-sm font-bold text-[#151515] hover:bg-[#ffe66a]">{channel.action} <span aria-hidden className="ml-2">↗</span></Link>{selected !== "instagram" && <Link href="/clients" className="inline-flex min-h-11 items-center rounded-xl border border-[#D6D4CD] px-5 text-sm font-semibold hover:bg-[#F7F6F2]">Manage connections</Link>}</div>
           </div>
-          <aside className="rounded-2xl bg-[#F7F6F2] p-5"><p className="text-xs font-bold uppercase tracking-[0.15em] text-[#777]">Workflow scope</p><p className="mt-2 text-sm font-semibold">{channel.capability}</p><div className="my-5 h-px bg-[#DDDAD0]" /><p className="text-xs font-bold uppercase tracking-[0.15em] text-[#777]">{selected === "facebook" ? "Linked Facebook Pages" : "Client connections"}</p><p className="mt-2 text-2xl font-bold">{selected === "facebook" ? visibleFacebookPages ?? "—" : loadState === "loaded" ? connected.length : "—"}</p><p className="mt-1 text-xs leading-5 text-[#666]">{selected === "facebook" ? "Pages linked through Meta appear in the Facebook rule studio below." : loadState === "error" ? "Could not load connections. Reload this page to try again." : loadState === "loading" ? "Checking this client's connections…" : connected.length ? connected.map((c) => c.clientName || c.name || c.handle).join(", ") : selectedClient === "all" ? "No connected account on this platform yet." : "No account linked to the selected client. Check Clients to assign one."}</p></aside>
+          <aside className="rounded-2xl bg-[#F7F6F2] p-5"><p className="text-xs font-bold uppercase tracking-[0.15em] text-[#777]">Workflow scope</p><p className="mt-2 text-sm font-semibold">{channel.capability}</p><div className="my-5 h-px bg-[#DDDAD0]" /><p className="text-xs font-bold uppercase tracking-[0.15em] text-[#777]">{selected === "facebook" ? "Linked Facebook Pages" : "Client connections"}</p><p className="mt-2 text-2xl font-bold">{selected === "facebook" ? visibleFacebookPages ?? "—" : selected === "instagram" ? visibleInstagramAccounts : loadState === "loaded" ? connected.length : "—"}</p><p className="mt-1 text-xs leading-5 text-[#666]">{selected === "facebook" ? "Pages linked through Meta appear in the Facebook rule studio below." : selected === "instagram" ? visibleInstagramAccounts ? instagramAccounts.filter((account) => selectedClient === "all" || account.id === selectedClient).map((account) => `@${account.username}`).join(", ") : "No Instagram account linked to this client." : loadState === "error" ? "Could not load connections. Reload this page to try again." : loadState === "loading" ? "Checking this client's connections…" : connected.length ? connected.map((c) => c.clientName || c.name || c.handle).join(", ") : selectedClient === "all" ? "No connected account on this platform yet." : "No account linked to the selected client. Check Clients to assign one."}</p></aside>
         </div>
       </section>
 
-      {selected === "instagram" ? <section aria-label="Instagram automations"><InstagramAutomations /></section> : selected === "facebook" ? <div id="facebook-studio"><FacebookAutomationStudio selectedClient={selectedClient} onPagesLoaded={receiveFacebookPages} /></div> : selected === "telegram" ? <TelegramAutomationStudio connections={connected} /> : selected === "whatsapp" ? <section className="rounded-[24px] border border-[#E8E5DE] bg-white p-6 sm:p-8" aria-label="WhatsApp workspace"><WhatsAppPage /></section> : null}
-      <AutomationChannelGuide platform={selected} connected={selected === "facebook" ? visibleFacebookPages ?? 0 : connected.length} />
+      {selected === "instagram" ? <section aria-label="Instagram automations"><InstagramAutomations onAccountsLoaded={setInstagramAccounts} /></section> : selected === "facebook" ? <div id="facebook-studio"><FacebookAutomationStudio selectedClient={selectedClient} onPagesLoaded={receiveFacebookPages} /></div> : selected === "telegram" ? <TelegramAutomationStudio connections={connected} /> : selected === "whatsapp" ? <section className="rounded-[24px] border border-[#E8E5DE] bg-white p-6 sm:p-8" aria-label="WhatsApp workspace"><WhatsAppPage /></section> : null}
+      <AutomationChannelGuide platform={selected} connected={selected === "facebook" ? visibleFacebookPages ?? 0 : visibleCount} />
     </div>
   );
 }
