@@ -15,6 +15,22 @@ type Guide = {
   actionHref: string;
 };
 
+type Recipe = { surface: string; source: string; match: string; response: string; control: string; outcome: string; canRun: boolean };
+
+const recipes: Record<AutomationChannel, Recipe> = {
+  instagram: { surface: "Connected professional account and one post, reel, or DM inbox", source: "New comment or incoming DM", match: "One or more keywords; choose exact post or account-wide scope in the builder", response: "Full private message, optional public comment, follow prompt and tracked link", control: "Preview copy, save inactive, then activate after a test", outcome: "Matched, sent, skipped, failed and link-click records", canRun: true },
+  facebook: { surface: "A Meta-linked Facebook Page and a selected recent post or all posts", source: "New Page comment or incoming Messenger message", match: "Whole-word keyword or phrase, checked against the chosen post scope", response: "One authored private Messenger reply to the comment, or one chat reply", control: "Dry-run sample text, inactive save, deliberate activation, duplicate claim and uncertain-send hold", outcome: "Per-rule event and delivery history; test on the Blizsocials Page first", canRun: true },
+  whatsapp: { surface: "Connected Business number and opted-in contact", source: "Customer opens a chat; staff can also choose an approved template", match: "A keyword-to-reply rule has not been implemented", response: "Staff chat reply or approved template through the WhatsApp workspace", control: "Customer-service window, template approval, opt-in and possible Meta charges", outcome: "Inspect the real conversation and delivery state in WhatsApp", canRun: false },
+  telegram: { surface: "Connected client bot and a private chat", source: "New private message to the bot", match: "Whole-word keyword or phrase, tested against a sample message", response: "One complete saved reply in that chat", control: "Inactive save, manual activation, duplicate claim and failed-send hold", outcome: "Latest delivery results per rule; verify in a separate test chat", canRun: true },
+  linkedin: { surface: "Connected Company Page", source: "A comment on a Page post after Community Management access", match: "Planned keyword rule tied to the Page and post", response: "Planned public Page reply; no automatic send is enabled", control: "Require approved social-action permissions and a tested comment read/write path", outcome: "Planned comment ID, reply ID and moderation audit", canRun: false },
+  youtube: { surface: "Connected channel and a selected video", source: "A new top-level video comment after approved Data API access", match: "Planned keyword or phrase rule, scoped to that video", response: "Planned public reply to the matching comment; no automatic send is enabled", control: "Requires comment read/write OAuth scope, quota budget and duplicate protection", outcome: "Planned comment ID, reply ID and status audit on a Blizsocials test video", canRun: false },
+  pinterest: { surface: "Connected account and selected board", source: "A scheduled Pin reaches publish time", match: "No comment keyword or private-message trigger is enabled", response: "Publish the approved Pin after Standard access; no comment reply action", control: "Keep Trial failures terminal and verify board ownership", outcome: "Published Pin URL and reporting after Standard approval", canRun: false },
+  tiktok: { surface: "Blizsocials account after Login Kit succeeds", source: "Scheduled video reaches publish time", match: "No comment keyword rule is enabled", response: "Direct Post after Content Posting review; no comment reply action", control: "Consent, privacy selection, status polling and review gate", outcome: "Confirmed video status on the authorized profile", canRun: false },
+  threads: { surface: "Connected client Threads profile", source: "Scheduled text post reaches publish time", match: "No comment keyword or DM trigger is enabled", response: "Publish text to the selected profile", control: "Check published status and external URL before retry", outcome: "Public post and insights; Blizsocials text publishing has been tested", canRun: false },
+  snapchat: { surface: "Public Profile after partner access and OAuth", source: "Eligible Public Profile event after API access", match: "No comment keyword rule is enabled", response: "No automated reply or publishing action is enabled", control: "Partner allowlist and a verified connection are required", outcome: "Controlled Blizsocials test after an action is implemented", canRun: false },
+  x: { surface: "Authorized X account after usable developer API access", source: "Eligible reply or mention after API setup", match: "No comment keyword rule is enabled", response: "No automated reply or publishing action is enabled", control: "Free setup constraint; no API credit purchase is authorized", outcome: "Controlled Blizsocials test after an action is implemented", canRun: false },
+};
+
 const guides: Record<AutomationChannel, Guide> = {
   instagram: {
     state: "Buildable",
@@ -130,15 +146,24 @@ const guides: Record<AutomationChannel, Guide> = {
 
 export default function AutomationChannelGuide({ platform, connected }: { platform: AutomationChannel; connected: number }) {
   const guide = guides[platform];
+  const recipe = recipes[platform];
   const ready = guide.state === "Buildable";
   return <section aria-label={`${platform} automation setup`} className="overflow-hidden rounded-[28px] border border-[#E8E5DE] bg-white">
     <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E8E5DE] p-6 sm:p-8">
-      <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[#807000]">Workflow blueprint</p><h3 className="mt-2 text-2xl font-bold tracking-tight">Set up, test, then activate</h3><p className="mt-2 max-w-2xl text-sm leading-6 text-[#666]">This is the actual scope for this channel. A connection is the first step; it does not turn on a workflow.</p></div>
+      <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[#807000]">{platform} / workflow design</p><h3 className="mt-2 text-2xl font-bold tracking-tight">From the trigger to the proof</h3><p className="mt-2 max-w-2xl text-sm leading-6 text-[#666]">See the exact audience, event, response and launch condition for this channel. Connected accounts alone do not activate a rule.</p></div>
       <span className={`rounded-full px-3 py-1.5 text-xs font-bold ${ready ? "bg-[#E4F5E8] text-[#195C2E]" : "bg-[#FFF2CA] text-[#645000]"}`}>{guide.state}</span>
     </div>
-    <div className="grid gap-3 p-6 sm:grid-cols-2 sm:p-8">
-      {[["01 / Listen", "Trigger", guide.trigger], ["02 / Respond", "Action", guide.action], ["03 / Protect", "Safeguards", guide.safeguards], ["04 / Prove", "Test", guide.verify]].map(([step, title, body]) => <div key={step} className="rounded-2xl border border-[#E8E5DE] bg-[#FAF9F5] p-5"><p className="text-xs font-bold uppercase tracking-[0.13em] text-[#8B7A00]">{step}</p><h4 className="mt-3 text-base font-bold">{title}</h4><p className="mt-2 text-sm leading-6 text-[#565656]">{body}</p></div>)}
+    <div className="grid gap-6 p-6 sm:p-8 xl:grid-cols-[minmax(0,1.5fr)_minmax(18rem,1fr)]">
+      <div className="overflow-hidden rounded-2xl border border-[#E5E1D6]">
+        <div className="flex items-center justify-between bg-[#10130F] px-5 py-4 text-white"><h4 className="text-base font-bold">Rule anatomy</h4><span className="text-xs text-white/70">{recipe.canRun ? "Use the builder above" : "Planning and access gate"}</span></div>
+        {[["01", "Where it runs", recipe.surface], ["02", "What starts it", recipe.source], ["03", "What qualifies", recipe.match], ["04", "What happens", recipe.response], ["05", "What keeps it safe", recipe.control], ["06", "What proves it worked", recipe.outcome]].map(([number, title, body]) => <div key={number} className="grid gap-2 border-t border-[#EAE7DE] px-5 py-4 sm:grid-cols-[2rem_9rem_1fr] sm:items-start"><span className="text-xs font-bold text-[#877100]">{number}</span><strong className="text-sm">{title}</strong><p className="text-sm leading-6 text-[#555]">{body}</p></div>)}
+      </div>
+      <div className="space-y-4">
+        <div className="rounded-2xl bg-[#FFF6D6] p-5"><p className="text-xs font-bold uppercase tracking-[0.15em] text-[#6C5900]">Connection and access</p><p className="mt-3 text-3xl font-bold">{connected}</p><p className="mt-1 text-sm text-[#5A4F31]">connected {connected === 1 ? "account" : "accounts"} in this client view</p><p className="mt-4 border-t border-[#DACD9F] pt-4 text-sm leading-6">{guide.gate}</p></div>
+        <div className="rounded-2xl border border-[#E8E5DE] p-5"><p className="text-xs font-bold uppercase tracking-[0.15em] text-[#777]">Controlled proof</p><p className="mt-3 text-sm leading-6 text-[#333]">{guide.verify}</p></div>
+        {!recipe.canRun && <p className="rounded-2xl border border-[#E9C9C4] bg-[#FFF7F5] p-4 text-sm leading-6 text-[#73443C]">An account connection here does not mean comment replies are active. The required permission or action is still pending.</p>}
+      </div>
     </div>
-    <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#E8E5DE] bg-[#F6F5EF] px-6 py-5 sm:px-8"><div><p className="text-xs font-bold uppercase tracking-[0.13em] text-[#777]">Launch gate · {connected} connected</p><p className="mt-1 max-w-2xl text-sm font-medium">{guide.gate}</p></div><Link href={guide.actionHref} className="inline-flex min-h-11 items-center rounded-xl bg-[#10130F] px-5 text-sm font-bold text-white hover:bg-[#30342E]">{guide.actionLabel} <span aria-hidden className="ml-2">↗</span></Link></div>
+    <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#E8E5DE] bg-[#F6F5EF] px-6 py-5 sm:px-8"><div><p className="text-xs font-bold uppercase tracking-[0.13em] text-[#777]">Next action</p><p className="mt-1 max-w-2xl text-sm font-medium">{guide.action}</p></div><Link href={guide.actionHref} className="inline-flex min-h-11 items-center rounded-xl bg-[#10130F] px-5 text-sm font-bold text-white hover:bg-[#30342E]">{guide.actionLabel} <span aria-hidden className="ml-2">↗</span></Link></div>
   </section>;
 }
