@@ -6,6 +6,7 @@ import InstagramAutomations from "@/components/instagram-automations";
 import TelegramAutomationStudio from "@/components/telegram-automation-studio";
 import WhatsAppPage from "@/app/(dashboard)/whatsapp/page";
 import { PlatformIcon, type PlatformId } from "@/components/platform-icon";
+import AutomationChannelGuide from "@/components/automation-channel-guide";
 
 type Channel = "instagram" | "facebook" | "whatsapp" | "telegram" | "linkedin" | "youtube" | "pinterest" | "tiktok" | "threads" | "snapchat" | "x";
 type Connection = { id: string; platform: string; clientName: string; name: string | null; handle: string | null };
@@ -15,11 +16,11 @@ const channels: Array<{ id: Channel; name: string; purpose: string; next: string
   { id: "facebook", name: "Facebook", purpose: "Handle Page conversations", next: "Connect a Page and verify messaging access", action: "Review connected Pages", href: "/clients", capability: "Page inbox" },
   { id: "whatsapp", name: "WhatsApp", purpose: "Serve customers in chat", next: "Choose a Business number, then review chats or approved templates", action: "Open WhatsApp workspace", href: "/whatsapp", capability: "Chats + template broadcasts" },
   { id: "telegram", name: "Telegram", purpose: "Reply and publish from one desk", next: "Connect a bot, then review incoming chats", action: "Open Telegram inbox", href: "/inbox", capability: "Inbox + publishing" },
-  { id: "linkedin", name: "LinkedIn", purpose: "Manage company conversations", next: "Complete Community Management API review", action: "Open LinkedIn inbox", href: "/inbox", capability: "Company comments" },
+  { id: "linkedin", name: "LinkedIn", purpose: "Prepare Company Page engagement", next: "Page publishing works; comment automation awaits Community Management access", action: "Review LinkedIn connection", href: "/clients", capability: "Publishing + reporting; automation pending" },
   { id: "youtube", name: "YouTube", purpose: "Keep up with video comments", next: "Complete Data API access review", action: "Open YouTube results", href: "/results", capability: "Video engagement" },
-  { id: "pinterest", name: "Pinterest", purpose: "Publish Pins to the right boards", next: "Select a board and schedule a Pin", action: "Schedule a Pin", href: "/schedule", capability: "Pin publishing" },
-  { id: "tiktok", name: "TikTok", purpose: "Plan and publish short video", next: "Complete app review, then test a private post", action: "Open TikTok schedule", href: "/schedule", capability: "Video publishing" },
-  { id: "threads", name: "Threads", purpose: "Publish text and visual stories", next: "Complete Meta app review and connect the client profile", action: "Open Threads schedule", href: "/schedule", capability: "Publishing + insights" },
+  { id: "pinterest", name: "Pinterest", purpose: "Prepare Pins for the right boards", next: "Board choice and reporting work; production publishing awaits Standard access", action: "Review Pinterest connection", href: "/clients", capability: "Drafts + reporting; publish gated" },
+  { id: "tiktok", name: "TikTok", purpose: "Prepare short video publishing", next: "Fix Login Kit and connect Blizsocials before a private test", action: "Review TikTok connection", href: "/clients", capability: "Connection + review pending" },
+  { id: "threads", name: "Threads", purpose: "Publish and measure text posts", next: "Blizsocials text publishing works; validate every client connection before wider use", action: "Open Threads schedule", href: "/schedule", capability: "Text publishing + insights" },
   { id: "snapchat", name: "Snapchat", purpose: "Manage Public Profile content", next: "Obtain Snapchat Public Profile API partner access", action: "Review connection setup", href: "/clients", capability: "Partner API access needed" },
   { id: "x", name: "X", purpose: "Publish and respond on X", next: "Configure X developer access and account authorization", action: "Review connection setup", href: "/clients", capability: "Developer API access needed" },
 ];
@@ -81,7 +82,9 @@ export default function AutomationsPage() {
         </div>
       </section>
 
-      {selected === "instagram" ? <section aria-label="Instagram automations"><InstagramAutomations /></section> : selected === "telegram" ? <TelegramAutomationStudio connections={connected} /> : selected === "whatsapp" ? <section className="rounded-[24px] border border-[#E8E5DE] bg-white p-6 sm:p-8" aria-label="WhatsApp workspace"><WhatsAppPage /></section> : <section className="rounded-[24px] border border-[#E8E5DE] bg-white p-6 sm:p-8"><div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between"><div><p className="text-xs font-bold uppercase tracking-[0.15em] text-[#8B7A00]">{channel.name} workspace</p><h3 className="mt-1 text-xl font-bold">Start with the real connection</h3></div><span className="w-fit rounded-full bg-[#F6F1D2] px-3 py-1 text-xs font-semibold text-[#5C4D00]">{connected.length ? `${connected.length} connected` : "Connection needed"}</span></div><p className="mt-3 max-w-2xl text-sm leading-6 text-[#666]">{selected === "pinterest" || selected === "tiktok" || selected === "threads" ? "Use Schedule for this platform's publishing flow. Review connection and approval status before relying on automatic publishing." : "This platform requires developer access before its connection and workflow can be activated."}</p><div className="mt-6 grid gap-3 sm:grid-cols-3">{["Connect", "Configure", "Test and activate"].map((step, i) => <div key={step} className="rounded-2xl border border-[#E8E5DE] p-4"><span className="text-xs font-bold text-[#8B7A00]">0{i + 1}</span><p className="mt-2 text-sm font-semibold">{step}</p><p className="mt-1 text-xs leading-5 text-[#777]">{i === 0 ? "Authorize the right client account" : i === 1 ? `Choose a ${channel.name} action and audience` : "Verify a real result before going live"}</p></div>)}</div></section>}
+      {selected === "instagram" ? <section aria-label="Instagram automations"><InstagramAutomations /></section> : selected === "telegram" ? <TelegramAutomationStudio connections={connected} /> : selected === "whatsapp" ? <section className="rounded-[24px] border border-[#E8E5DE] bg-white p-6 sm:p-8" aria-label="WhatsApp workspace"><WhatsAppPage /></section> : null}
+      <AutomationChannelGuide platform={selected} connected={connected.length} />
     </div>
   );
 }
+
