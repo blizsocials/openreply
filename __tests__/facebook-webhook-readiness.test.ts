@@ -10,7 +10,7 @@ describe("Facebook app webhook readiness", () => {
 
   it("fails closed when the Page object has no app callback", async () => {
     globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ data: [] }) });
-    expect(await getFacebookWebhookReadiness()).toEqual({ ready: false, callbackMatches: false, feed: false, messages: false, active: false });
+    expect(await getFacebookWebhookReadiness()).toEqual({ ready: false, callbackMatches: false, feed: false, messages: false, leadgen: false, active: false });
   });
 
   it("requires the exact callback, both fields and an active subscription", async () => {
@@ -24,7 +24,12 @@ describe("Facebook app webhook readiness", () => {
   });
 
   it("refuses a callback pointed at another service", async () => {
-    globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ data: [{ object: "page", callback_url: "https://elsewhere.example/api/webhook", fields: ["feed", "messages"], active: true }] }) });
+    globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ data: [{ object: "page", callback_url: "https://elsewhere.example/api/webhook", fields: ["leadgen", "feed", "messages"], active: true }] }) });
     expect((await getFacebookWebhookReadiness()).ready).toBe(false);
+  });
+
+  it("holds Facebook replies if Academy leadgen is missing", async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ data: [{ object: "page", callback_url: "https://automations.blizsocials.com/api/webhook", fields: ["feed", "messages"], active: true }] }) });
+    expect(await getFacebookWebhookReadiness()).toMatchObject({ ready: false, leadgen: false });
   });
 });

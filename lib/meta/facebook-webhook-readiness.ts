@@ -1,7 +1,7 @@
 import { getBaseUrl, getMetaGraphApiVersion } from "@/lib/env";
 
 type AppSubscription = { object?: string; callback_url?: string; fields?: string[]; active?: boolean };
-export type FacebookWebhookReadiness = { ready: boolean; callbackMatches: boolean; feed: boolean; messages: boolean; active: boolean };
+export type FacebookWebhookReadiness = { ready: boolean; callbackMatches: boolean; feed: boolean; messages: boolean; leadgen: boolean; active: boolean };
 
 /** App-level subscription is separate from each Page's subscribed_apps edge. */
 export async function getFacebookWebhookReadiness(): Promise<FacebookWebhookReadiness> {
@@ -21,6 +21,9 @@ export async function getFacebookWebhookReadiness(): Promise<FacebookWebhookRead
     callbackMatches: page?.callback_url?.replace(/\/$/, "") === expected,
     feed: page?.fields?.includes("feed") === true,
     messages: page?.fields?.includes("messages") === true,
+    // This callback also receives Academy lead-form events. Require the field
+    // before enabling Page replies so setup cannot silently omit lead intake.
+    leadgen: page?.fields?.includes("leadgen") === true,
     active: page?.active === true,
   };
   return { ...status, ready: Object.values(status).every(Boolean) };

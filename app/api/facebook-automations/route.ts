@@ -90,7 +90,7 @@ export async function PATCH(request: NextRequest) {
     if (process.env.FACEBOOK_AUTOMATIONS_ENABLED !== "true") return NextResponse.json({ success: false, error: "Facebook automatic replies are held until the Meta app is published and the Blizsocials Page test passes." }, { status: 409 });
     try {
       const readiness = await getFacebookWebhookReadiness();
-      if (!readiness.ready) return NextResponse.json({ success: false, error: "The Meta app Page webhook is not active with this callback, feed and messages. Finish app-level webhook setup before activating a rule." }, { status: 409 });
+      if (!readiness.ready) return NextResponse.json({ success: false, error: "The Meta app Page webhook is not active with this callback, feed, messages and Academy leadgen. Finish app-level webhook setup before activating a rule." }, { status: 409 });
     } catch (error) { return NextResponse.json({ success: false, error: error instanceof Error ? error.message : "Could not check Facebook webhooks" }, { status: 502 }); }
     const rows = await prisma.$queryRaw<Array<{ instagram_account_id: string; page_id: string }>>`
       SELECT instagram_account_id,page_id FROM growth.facebook_automation_rules WHERE id=${parsed.data.id} AND workspace_id=${ctx.workspaceId} LIMIT 1`;
