@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
   const ctx = await getCurrentWorkspaceContext();
   if (!ctx) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
   if (request.nextUrl.searchParams.has("readiness")) {
-    try { return NextResponse.json({ success: true, data: await getFacebookWebhookReadiness() }); }
+    try { return NextResponse.json({ success: true, data: { ...await getFacebookWebhookReadiness(), sendingEnabled: process.env.FACEBOOK_AUTOMATIONS_ENABLED === "true" } }); }
     catch (error) { return NextResponse.json({ success: false, error: error instanceof Error ? error.message : "Could not check Facebook webhooks" }, { status: 502 }); }
   }
   const accountId = request.nextUrl.searchParams.get("accountId");

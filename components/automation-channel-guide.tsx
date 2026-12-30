@@ -5,7 +5,7 @@ import Link from "next/link";
 export type AutomationChannel = "instagram" | "facebook" | "whatsapp" | "telegram" | "linkedin" | "youtube" | "pinterest" | "tiktok" | "threads" | "snapchat" | "x";
 
 type Guide = {
-  state: "Buildable" | "Operational tool" | "Access pending" | "Connection pending";
+  state: "Buildable" | "Draft builder" | "Operational tool" | "Access pending" | "Connection pending";
   trigger: string;
   action: string;
   safeguards: string;
@@ -43,7 +43,7 @@ const guides: Record<AutomationChannel, Guide> = {
     actionHref: "/campaigns/new",
   },
   facebook: {
-    state: "Buildable",
+    state: "Draft builder",
     trigger: "A visitor comments a keyword on a connected Page post, or sends a matching Messenger message.",
     action: "Send one private Messenger reply to the commenter, or reply in the incoming Messenger chat.",
     safeguards: "Choose the exact Page. Rules save inactive, require a Page webhook subscription before activation, and hold failed or uncertain deliveries for review rather than blind retry.",
