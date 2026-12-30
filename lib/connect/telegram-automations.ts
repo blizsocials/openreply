@@ -1,16 +1,10 @@
 import { prisma } from "@/lib/db/client";
 import { replyTelegram } from "@/lib/connect/telegram-inbox";
+import { telegramKeywordMatches } from "@/lib/automation/telegram-keywords";
+export { telegramKeywordMatches } from "@/lib/automation/telegram-keywords";
 
 type Incoming = { id: bigint; workspace_id: string; connection_id: string; chat_id: string; message_id: bigint; text: string };
 type Rule = { id: string; keyword: string; reply_text: string };
-
-/** A keyword or phrase must stand on its own, not occur inside another word. */
-export function telegramKeywordMatches(message: string, keyword: string): boolean {
-  const phrase = keyword.trim().replace(/\s+/g, " ");
-  if (!phrase) return false;
-  const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+");
-  return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}(?=$|[^\\p{L}\\p{N}])`, "iu").test(message);
-}
 
 /** Run after polling. Rules only see private messages received after activation.
  * The unique delivery claim prevents concurrent workers from replying twice.
@@ -56,3 +50,4 @@ export async function processTelegramAutomations(): Promise<number> {
   }
   return sent;
 }
+

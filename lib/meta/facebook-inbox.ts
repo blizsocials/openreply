@@ -66,6 +66,34 @@ export async function sendMessengerReply(composite: string, recipientId: string,
   return graph(`${pageId}/messages`, token, {}, "POST", { recipient: { id: recipientId }, messaging_type: "RESPONSE", message: { text } });
 }
 
+/** One private Messenger reply to a person's Page comment. Meta permits only
+ * one such reply per comment, so callers must hold an idempotent delivery claim. */
+export async function sendFacebookCommentPrivateReply(composite: string, commentId: string, text: string) {
+  const { pageId, token } = pageCredentials(composite);
+  return graph(`${pageId}/messages`, token, {}, "POST", { recipient: { comment_id: commentId }, message: { text } });
+}
+
+/** Merge our Page webhook fields with existing fields. Replacing the list would
+ * silently remove leadgen and break the Academy leads workflow. */
+export async function subscribeFacebookPageFields(composite: string, fields: string[]) {
+  const { pageId, token } = pageCredentials(composite);
+  const { data } = await graph<{ data: Array<{ id: string; subscribed_fields?: string[] }> }>(
+    `${pageId}/subscribed_apps`, token, { fields: "id,subscribed_fields" }
+  );
+  const appId = process.env.FACEBOOK_APP_ID;
+  if (!appId) throw new Error("Facebook app ID is missing");
+  const existing = data.find((app) => app.id === appId);
+  if (existing && !Array.isArray(existing.subscribed_fields)) throw new Error("Could not read existing Page webhook fields");
+  const subscribed = new Set([...(existing?.subscribed_fields ?? []), ...fields]);
+  if (fields.every((field) => existing?.subscribed_fields?.includes(field))) return { success: true };
+  return graph<{ success: boolean }>(`${pageId}/subscribed_apps`, token, { subscribed_fields: [...subscribed].join(",") }, "POST");
+}
+
+/** Page feed + Messenger message webhooks for a connected Facebook Page. */
+export async function subscribeFacebookPageAutomation(composite: string) {
+  return subscribeFacebookPageFields(composite, ["feed", "messages"]);
+}
+
 export async function listPageComments(composite: string) {
   const { pageId, token } = pageCredentials(composite);
   const r = await graph<{ data: Array<{ id: string; message?: string; full_picture?: string; permalink_url?: string; comments?: { data: Array<{ id: string; message?: string; created_time: string; from?: { id: string; name?: string }; comments?: { data: { from?: { id: string } }[] } }> } }> }>(
@@ -87,6 +115,15 @@ export async function listPageComments(composite: string) {
     }
   }
   return out.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+}
+
+/** Recent Page posts for scoping a comment keyword rule. */
+export async function listFacebookPageAutomationPosts(composite: string) {
+  const { pageId, token } = pageCredentials(composite);
+  const result = await graph<{ data: Array<{ id: string; message?: string; created_time?: string; permalink_url?: string }> }>(
+    `${pageId}/posts`, token, { fields: "id,message,created_time,permalink_url", limit: "25" }
+  );
+  return result.data.map((post) => ({ id: post.id, label: post.message?.trim().slice(0, 80) || `Post ${post.id}`, createdAt: post.created_time ?? null, permalink: post.permalink_url ?? null }));
 }
 
 export async function replyToPageComment(composite: string, commentId: string, text: string) {
