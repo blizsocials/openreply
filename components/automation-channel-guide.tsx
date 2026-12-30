@@ -27,14 +27,14 @@ const guides: Record<AutomationChannel, Guide> = {
     actionHref: "/campaigns/new",
   },
   facebook: {
-    state: "Operational tool",
-    trigger: "A person messages or comments on a connected Facebook Page.",
-    action: "Staff can read and reply in the Inbox. Automatic Page comment or Messenger rules are not active in this studio yet.",
-    safeguards: "Page permissions and the correct client Page must be checked before replying. Never send a response to a different client's conversation.",
-    verify: "Use a Blizsocials Page test conversation; confirm it appears in Inbox, reply once and verify delivery in Meta.",
-    gate: "Build and validate a dedicated trigger and response worker before automatic replies can be enabled.",
-    actionLabel: "Open Page inbox",
-    actionHref: "/inbox",
+    state: "Buildable",
+    trigger: "A visitor comments a keyword on a connected Page post, or sends a matching Messenger message.",
+    action: "Send one private Messenger reply to the commenter, or reply in the incoming Messenger chat.",
+    safeguards: "Choose the exact Page. Rules save inactive, require a Page webhook subscription before activation, and hold failed or uncertain deliveries for review rather than blind retry.",
+    verify: "On the Blizsocials Page, use a separate test account for one fresh comment and one Messenger message. Check the private reply, delivery history and duplicate protection.",
+    gate: "A linked Page, Page feed and messages webhooks, required Meta permissions, and a successful controlled delivery test before client activation.",
+    actionLabel: "Build Facebook rule",
+    actionHref: "/campaigns?platform=facebook#facebook-studio",
   },
   whatsapp: {
     state: "Operational tool",
@@ -142,4 +142,3 @@ export default function AutomationChannelGuide({ platform, connected }: { platfo
     <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#E8E5DE] bg-[#F6F5EF] px-6 py-5 sm:px-8"><div><p className="text-xs font-bold uppercase tracking-[0.13em] text-[#777]">Launch gate · {connected} connected</p><p className="mt-1 max-w-2xl text-sm font-medium">{guide.gate}</p></div><Link href={guide.actionHref} className="inline-flex min-h-11 items-center rounded-xl bg-[#10130F] px-5 text-sm font-bold text-white hover:bg-[#30342E]">{guide.actionLabel} <span aria-hidden className="ml-2">↗</span></Link></div>
   </section>;
 }
-

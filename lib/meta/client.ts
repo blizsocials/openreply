@@ -1,5 +1,6 @@
 import { getMetaGraphApiVersion, requireEnv } from "@/lib/env";
-import { metaFetch } from "@/lib/meta/facebook-login";
+import { decodeFacebookLoginToken, metaFetch } from "@/lib/meta/facebook-login";
+import { subscribeFacebookPageFields } from "@/lib/meta/facebook-inbox";
 
 function instagramGraphBase() {
   return `https://graph.instagram.com/${getMetaGraphApiVersion()}`;
@@ -905,6 +906,9 @@ export async function subscribeInstagramAccountToWebhooks(
   instagramAccountId: string,
   accessToken: string
 ): Promise<{ success: boolean }> {
+  if (decodeFacebookLoginToken(accessToken)) {
+    return subscribeFacebookPageFields(accessToken, ["feed"]);
+  }
   const response = await metaFetch(
     `${instagramGraphBase()}/${instagramAccountId}/subscribed_apps`,
     {
