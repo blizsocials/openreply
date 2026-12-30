@@ -1,0 +1,145 @@
+"use client";
+
+import Link from "next/link";
+
+export type AutomationChannel = "instagram" | "facebook" | "whatsapp" | "telegram" | "linkedin" | "youtube" | "pinterest" | "tiktok" | "threads" | "snapchat" | "x";
+
+type Guide = {
+  state: "Buildable" | "Operational tool" | "Access pending" | "Connection pending";
+  trigger: string;
+  action: string;
+  safeguards: string;
+  verify: string;
+  gate: string;
+  actionLabel: string;
+  actionHref: string;
+};
+
+const guides: Record<AutomationChannel, Guide> = {
+  instagram: {
+    state: "Buildable",
+    trigger: "A comment on a chosen post or reel matches your keyword, or a matching direct message arrives.",
+    action: "Send the configured DM and optional public reply. A follow prompt and tracked link can be added in the builder.",
+    safeguards: "Choose the exact client account and post; preview the message; review delivery and skipped logs. Keep new campaigns inactive until the test passes.",
+    verify: "Use a Blizsocials test post and a separate test account. Confirm one matched event, one DM, the correct link and no duplicate reply.",
+    gate: "A connected account with message access and a successful controlled test.",
+    actionLabel: "Build Instagram rule",
+    actionHref: "/campaigns/new",
+  },
+  facebook: {
+    state: "Operational tool",
+    trigger: "A person messages or comments on a connected Facebook Page.",
+    action: "Staff can read and reply in the Inbox. Automatic Page comment or Messenger rules are not active in this studio yet.",
+    safeguards: "Page permissions and the correct client Page must be checked before replying. Never send a response to a different client's conversation.",
+    verify: "Use a Blizsocials Page test conversation; confirm it appears in Inbox, reply once and verify delivery in Meta.",
+    gate: "Build and validate a dedicated trigger and response worker before automatic replies can be enabled.",
+    actionLabel: "Open Page inbox",
+    actionHref: "/inbox",
+  },
+  whatsapp: {
+    state: "Operational tool",
+    trigger: "A customer messages a connected Business number, or staff deliberately starts an approved-template broadcast.",
+    action: "Reply within the allowed customer-service window; send approved templates to opted-in contacts through the WhatsApp workspace.",
+    safeguards: "A broadcast needs an approved template and opted-in audience. Meta may charge per template message; no broadcast starts automatically from this studio.",
+    verify: "Use the Blizsocials number and an opted-in test recipient; confirm the chat, template status, delivery record and actual Meta charge before a wider send.",
+    gate: "A verified number and a separate approved automation design for any future automatic replies.",
+    actionLabel: "Open WhatsApp workspace",
+    actionHref: "/whatsapp",
+  },
+  telegram: {
+    state: "Buildable",
+    trigger: "A new private message to a connected client bot contains a whole-word keyword or phrase after the rule is activated.",
+    action: "Send the saved reply once. Group and channel messages are excluded.",
+    safeguards: "Rules save inactive; the delivery claim blocks duplicates; failed attempts are held for review instead of blindly retried.",
+    verify: "Test a sample phrase in the builder, then use a separate private Telegram chat and inspect one sent delivery in the audit.",
+    gate: "A connected bot, reviewed reply and successful real private-chat test.",
+    actionLabel: "Open Telegram rules",
+    actionHref: "/campaigns?platform=telegram",
+  },
+  linkedin: {
+    state: "Access pending",
+    trigger: "A member comments or engages with a connected Company Page.",
+    action: "Page publishing and organic reporting have been tested. Automatic comment or message actions are not enabled.",
+    safeguards: "Use the correct Company Page and honor LinkedIn's approved API scope; do not show an automation activation switch before review.",
+    verify: "After Community Management access is granted, test a Blizsocials Page comment, one response and a visible audit record.",
+    gate: "LinkedIn Community Management/API approval plus an implemented and tested action.",
+    actionLabel: "Review LinkedIn connection",
+    actionHref: "/clients",
+  },
+  youtube: {
+    state: "Access pending",
+    trigger: "A new comment appears on a connected channel video.",
+    action: "Video reporting is available; automatic comment moderation or replies are not enabled here.",
+    safeguards: "Tie each rule to the selected channel and video, and keep moderation actions off until API access and quotas are verified.",
+    verify: "After approval, test on one Bliz Socials video comment and confirm the response or moderation state in YouTube.",
+    gate: "Required YouTube Data API access and a tested comment action.",
+    actionLabel: "Open YouTube results",
+    actionHref: "/results",
+  },
+  pinterest: {
+    state: "Access pending",
+    trigger: "A scheduled Pin reaches its publish time.",
+    action: "Board choice, draft and reporting work. Pinterest Trial currently blocks production Pin creation; there is no comment or DM automation here.",
+    safeguards: "Keep the board/client association explicit and stop retrying Trial-tier publishing refusals.",
+    verify: "After Standard access, publish one Blizsocials Pin to a test board and verify its public URL and report.",
+    gate: "Pinterest Standard access decision and a successful production Pin test.",
+    actionLabel: "Review Pinterest schedule",
+    actionHref: "/schedule",
+  },
+  tiktok: {
+    state: "Connection pending",
+    trigger: "A scheduled video reaches its publish time.",
+    action: "No Blizsocials TikTok account is connected, so Automations cannot publish or run engagement rules yet.",
+    safeguards: "Do not present an unverified login or private-only test as public client publishing.",
+    verify: "Fix Login Kit, connect Blizsocials, run a consented private video test and check its status before applying for wider use.",
+    gate: "Working OAuth, Content Posting API review and a verified test publish.",
+    actionLabel: "Review TikTok connection",
+    actionHref: "/clients",
+  },
+  threads: {
+    state: "Operational tool",
+    trigger: "A scheduled Threads post reaches its publish time.",
+    action: "Text publishing and insights were tested on Blizsocials. Comment or DM automation is not enabled.",
+    safeguards: "Use the client-linked Threads profile; check the published status and public post before any retry.",
+    verify: "One Blizsocials text post published publicly. A future post should also verify the in-app View permalink.",
+    gate: "For broader client use, complete the appropriate Meta app review and validate each client's connection.",
+    actionLabel: "Open Threads schedule",
+    actionHref: "/schedule",
+  },
+  snapchat: {
+    state: "Access pending",
+    trigger: "A Public Profile publishing or engagement event, once official API access is available.",
+    action: "No Snapchat automation or publishing action is enabled in this app yet.",
+    safeguards: "Do not accept a generic social login as proof of Public Profile API access.",
+    verify: "Create and allowlist the Public Profile OAuth app, connect the Blizsocials profile, then run a controlled test.",
+    gate: "Snap Public Profile API partner access and an implemented action.",
+    actionLabel: "Review Snapchat setup",
+    actionHref: "/clients",
+  },
+  x: {
+    state: "Access pending",
+    trigger: "A connected X account publishes or receives an eligible event, after developer setup.",
+    action: "No X automation or publishing action is enabled in this app yet.",
+    safeguards: "The current developer balance is zero; keep the free setup constraint and do not purchase API credits without a new decision.",
+    verify: "Configure OAuth and confirm usable API access before connecting Blizsocials and testing one action.",
+    gate: "Usable X API access, account authorization and a tested action.",
+    actionLabel: "Review X setup",
+    actionHref: "/clients",
+  },
+};
+
+export default function AutomationChannelGuide({ platform, connected }: { platform: AutomationChannel; connected: number }) {
+  const guide = guides[platform];
+  const ready = guide.state === "Buildable";
+  return <section aria-label={`${platform} automation setup`} className="overflow-hidden rounded-[28px] border border-[#E8E5DE] bg-white">
+    <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E8E5DE] p-6 sm:p-8">
+      <div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[#807000]">Workflow blueprint</p><h3 className="mt-2 text-2xl font-bold tracking-tight">Set up, test, then activate</h3><p className="mt-2 max-w-2xl text-sm leading-6 text-[#666]">This is the actual scope for this channel. A connection is the first step; it does not turn on a workflow.</p></div>
+      <span className={`rounded-full px-3 py-1.5 text-xs font-bold ${ready ? "bg-[#E4F5E8] text-[#195C2E]" : "bg-[#FFF2CA] text-[#645000]"}`}>{guide.state}</span>
+    </div>
+    <div className="grid gap-3 p-6 sm:grid-cols-2 sm:p-8">
+      {[["01 / Listen", "Trigger", guide.trigger], ["02 / Respond", "Action", guide.action], ["03 / Protect", "Safeguards", guide.safeguards], ["04 / Prove", "Test", guide.verify]].map(([step, title, body]) => <div key={step} className="rounded-2xl border border-[#E8E5DE] bg-[#FAF9F5] p-5"><p className="text-xs font-bold uppercase tracking-[0.13em] text-[#8B7A00]">{step}</p><h4 className="mt-3 text-base font-bold">{title}</h4><p className="mt-2 text-sm leading-6 text-[#565656]">{body}</p></div>)}
+    </div>
+    <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#E8E5DE] bg-[#F6F5EF] px-6 py-5 sm:px-8"><div><p className="text-xs font-bold uppercase tracking-[0.13em] text-[#777]">Launch gate · {connected} connected</p><p className="mt-1 max-w-2xl text-sm font-medium">{guide.gate}</p></div><Link href={guide.actionHref} className="inline-flex min-h-11 items-center rounded-xl bg-[#10130F] px-5 text-sm font-bold text-white hover:bg-[#30342E]">{guide.actionLabel} <span aria-hidden className="ml-2">↗</span></Link></div>
+  </section>;
+}
+
