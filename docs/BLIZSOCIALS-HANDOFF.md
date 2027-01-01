@@ -147,3 +147,25 @@ Speed: `getAllUserMedia` takes `since` and stops paging once posts are older. Re
 - Calendar cards keep their picture, TRIAL tag, platform icons and client name beside the side panel (Diana loves this; check it at 1280 wide with the menu folded before changing any width).
 - A release retries the database three times (`scripts/migrate.sh`), because Aiven's free plan sometimes misses a connection.
 - **Releases and publishing (1 Jan 2027):** each push restarts the worker. It now finishes the post it is sending (20 seconds), hands back the rest, and an interruption is not counted as a failed try (`finishPublishing`, `INTERRUPTIONS_ALLOWED` in publish-due.ts). Still, avoid pushing within a few minutes of a scheduled post.
+
+
+## 1 January 2027, evening: Content studio, Competitor watch, assistant, follow-first fix (one release)
+
+**Content studio** (`lib/studio/*`, `components/studio/*`, `app/api/studio`). No new tables.
+- `/growth-studio`: every client's month, then one client (`?client=&month=&tab=brand|worked&post=`). Flow: questions, `decideMonth` (one strategy call, main model), posts saved as ideas at once, `writePosts` a few at a time (light model) with `editorNotes` rules and one rewrite. Dates and times come from `monthSlots` and the client's own best hours, never the AI.
+- The strategy lives in `growth.campaigns` with `campaign.kind='strategy'` and `plan_id`. `campaign.shared=false` hides a plan from the client portal until "Send". Plans with no value count as shared.
+- Extra fields sit inside `growth.plans.posts` (stage, why, script, postId, written...). The portal only receives day, date, time, format, hook, caption, visual.
+- `growth.plans.post_feedback` is keyed by position: never reorder `posts`; add at the end, and use the `remove` action.
+- `plan-drafts.ts`: `draftsFromPlan` (all) and `draftOne`. Each post remembers its Schedule post in `postId`.
+- `prepareMonths` (worker, hourly, one client): from the 22nd next month, in the first 7 days this month. Private drafts. Skipped when a strategist pick exists.
+- Openings bank (`lib/studio/openings.ts`) replaces Hook Library, Viral creators, Trend radar, Proof library and Frameworks tabs. One `growth.hook_runs` row per client with `use_case='bank'`. Daily: 6 new, 30 live at most, untouched ones leave after 30 days, refusals teach. Proof counts only when the channel usually gets 1,000 views or more (`honest`) and the words are real (`worthLearning`).
+- Daily jobs now throw when YouTube's free searches run out, so `onceADay` retries in 4 hours. Before this they recorded "done" and the bank froze on 22 December.
+
+**Competitor watch** (`lib/growth/competitors.ts`, `rivals.ts`, `app/api/competitors`). Every competitor froze on 28 December: the first client asked through was signed out and Meta's "Object with ID ... does not exist" was read as "competitor not found". `aboutThem` tells them apart; "later:" in `Competitor.error` means we could not ask, retried in about 3 hours.
+
+**Assistant** (`lib/growth/ask.ts`): answers from `todayFacts`. Counts only: never send customers' names, numbers or messages to the AI.
+
+**Follow first, then the link** (`lib/polling/tap-sweep.ts`). Button taps and keyword DMs reach us only by webhook, and webhooks need the published Meta app, so no tap was ever answered (3 people). The worker now reads the chats every 20 seconds (90 when quiet) and queues the same job with the same id a webhook would. Comments: the last 30 posts are watched by comment count, not the newest 6. Automations list shows "asked to follow, got it".
+- To clear Mercy: her account is skipped for keyword DMs. If a follow-first automation is ever used on her page, teach her to ignore the button's words first.
+
+**Schedule side panel and black Create post button** are Diana's choice: keep both.

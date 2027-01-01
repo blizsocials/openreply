@@ -28,6 +28,7 @@ async function voiceOf(ws: string, id: string) {
 
 export async function GET(req: NextRequest) {
   return withWorkspace(async (ws) => {
+    if (req.nextUrl.searchParams.get("lists")) return ok({ useCases: USE_CASES, principles: PRINCIPLES, frameworks: await listFrameworks(ws) });
     const acc = await account(ws, req.nextUrl.searchParams.get("client") ?? "");
     const draftId = req.nextUrl.searchParams.get("draft") ?? "";
     if (acc && draftId) return ok({ draft: await getDraft(ws, acc.id, draftId) });

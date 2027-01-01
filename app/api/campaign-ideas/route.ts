@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db/client";
 import { aiReady } from "@/lib/growth/ai";
-import { STRATEGIST_PICKS } from "@/lib/growth/campaign-picks";
+import { picksFor } from "@/lib/growth/campaign-picks";
 import { CAMPAIGN_STATUSES, campaignPosts, monthLabel, nextMonthKey, suggestCampaigns, type Campaign } from "@/lib/growth/campaigns";
 import { bad, ok, withWorkspace } from "@/lib/growth/http";
 import { getCurrentUserId } from "@/lib/auth";
@@ -22,11 +22,6 @@ async function account(ws: string, id: string) {
   return prisma.instagramAccount.findFirst({ where: { id, workspaceId: ws }, select: { id: true, username: true, name: true } });
 }
 
-/** Strategist picks written for this account and month. */
-function picksFor(acc: { username: string; name: string | null }, month: string) {
-  return STRATEGIST_PICKS.filter((p) => p.month === month && (p.match.test(acc.username) || (acc.name ? p.match.test(acc.name) : false)));
-}
-
 export async function GET(req: NextRequest) {
   return withWorkspace(async (ws) => {
     const acc = await account(ws, req.nextUrl.searchParams.get("client") ?? "");
@@ -34,7 +29,7 @@ export async function GET(req: NextRequest) {
     if (!validMonth(month)) return bad("Choose a month.");
     if (!acc) return ok({ month, label: monthLabel(month), picks: [], ideas: [], aiReady: aiReady() });
     const rows = await prisma.$queryRaw<Row[]>`SELECT id, month, status, pick_key, campaign, plan_id, created_at FROM growth.campaigns
-      WHERE workspace_id=${ws} AND instagram_account_id=${acc.id} AND month=${`${month}-01`}::date AND NOT (status='dropped' AND campaign->>'name'='Could not generate')
+      WHERE workspace_id=${ws} AND instagram_account_id=${acc.id} AND month=${`${month}-01`}::date AND COALESCE(campaign->>'kind','') <> 'strategy' AND NOT (status='dropped' AND campaign->>'name'='Could not generate')
       ORDER BY created_at DESC LIMIT 30`;
     const picks = picksFor(acc, month).map((p) => {
       const saved = rows.find((r) => r.pick_key === p.key);
@@ -87,7 +82,7 @@ export async function POST(req: NextRequest) {
       const brief = `${row.campaign.name}: ${row.campaign.bigIdea}`.slice(0, 2000);
       const [plan] = await prisma.$queryRaw<{ id: string }[]>`INSERT INTO growth.plans(workspace_id,instagram_account_id,week_of,brief,posts,period)
         VALUES(${ws},${acc.id},${monthOf}::date,${brief},${JSON.stringify(posts)}::jsonb,'month') RETURNING id`;
-      await prisma.$executeRaw`UPDATE growth.campaigns SET status='chosen', plan_id=${plan.id}::uuid, updated_at=now() WHERE id=${row.id}::uuid`;
+      await prisma.$executeRaw`UPDATE growth.campaigns SET status='chosen', plan_id=${plan.id}::uuid, campaign = campaign || '{"shared":false}'::jsonb, updated_at=now() WHERE id=${row.id}::uuid`;
       return ok({ planId: plan.id, posts: posts.length });
     }
 

@@ -35,7 +35,8 @@ export async function generate(prompt: string, opts: { temperature?: number; jso
   const d = await r!.json().catch(() => ({}));
   if (!r!.ok) throw new Error(d.error?.message ?? `AI request failed (${r!.status})`);
   const text: string = d.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
-  return text.replace(/[\u2013\u2014]/g, ",").trim();
+  // Ranges read as "2 to 3"; any other long dash becomes a comma that sits where a comma should.
+  return text.replace(/(\d)\s*[\u2013\u2014]\s*(?=\d)/g, "$1 to ").replace(/\s*[\u2013\u2014]\s*/g, ", ").trim();
 
   function call(model: string) {
   return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {

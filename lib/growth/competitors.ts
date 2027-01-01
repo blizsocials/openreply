@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db/client";
 import { getMetaGraphApiVersion } from "@/lib/env";
+import { decodeFacebookLoginToken } from "@/lib/meta/facebook-login";
 import { decryptToken } from "@/lib/meta/oauth";
 
 /**
@@ -8,48 +9,82 @@ import { decryptToken } from "@/lib/meta/oauth";
  * our clients' accounts. Checked daily; the history builds from day one.
  */
 
-type BdMedia = { id: string; caption?: string; like_count?: number; comments_count?: number; timestamp: string; media_type: string; media_product_type?: string; permalink: string; media_url?: string; thumbnail_url?: string };
-type Bd = { username: string; name?: string; profile_picture_url?: string; followers_count?: number; media_count?: number; biography?: string; website?: string; media?: { data: BdMedia[] } };
+export type BdMedia = { id: string; caption?: string; like_count?: number; comments_count?: number; timestamp: string; media_type: string; media_product_type?: string; permalink: string; media_url?: string; thumbnail_url?: string };
+export type Bd = { username: string; name?: string; profile_picture_url?: string; followers_count?: number; media_count?: number; biography?: string; website?: string; media?: { data: BdMedia[] } };
+type GraphError = { code?: number; error_subcode?: number; message?: string; error_user_msg?: string };
 
-async function lookupVia(workspaceId: string, username: string): Promise<Bd> {
-  const accounts = await prisma.instagramAccount.findMany({ where: { workspaceId, provider: "META" }, select: { instagramId: true, accessToken: true } });
-  const user = await prisma.socialConnection.findFirst({ where: { workspaceId, platform: "meta_ads" }, orderBy: { updatedAt: "desc" } });
-  const fields = `business_discovery.username(${username}){username,name,profile_picture_url,followers_count,media_count,biography,website,media.limit(30){id,caption,like_count,comments_count,timestamp,media_type,media_product_type,permalink,media_url,thumbnail_url}}`;
-  let lastErr = "No connected Instagram account can look this up";
-  for (const a of accounts) {
-    for (const token of [user ? decryptToken(user.accessToken) : null, decryptToken(a.accessToken)].filter(Boolean) as string[]) {
-      const url = `https://graph.facebook.com/${getMetaGraphApiVersion()}/${a.instagramId}?fields=${encodeURIComponent(fields)}&access_token=${token}`;
-      const r = await fetch(url, { cache: "no-store" });
-      const d = await r.json().catch(() => ({}));
-      if (d.business_discovery) return d.business_discovery as Bd;
-      lastErr = d.error?.error_user_msg || d.error?.message || lastErr;
-      if (/does not exist|cannot be found|not a business/i.test(lastErr)) throw new Error(`@${username} was not found, or it is a personal account. Only business and creator accounts can be watched.`);
-    }
-  }
-  throw new Error(lastErr);
+/** The account asked about is missing or personal. Nobody else can find it either. */
+export class NotWatchable extends Error {}
+/** We could not ask (a client is signed out, Instagram is busy). Says nothing about the competitor. */
+export class CouldNotAsk extends Error {}
+
+/**
+ * Is the answer about the competitor, or about our own account? Both say
+ * "does not exist". Reading one as the other froze every competitor from
+ * 28 December 2026: the first client asked through was signed out.
+ */
+export function aboutThem(e: GraphError, username: string): boolean {
+  if (e.error_subcode === 2207013) return true;
+  const said = `${e.error_user_msg ?? ""} ${e.message ?? ""}`.toLowerCase();
+  if (/object with id/.test(said) || e.code === 190 || e.code === 10 || e.code === 4) return false;
+  return said.includes(username.toLowerCase()) && /cannot be found|does not exist|not found|not a business|invalid user/.test(said);
 }
 
-const today = () => new Date(Date.now() + 3600000).toISOString().slice(0, 10);
+/** The account that answered last, so a signed-out client is not asked first every time. */
+let lastGood = "";
+
+export async function lookup(workspaceId: string, username: string, opts: { prefer?: string | null; posts?: number } = {}): Promise<Bd> {
+  const accounts = await prisma.instagramAccount.findMany({ where: { workspaceId, provider: "META" }, select: { id: true, instagramId: true, accessToken: true } });
+  const user = await prisma.socialConnection.findFirst({ where: { workspaceId, platform: "meta_ads" }, orderBy: { updatedAt: "desc" } });
+  const fields = `business_discovery.username(${username}){username,name,profile_picture_url,followers_count,media_count,biography,website,media.limit(${opts.posts ?? 30}){id,caption,like_count,comments_count,timestamp,media_type,media_product_type,permalink,media_url,thumbnail_url}}`;
+  const order = [...accounts].sort((a, b) => Number(b.id === lastGood) - Number(a.id === lastGood) || Number(b.id === opts.prefer) - Number(a.id === opts.prefer));
+  let why = "No client's Instagram could be used to look.";
+  for (const a of order) {
+    const own = decryptToken(a.accessToken), page = decodeFacebookLoginToken(own);
+    // Instagram-only sign-ins cannot look others up; a Facebook sign-in or the agency's own can.
+    const keys = [page ? { ig: page.ig, token: page.t } : null, user ? { ig: a.instagramId, token: decryptToken(user.accessToken) } : null].filter((x): x is { ig: string; token: string } => !!x);
+    for (const k of keys) {
+      const r = await fetch(`https://graph.facebook.com/${getMetaGraphApiVersion()}/${k.ig}?fields=${encodeURIComponent(fields)}`, { cache: "no-store", headers: { Authorization: `Bearer ${k.token}` }, signal: AbortSignal.timeout(20_000) }).catch(() => null);
+      const d = (await r?.json().catch(() => null)) as { business_discovery?: Bd; error?: GraphError } | null;
+      if (d?.business_discovery) { lastGood = a.id; return d.business_discovery; }
+      if (d?.error && aboutThem(d.error, username)) throw new NotWatchable(`@${username} was not found, or it is a personal account. Only business and creator accounts can be watched.`);
+      why = d?.error?.error_user_msg || d?.error?.message || why;
+      if (d?.error?.code === 4) throw new CouldNotAsk("Instagram asked us to slow down. It is tried again in a few hours.");
+    }
+  }
+  throw new CouldNotAsk(why);
+}
+
+export const today = () => new Date(Date.now() + 3600000).toISOString().slice(0, 10);
+const mid = (l: number[]) => { const s = [...l].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : 0; };
+const KEEP_DAYS = 120, KEEP_POSTS = 120;
+
+/** Yesterday's posts and today's as one list, newest first, so a post stays known after it leaves their latest 30. */
+export function mergePosts(before: BdMedia[], now: BdMedia[], at = Date.now()): BdMedia[] {
+  const by = new Map<string, BdMedia>();
+  for (const p of [...before, ...now]) by.set(p.id, { ...p, caption: (p.caption ?? "").slice(0, 700) });
+  return [...by.values()].filter((p) => at - Date.parse(p.timestamp) < KEEP_DAYS * 86_400_000).sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp)).slice(0, KEEP_POSTS);
+}
 
 export async function refreshCompetitor(id: string) {
   const c = await prisma.competitor.findUnique({ where: { id } });
   if (!c) return null;
   try {
-    const bd = await lookupVia(c.workspaceId, c.username);
-    const media = bd.media?.data ?? [];
-    const weekAgo = Date.now() - 7 * 86400000;
-    const recent = media.slice(0, 12);
+    const bd = await lookup(c.workspaceId, c.username, { prefer: c.instagramAccountId });
+    const media = bd.media?.data ?? [], weekAgo = Date.now() - 7 * 86400000, recent = media.slice(0, 12);
     const avg = (k: "like_count" | "comments_count") => (recent.length ? recent.reduce((s, m) => s + (m[k] ?? 0), 0) / recent.length : 0);
+    const olds = await prisma.competitorSnapshot.findMany({ where: { competitorId: id, date: { lt: today() } }, orderBy: { date: "desc" }, take: 8, select: { id: true, date: true, topPosts: true } });
+    const before = [...olds].reverse().flatMap((s) => (s.topPosts as { recent?: BdMedia[] } | null)?.recent ?? []);
+    const all = mergePosts(before, media);
     const top = [...media].sort((a, b) => (b.like_count ?? 0) + (b.comments_count ?? 0) * 3 - ((a.like_count ?? 0) + (a.comments_count ?? 0) * 3)).slice(0, 6);
+    const day = { followers: bd.followers_count ?? 0, mediaCount: bd.media_count ?? 0, postsLast7: media.filter((m) => new Date(m.timestamp).getTime() >= weekAgo).length, avgLikes: avg("like_count"), avgComments: avg("comments_count"), topPosts: { recent: all, top, bio: bd.biography ?? "", site: bd.website ?? "" } as object };
     await prisma.competitor.update({ where: { id }, data: { name: bd.name ?? "", avatarUrl: bd.profile_picture_url ?? null, followers: bd.followers_count ?? null, mediaCount: bd.media_count ?? null, lastPostAt: media[0] ? new Date(media[0].timestamp) : null, lastCheckedAt: new Date(), error: null } });
-    await prisma.competitorSnapshot.upsert({
-      where: { competitorId_date: { competitorId: id, date: today() } },
-      update: { followers: bd.followers_count ?? 0, mediaCount: bd.media_count ?? 0, postsLast7: media.filter((m) => new Date(m.timestamp).getTime() >= weekAgo).length, avgLikes: avg("like_count"), avgComments: avg("comments_count"), topPosts: { recent: media, top } as object },
-      create: { competitorId: id, date: today(), followers: bd.followers_count ?? 0, mediaCount: bd.media_count ?? 0, postsLast7: media.filter((m) => new Date(m.timestamp).getTime() >= weekAgo).length, avgLikes: avg("like_count"), avgComments: avg("comments_count"), topPosts: { recent: media, top } as object },
-    });
+    await prisma.competitorSnapshot.upsert({ where: { competitorId_date: { competitorId: id, date: today() } }, update: day, create: { competitorId: id, date: today(), ...day } });
     return true;
   } catch (e) {
-    await prisma.competitor.update({ where: { id }, data: { error: e instanceof Error ? e.message.slice(0, 300) : "Lookup failed", lastCheckedAt: new Date() } });
+    const gone = e instanceof NotWatchable;
+    // Only a real answer waits a day. When we could not ask, it is tried again in about 3 hours.
+    await prisma.competitor.update({ where: { id }, data: { error: gone ? e.message.slice(0, 300) : `later: ${e instanceof Error ? e.message.slice(0, 260) : "no answer"}`, lastCheckedAt: gone ? new Date() : new Date(Date.now() - 17 * 3600_000) } });
     return false;
   }
 }
@@ -58,19 +93,20 @@ export async function refreshCompetitor(id: string) {
 export async function refreshAllCompetitors() {
   const list = await prisma.competitor.findMany({ where: { OR: [{ lastCheckedAt: null }, { lastCheckedAt: { lt: new Date(Date.now() - 20 * 3600000) } }] }, take: 60 });
   for (const c of list) {
-    const prev = await prisma.competitorSnapshot.findFirst({ where: { competitorId: c.id, date: { lt: today() } }, orderBy: { date: "desc" } });
+    const prev = await prisma.competitorSnapshot.findFirst({ where: { competitorId: c.id, date: { lt: today() } }, orderBy: { date: "desc" }, select: { followers: true, date: true } });
     const ok = await refreshCompetitor(c.id);
     if (!ok || !prev) continue;
     const now = await prisma.competitorSnapshot.findUnique({ where: { competitorId_date: { competitorId: c.id, date: today() } } });
     if (!now) continue;
     const alerts: string[] = [];
     const growth = now.followers - prev.followers;
-    if (prev.followers && growth / prev.followers >= 0.02 && growth >= 200) alerts.push(`gained ${growth.toLocaleString()} followers since the last check`);
-    const recent = ((now.topPosts as { recent?: BdMedia[] } | null)?.recent ?? []).filter((m) => Date.now() - new Date(m.timestamp).getTime() < 36 * 3600000);
-    const viral = recent.find((m) => (m.like_count ?? 0) >= Math.max(50, now.avgLikes * 3));
-    if (viral) alerts.push(`has a post doing ${Math.round((viral.like_count ?? 0) / Math.max(1, now.avgLikes))}x their usual likes: ${viral.permalink}`);
-    if (recent.length >= 3) alerts.push(`posted ${recent.length} times in the last day and a half`);
-    for (const a of alerts) {
+    if (prev.followers && growth / prev.followers >= 0.02 && growth >= 200) alerts.push(`gained ${growth.toLocaleString()} followers since ${new Date(prev.date).toLocaleDateString("en-GB", { day: "numeric", month: "long" })}`);
+    const posts = (now.topPosts as { recent?: BdMedia[] } | null)?.recent ?? [], usual = mid(posts.slice(0, 30).map((p) => p.like_count ?? 0));
+    const recent = posts.filter((m) => Date.now() - new Date(m.timestamp).getTime() < 72 * 3600000);
+    const viral = recent.find((m) => (m.like_count ?? 0) >= Math.max(50, usual * 3));
+    if (viral) alerts.push(`has a post doing ${Math.round((viral.like_count ?? 0) / Math.max(1, usual))}x their usual likes: ${viral.permalink}`);
+    const sent = viral ? await prisma.operationalEvent.findFirst({ where: { workspaceId: c.workspaceId, source: "SYSTEM", message: { contains: viral.permalink } }, select: { id: true } }) : null;
+    for (const a of alerts.filter((x) => !(sent && x.includes("usual likes")))) {
       await prisma.operationalEvent.create({ data: { workspaceId: c.workspaceId, source: "SYSTEM", level: "INFO", message: `Competitor @${c.username} ${a}`, payload: { kind: "competitor_alert", competitorId: c.id } } });
     }
   }

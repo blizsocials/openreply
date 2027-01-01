@@ -76,7 +76,7 @@ export async function scanClient(ws: string, accountId: string, pool?: Candidate
   const account = await prisma.instagramAccount.findFirst({ where: { id: accountId, workspaceId: ws }, select: { id: true, username: true } });
   if (!account) return { found: 0, reason: "Client not found" };
   const voice = await voiceOf(ws, account.id);
-  if (!voice) return { found: 0, reason: "Set up this client's brand voice in Growth Studio first, so trends are judged against their brand." };
+  if (!voice) return { found: 0, reason: "Set up this client's brand in Content studio first, so trends are judged against their brand." };
   const settings = await getSettings(ws, account.id);
   // One source failing (YouTube allows few free searches a day) must not hide what the others found.
   const nicheTerms = [settings.niche, ...settings.keywords].filter(Boolean).slice(0, 3);
@@ -105,7 +105,7 @@ export async function addTeamTrend(ws: string, accountId: string, input: { title
   const account = await prisma.instagramAccount.findFirst({ where: { id: accountId, workspaceId: ws }, select: { id: true, username: true } });
   if (!account) throw new Error("Client not found");
   const voice = await voiceOf(ws, account.id);
-  if (!voice) throw new Error("Set up this client's brand voice in Growth Studio first.");
+  if (!voice) throw new Error("Set up this client's brand in Content studio first.");
   const title = `${input.title.trim()}${input.note.trim() ? ` (${input.note.trim()})` : ""}`.slice(0, 300);
   const sourceId = `team:${Date.now().toString(36)}`;
   const [v] = await judge(account.username, voice, [{ id: sourceId, title, channel: input.url ? new URL(input.url).hostname : "spotted by the team" }], 1);

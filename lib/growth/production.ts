@@ -134,6 +134,13 @@ export async function saveSettings(ws: string, account: string, niche: string, k
   await prisma.$executeRaw`INSERT INTO growth.hook_settings(workspace_id,instagram_account_id,niche,keywords,region,updated_at) VALUES(${ws},${account},${niche},${keywords},${region},now())
     ON CONFLICT (workspace_id,instagram_account_id) DO UPDATE SET niche=EXCLUDED.niche, keywords=EXCLUDED.keywords, region=EXCLUDED.region, updated_at=now()`;
 }
+const LATIN = /^[\u0000-\u024F\u1E00-\u1EFF\u2000-\u206F\u20A6\p{Extended_Pictographic}\uFE0F\u200D]*$/u;
+const ENGLISH = /\b(the|you|your|this|that|what|how|why|is|are|my|i|to|of|for|and|when|don't|never|stop|if|we|abeg|una|dey|wetin|no|in|with)\b/i;
+/** Is this really an opening a person could learn from, or a title full of hashtags or in a language our clients do not use? */
+export function worthLearning(said: string): boolean {
+  const plain = said.replace(/#\S+/g, " ").replace(/[\p{Extended_Pictographic}\uFE0F\u200D|]/gu, " ").trim();
+  return LATIN.test(said) && plain.split(/\s+/).length >= 4 && ENGLISH.test(plain) && !/\b(aap|hai|kya|karo|mein|hain|yeh)\b/i.test(plain);
+}
 export async function listProofs(ws: string, account: string, limit = 60): Promise<Proof[]> {
   return prisma.$queryRaw<Proof[]>`SELECT id, source, url, creator, title, hook_text, on_screen, visual, hook_type, mechanism, template, metric, value::float8 AS value, baseline::float8 AS baseline, multiple::float8 AS multiple, published_at, analysed
     FROM growth.hook_proofs WHERE workspace_id=${ws} AND instagram_account_id=${account} ORDER BY multiple DESC, created_at DESC LIMIT ${limit}`;
@@ -231,7 +238,8 @@ export async function collectYoutubeTerms(ws: string, account: string | null, te
   for (const v of found.values()) {
     const views = Number(v.statistics?.viewCount ?? 0);
     const base = baseline.get(v.snippet.channelId) ?? 0;
-    if (!base || views < 5000 || views / base < MIN_MULTIPLE) continue;
+    // A channel with a handful of viewers makes any video look like a miracle, and a title of hashtags teaches nothing.
+    if (base < 1000 || views < 20_000 || views / base < MIN_MULTIPLE || !worthLearning(v.snippet.title)) continue;
     await saveProof(ws, account, { source: "youtube", url: `https://www.youtube.com/shorts/${v.id}`, creator: v.snippet.channelTitle, title: v.snippet.title, hook_text: "", metric: "views", value: views, baseline: base, published_at: new Date(v.snippet.publishedAt), niche });
     added++;
   }
@@ -277,11 +285,11 @@ Reply with JSON only: {"spoken": the exact words spoken in the first 5 seconds (
 export async function refreshProductionLibraries() {
   const rows = await prisma.$queryRaw<{ workspace_id: string; instagram_account_id: string }[]>`SELECT workspace_id, instagram_account_id FROM growth.hook_settings WHERE niche <> '' OR cardinality(keywords) > 0`;
   for (const r of rows) await onceADay(`library:${r.instagram_account_id}`, async () => {
-    await collectYoutube(r.workspace_id, r.instagram_account_id).catch((e) => console.error("[Production] YouTube", e instanceof Error ? e.message : e));
+    const trouble = await collectYoutube(r.workspace_id, r.instagram_account_id).then(() => null, (e: unknown) => e ?? new Error("YouTube did not answer"));
     await collectInstagram(r.workspace_id, r.instagram_account_id).catch(() => null);
-    const todo = await prisma.$queryRaw<{ id: string }[]>`SELECT id FROM growth.hook_proofs WHERE workspace_id=${r.workspace_id} AND source='youtube' AND NOT analysed ORDER BY multiple DESC LIMIT 4`;
+    const todo = await prisma.$queryRaw<{ id: string }[]>`SELECT id FROM growth.hook_proofs WHERE workspace_id=${r.workspace_id} AND instagram_account_id=${r.instagram_account_id} AND source='youtube' AND NOT analysed AND baseline >= 1000 ORDER BY published_at DESC NULLS LAST LIMIT 3`;
     for (const t of todo) await analyseProof(r.workspace_id, t.id).catch(() => null);
-    await templatize(r.workspace_id).catch(() => 0);
+    if (trouble) throw trouble;
   });
 }
 
@@ -523,10 +531,10 @@ export type LibraryEntry = { type: string; name: string; meaning: string; proven
 
 export async function hookLibrary(ws: string, nicheFilter = ""): Promise<LibraryEntry[]> {
   const rows = await prisma.$queryRaw<{ hook_type: string; hook_text: string; title: string; template: string; creator: string; url: string; multiple: number; published_at: Date | null; source: string; niche: string; analysed: boolean }[]>`SELECT hook_type, hook_text, title, template, creator, url, multiple::float8 AS multiple, published_at, source, niche, analysed
-    FROM growth.hook_proofs WHERE workspace_id=${ws} AND multiple >= 3 AND hook_type <> '' AND (${nicheFilter} = '' OR niche = ${nicheFilter}) ORDER BY multiple DESC LIMIT 3000`;
-  const recent = Date.now() - STILL_WORKING_DAYS * 86400000;
+    FROM growth.hook_proofs WHERE workspace_id=${ws} AND multiple >= 3 AND (source NOT IN ('youtube','tiktok') OR (baseline >= 1000 AND value >= 20000)) AND hook_type <> '' AND (${nicheFilter} = '' OR niche = ${nicheFilter}) ORDER BY multiple DESC LIMIT 3000`;
+  const recent = Date.now() - STILL_WORKING_DAYS * 86400000, clean = rows.filter((r) => worthLearning(r.hook_text || r.title));
   return HOOK_TYPES.map((t) => {
-    const ex = rows.filter((r) => r.hook_type === t.id);
+    const ex = clean.filter((r) => r.hook_type === t.id);
     const dates = ex.map((r) => r.published_at?.getTime() ?? 0).filter(Boolean);
     const latest = dates.length ? Math.max(...dates) : 0;
     const creators = new Set(ex.map((r) => r.creator));
@@ -608,12 +616,15 @@ export const BANK_NICHES: { id: string; terms: string[] }[] = [
 
 export async function collectBank(ws: string, nicheIds: string[]) {
   const done: Record<string, number> = {};
+  let trouble: unknown = null;
   for (const id of nicheIds) {
     const n = BANK_NICHES.find((x) => x.id === id);
     if (!n) continue;
-    const r = await collectYoutubeTerms(ws, null, n.terms, null, n.id).catch(() => ({ added: 0 }));
-    done[id] = r.added;
+    const r = await collectYoutubeTerms(ws, null, n.terms, "NG", n.id).catch((e) => { trouble = e; return null; });
+    if (r) done[id] = r.added;
   }
+  // Nothing at all came back: say so, so the daily job tries again instead of calling the day done.
+  if (trouble && !Object.keys(done).length) throw trouble;
   return done;
 }
 
@@ -622,17 +633,19 @@ export async function bankStats(ws: string) {
     WHERE workspace_id=${ws} AND niche <> '' GROUP BY niche ORDER BY 2 DESC`;
 }
 
-/** Worker: refresh 4 bank niches a day (all 24 every 6 days), read 8 openings, template new proof. */
+/** Fields close enough to our clients to learn from. The others stay in the bank but no longer use up free searches. */
+const DAILY_NICHES = ["business", "marketing", "education", "health", "food", "logistics", "entertainment", "comedy", "money", "ai", "faith", "relationships", "careers", "parenting", "realestate", "motivation"];
+
+/** Worker: refresh 4 fields a day (all of them every 4 days) and watch 8 openings. */
 export async function refreshBank() {
   const day = Math.floor(Date.now() / 86400000);
-  const ids = Array.from({ length: 4 }, (_, i) => BANK_NICHES[(day * 4 + i) % BANK_NICHES.length].id);
+  const ids = Array.from({ length: 4 }, (_, i) => DAILY_NICHES[(day * 4 + i) % DAILY_NICHES.length]);
   const workspaces = await prisma.$queryRaw<{ workspace_id: string }[]>`SELECT DISTINCT workspace_id FROM growth.hook_settings`;
   for (const w of workspaces) await onceADay(`bank:${w.workspace_id}`, async () => {
-    await collectBank(w.workspace_id, ids).catch(() => null);
-    const todo = await prisma.$queryRaw<{ id: string }[]>`SELECT id::text FROM growth.hook_proofs WHERE workspace_id=${w.workspace_id} AND source='youtube' AND NOT analysed ORDER BY multiple DESC LIMIT 8`;
+    const trouble = await collectBank(w.workspace_id, ids).then(() => null, (e: unknown) => e ?? new Error("nothing came back"));
+    const todo = await prisma.$queryRaw<{ id: string }[]>`SELECT id::text FROM growth.hook_proofs WHERE workspace_id=${w.workspace_id} AND instagram_account_id IS NULL AND source='youtube' AND NOT analysed AND baseline >= 1000 ORDER BY published_at DESC NULLS LAST LIMIT 8`;
     for (const t of todo) await analyseProof(w.workspace_id, t.id).catch(() => null);
-    await templatize(w.workspace_id).catch(() => 0);
-    await templatize(w.workspace_id).catch(() => 0);
+    if (trouble) throw trouble;
   });
 }
 
@@ -641,7 +654,7 @@ export async function saveRun(ws: string, account: string, topic: string, useCas
   await prisma.$executeRaw`INSERT INTO growth.hook_runs(workspace_id,instagram_account_id,topic,use_case,platform,hooks) VALUES(${ws},${account},${topic.slice(0, 600)},${useCase},${platform},${JSON.stringify(hooks)}::jsonb)`;
 }
 export async function listRuns(ws: string, account: string) {
-  return prisma.$queryRaw<{ id: string; topic: string; use_case: string; platform: string; hooks: unknown[]; created_at: Date }[]>`SELECT id::text, topic, use_case, platform, hooks, created_at FROM growth.hook_runs WHERE workspace_id=${ws} AND instagram_account_id=${account} ORDER BY created_at DESC LIMIT 15`;
+  return prisma.$queryRaw<{ id: string; topic: string; use_case: string; platform: string; hooks: unknown[]; created_at: Date }[]>`SELECT id::text, topic, use_case, platform, hooks, created_at FROM growth.hook_runs WHERE workspace_id=${ws} AND instagram_account_id=${account} AND use_case <> 'bank' ORDER BY created_at DESC LIMIT 15`;
 }
 export async function saveScan(ws: string, account: string, terms: string[], results: unknown[]) {
   await prisma.$executeRaw`INSERT INTO growth.trend_scans(workspace_id,instagram_account_id,terms,results) VALUES(${ws},${account},${terms},${JSON.stringify(results)}::jsonb)`;

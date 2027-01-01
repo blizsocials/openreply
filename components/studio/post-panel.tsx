@@ -1,0 +1,69 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { editorNotes, lagosToday, STAGES, withoutHook, type Live, type StudioPost } from "@/lib/studio/types";
+import { Beats, scriptText } from "./beats";
+import { Btn, clock, copyText, day, field, Grow, Icon, short, Spin } from "./kit";
+
+/** One planned post: read it, change it, film it, send it on its way. Saves by itself. */
+
+const CHANGES = ["Stronger opening", "Shorter", "More Lagos", "Less selling", "Easier to film", "A different idea"];
+export const fullCaption = (p: StudioPost) => { const tags = (p.hashtags ?? []).map((h) => `#${h.replace(/^#/, "")}`).join(" "), c = p.caption ?? "", body = p.hook && !c.toLowerCase().startsWith(p.hook.toLowerCase().slice(0, 25)) ? `${p.hook}\n\n${c}` : c; return [body, tags].filter(Boolean).join("\n\n"); };
+
+export function PostPanel({ post, index, live, feedback, facts, locked, busy, onSave, onRewrite, onScript, onSchedule, onRemove, onClose, onStep }: {
+  post: StudioPost; index: number; live?: Live; feedback?: { reaction: string; note?: string }; facts: string; /** The client has it in front of them. */ locked?: boolean; busy: string;
+  onSave: (i: number, ch: Partial<StudioPost>) => Promise<boolean>; onRewrite: (i: number, note: string) => void; onScript: (i: number) => void; onSchedule: (i: number) => void; onRemove: (i: number) => void; onClose: () => void; onStep: (d: number) => void;
+}) {
+  const [d, setD] = useState({ hook: post.hook ?? "", caption: withoutHook(post.caption ?? "", post.hook ?? ""), visual: post.visual ?? "" });
+  const [tab, setTab] = useState<"post" | "film">("post");
+  const [note, setNote] = useState("");
+  const [asking, setAsking] = useState(false);
+  const [saved, setSaved] = useState<"" | "saving" | "saved">("");
+  const [copied, setCopied] = useState("");
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  const save = async (ch: Partial<StudioPost>) => { setSaved("saving"); const ok = await onSave(index, ch); setSaved(ok ? "saved" : ""); if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => setSaved(""), 1800); };
+  const done = (k: "hook" | "caption" | "visual") => { if (d[k].trim() !== (k === "caption" ? withoutHook(post.caption ?? "", post.hook ?? "") : post[k] ?? "").trim() && (k !== "hook" || d[k].trim())) void save({ [k]: d[k] }); };
+  const copy = async (k: string, t: string) => { if (await copyText(t)) { setCopied(k); setTimeout(() => setCopied(""), 1500); } };
+  const writing = busy === `w:${index}`, scripting = busy === `s:${index}`, reel = /reel|video/i.test(post.format ?? ""), gone = !!live, notes = post.written !== false && !gone ? editorNotes({ ...post, hook: d.hook, caption: d.caption }, facts) : [];
+  const others = (post.hooks ?? []).filter((h) => h && h !== d.hook);
+
+  return <div className="flex h-full min-h-0 flex-col bg-white">
+    <header className="flex items-center gap-1 border-b border-[#EDEDED] py-2.5 pl-4 pr-2"><div className="min-w-0 flex-1"><p className="truncate text-[15px] font-semibold">{day(post.date, { weekday: "long", day: "numeric", month: "long" })}</p><p className="truncate text-[13px] text-[#666]">{clock(post.time)}, {post.format}{post.moment ? `, ${post.moment}` : ""}<span aria-live="polite">{saved === "saving" ? ", saving" : saved === "saved" ? ", saved" : ""}</span></p></div>
+      <button type="button" aria-label="Earlier post" onClick={() => onStep(-1)} className="flex h-10 w-9 items-center justify-center rounded-lg hover:bg-[#F1F1F1]"><Icon n="back" /></button><button type="button" aria-label="Later post" onClick={() => onStep(1)} className="flex h-10 w-9 items-center justify-center rounded-lg hover:bg-[#F1F1F1]"><Icon n="next" /></button><button type="button" aria-label="Close this post" onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-lg hover:bg-[#F1F1F1]"><Icon n="close" /></button></header>
+
+    <div className="no-bar min-h-0 flex-1 overflow-y-auto px-4 pb-5 pt-4">
+      {feedback?.reaction === "change" && <div className="mb-4 rounded-xl bg-[#FFF1EE] px-3.5 py-3 text-[14px] leading-relaxed text-[#7A1F14]"><b className="font-semibold">The client asked:</b> {feedback.note}{!gone && <button type="button" disabled={!!busy} onClick={() => onRewrite(index, `The client asked: ${feedback.note}`)} className="mt-1.5 block font-semibold underline underline-offset-4 disabled:opacity-50">Write it their way</button>}</div>}
+      {feedback?.reaction === "like" && <p className="mb-4 flex items-center gap-2 text-[14px] font-medium text-[#1F7A3A]"><Icon n="check" size={16} w={2.4} />The client likes this one</p>}
+      {live && <div className="mb-4 rounded-xl bg-[#F4F4F4] px-3.5 py-3 text-[14px] leading-relaxed">{live.status === "PUBLISHED" ? <>It is live.{live.reach != null ? ` It has reached ${short(live.reach)} accounts.` : " Its reach is measured tomorrow."} {live.permalink && <a href={live.permalink} target="_blank" rel="noopener noreferrer" className="font-medium underline underline-offset-4">See it</a>}</> : live.status === "FAILED" ? "Instagram did not take it. Open it in Schedule to see why." : live.status === "DRAFT" && !live.hasMedia ? "It is in Schedule and needs its picture or video." : live.status === "DRAFT" ? "It is in Schedule as a draft." : `It goes out ${new Date(live.scheduledAt).toLocaleString("en-GB", { weekday: "long", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Africa/Lagos" })}.`} Changes are made in Schedule now.</div>}
+
+      {writing ? <div role="status" className="grid gap-3"><p className="flex items-center gap-2.5 text-[14px] font-medium"><Spin />Writing it</p>{[60, 90, 75, 84, 40].map((w, i) => <span key={i} className="h-4 animate-pulse rounded bg-[#EFEFEF]" style={{ width: `${w}%` }} />)}</div>
+        : post.written === false ? <div><p className="text-[13px] text-[#666]">The idea</p><p className="mt-1 text-[16px] font-medium leading-snug">{post.idea || post.hook}</p><Btn skin="black" className="mt-4" disabled={!!busy} onClick={() => onRewrite(index, "")}>Write this post</Btn></div>
+        : <>
+          {reel && <div role="tablist" aria-label="Post or script" className="mb-4 flex rounded-xl bg-[#EDEDED] p-[3px]">{([["post", "The post"], ["film", "The script"]] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`h-9 flex-1 rounded-[9px] text-[13.5px] font-medium ${tab === k ? "bg-white shadow-[0_1px_2px_rgba(0,0,0,.14)]" : "text-[#555]"}`}>{l}</button>)}</div>}
+          {tab === "post" || !reel ? <>
+            <Grow aria-label="Opening line" readOnly={gone} value={d.hook} onChange={(v) => setD({ ...d, hook: v.replace(/\n/g, " ") })} onDone={() => done("hook")} className="-mx-2 w-[calc(100%+16px)] rounded-lg px-2 py-1 text-[20px] font-semibold leading-[1.25] tracking-[-.01em] outline-none hover:bg-[#F7F7F7] focus:bg-[#FFFBE3]" />
+            {!gone && others.length > 0 && <details className="group mt-1"><summary className="inline-flex h-9 cursor-pointer list-none items-center gap-1.5 text-[13.5px] font-medium text-[#555] hover:text-[#0E0E0E]">{others.length} other ways to open it<span className="transition-transform group-open:rotate-180"><Icon n="down" size={14} /></span></summary><div className="mb-2 mt-1 grid gap-1.5">{others.map((h) => <button key={h} type="button" onClick={() => { const was = d.hook; setD({ ...d, hook: h }); void save({ hook: h, caption: d.caption, hooks: [was, ...others.filter((x) => x !== h)] }); }} className="rounded-xl border border-[#E2E2E2] px-3 py-2.5 text-left text-[14px] font-medium leading-snug hover:border-[#0E0E0E]">{h}</button>)}</div></details>}
+            <Grow aria-label="Caption" readOnly={gone} value={d.caption} onChange={(v) => setD({ ...d, caption: v })} onDone={() => done("caption")} className="-mx-2 mt-2 w-[calc(100%+16px)] rounded-lg px-2 py-1.5 text-[14.5px] leading-[1.62] outline-none hover:bg-[#F7F7F7] focus:bg-[#FFFBE3]" />
+            {!!post.hashtags?.length && <p className="mt-1 text-[13.5px] text-[#666]">{post.hashtags.map((h) => `#${h.replace(/^#/, "")}`).join(" ")}</p>}
+            {notes.length > 0 && <ul className="mt-3 grid gap-1 rounded-xl bg-[#FFF8DC] px-3.5 py-3 text-[13.5px] leading-snug">{notes.map((n) => <li key={n}>{n}</li>)}</ul>}
+            <section className="mt-5 border-t border-[#EEE] pt-4"><h3 className="text-[14px] font-semibold">{reel ? "What to film" : /carousel/i.test(post.format ?? "") ? "What each slide says" : "What to make"}</h3><Grow aria-label="What to make" readOnly={gone} value={d.visual} onChange={(v) => setD({ ...d, visual: v })} onDone={() => done("visual")} className="-mx-2 mt-1 w-[calc(100%+16px)] rounded-lg px-2 py-1.5 text-[14px] leading-[1.6] text-[#333] outline-none hover:bg-[#F7F7F7] focus:bg-[#FFFBE3]" /></section>
+            {(post.why || post.sendTo) && <section className="mt-4 border-t border-[#EEE] pt-4 text-[14px] leading-relaxed"><h3 className="font-semibold">Why this one</h3>{post.why && <p className="mt-1 text-[#333]">{post.why}</p>}{post.sendTo && <p className="mt-1 text-[#333]">Somebody would send it to {post.sendTo.replace(/^(a|an|the) /i, (m) => m.toLowerCase()).replace(/\.$/, "")}.</p>}</section>}
+          </> : post.script ? <div>
+            <p className="text-[14px] leading-relaxed text-[#444]">{post.script.lengthSeconds} seconds. {post.script.emotion ? `It should feel like ${post.script.emotion.toLowerCase()}.` : ""}{post.scriptScore ? ` ${post.scriptScore} out of 100 against our checks.` : ""}</p>
+            <Beats script={post.script} />
+            <div className="mt-2 flex gap-2"><Btn size="sm" onClick={() => void copy("script", scriptText(post.script!))}>{copied === "script" ? "Copied" : "Copy the script"}</Btn><Btn size="sm" busy={scripting && "Writing"} disabled={!!busy} onClick={() => onScript(index)}>Write it again</Btn></div>
+          </div> : <div className="rounded-xl bg-[#F6F6F6] p-5 text-center"><p className="text-[15px] font-semibold">{scripting ? "Writing the script" : "No script yet"}</p><p className="mx-auto mt-1 max-w-[34ch] text-[14px] leading-relaxed text-[#555]">{scripting ? "Then it is checked and, if it is weak, written once more. About a minute." : "Every line to say, what is on screen and each shot, second by second."}</p><Btn skin="black" className="mt-4" busy={scripting && "Writing it"} disabled={!!busy} onClick={() => onScript(index)}>Write the script</Btn></div>}
+        </>}
+
+      {!gone && !writing && <section className="mt-5 border-t border-[#EEE] pt-4"><h3 className="text-[14px] font-semibold">Day, time and shape</h3><div className="mt-2.5 grid grid-cols-2 gap-2"><input aria-label="Day" type="date" min={lagosToday()} defaultValue={post.date} key={post.date} onBlur={(e) => e.target.value && e.target.value !== post.date && void save({ date: e.target.value })} className={`${field} h-11 !py-0`} /><input aria-label="Time" type="time" defaultValue={post.time?.padStart(5, "0")} key={post.time} onBlur={(e) => e.target.value && e.target.value !== post.time && void save({ time: e.target.value })} className={`${field} h-11 !py-0`} />
+        <select aria-label="Format" value={post.format} onChange={(e) => void save({ format: e.target.value })} className={`${field} h-11 !py-0`}>{["Reel", "Carousel", "Photo", "Story"].map((f) => <option key={f}>{f}</option>)}</select><select aria-label="What it is for" value={post.stage ?? "trust"} onChange={(e) => void save({ stage: e.target.value as StudioPost["stage"] })} className={`${field} h-11 !py-0`}>{STAGES.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
+        <button type="button" disabled={!!busy} onClick={() => window.confirm("Take this post out of the plan?") && onRemove(index)} className="mt-3 h-9 text-[13.5px] font-medium text-[#666] underline underline-offset-4 hover:text-[#B3261E]">Take it out of the plan</button></section>}
+    </div>
+
+    {!writing && post.written !== false && <footer className="border-t border-[#EDEDED] bg-white px-4 pb-[calc(12px+env(safe-area-inset-bottom))] pt-3">
+      {asking && <form className="mb-3" onSubmit={(e) => { e.preventDefault(); if (note.trim()) { onRewrite(index, note.trim()); setAsking(false); setNote(""); } }}><div className="flex flex-wrap gap-1.5">{CHANGES.map((c) => <button key={c} type="button" onClick={() => { onRewrite(index, c); setAsking(false); }} className="h-9 rounded-lg border border-[#D6D6D6] px-3 text-[13px] font-medium hover:border-[#0E0E0E]">{c}</button>)}</div><div className="mt-2 flex gap-2"><input autoFocus value={note} onChange={(e) => setNote(e.target.value)} maxLength={400} aria-label="What to change" placeholder="Or say it your way" className={`${field} h-11 !py-0`} /><button type="submit" aria-label="Change it" disabled={!note.trim()} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#0E0E0E] text-white disabled:opacity-30"><Icon n="up" /></button></div></form>}
+      <div className="flex gap-2">{gone ? <a href="/schedule" className="flex h-11 flex-1 items-center justify-center rounded-xl bg-[#0E0E0E] text-[14px] font-medium text-white">Open Schedule</a> : <><Btn className="flex-1" aria-expanded={asking} disabled={!!busy} onClick={() => setAsking(!asking)}>{asking ? "Leave it" : "Change it"}</Btn><Btn className="flex-1" disabled={!!busy || locked} title={locked ? "The client is still reading the plan" : undefined} busy={busy === `p:${index}` && "Adding"} onClick={() => onSchedule(index)}>To Schedule</Btn></>}<Btn aria-label="Copy the caption" title="Copy the caption" className="!px-3" onClick={() => void copy("cap", fullCaption({ ...post, ...d }))}><Icon n={copied === "cap" ? "check" : "copy"} /></Btn></div>
+    </footer>}
+  </div>;
+}

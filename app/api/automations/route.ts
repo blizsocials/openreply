@@ -186,7 +186,7 @@ export async function GET(request: NextRequest) {
     })
   );
 
-  const [statusCounts, clickRows, keywordCounts] = await Promise.all([
+  const [statusCounts, clickRows, keywordCounts, gateRows] = await Promise.all([
     prisma.dmLog.groupBy({
       by: ["automationId", "status"],
       where: { workspaceId },
@@ -201,6 +201,9 @@ export async function GET(request: NextRequest) {
       where: { workspaceId, matchedKeyword: { not: null } },
       _count: { _all: true },
     }),
+    // "Followers only": a sent prompt is not a sent link, so they are counted apart.
+    prisma.$queryRaw<{ id: string; asked: number; got: number }[]>`SELECT l."automationId" AS id, count(DISTINCT l."commenterId") FILTER (WHERE l."commentId" NOT LIKE 'reveal:%')::int AS asked, count(DISTINCT l."commenterId") FILTER (WHERE l."commentId" LIKE 'reveal:%')::int AS got
+      FROM "DmLog" l JOIN "Automation" a ON a.id = l."automationId" WHERE l."workspaceId" = ${workspaceId} AND a."requireFollow" AND l.status = 'SENT' GROUP BY 1`.catch(() => []),
   ]);
 
   const analytics = new Map<
@@ -267,6 +270,7 @@ export async function GET(request: NextRequest) {
 
       return {
         ...automation,
+        gate: automation.requireFollow ? gateRows.find((g) => g.id === automation.id) ?? { asked: 0, got: 0 } : null,
         trackedLinks: automation.trackedLinks.map((link) => ({
           ...link,
           trackedUrl: buildTrackedUrl(link.slug),

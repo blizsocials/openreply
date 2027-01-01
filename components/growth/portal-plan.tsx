@@ -16,7 +16,7 @@ const INK = "#0E0E0E";
 const YELLOW = "#FFD701";
 const LINE = "#E6E6E6";
 const MUTED = "#71717A";
-const FORMAT_COLOR: Record<string, string> = { reel: "#E1306C", carousel: "#3B6FE0", photo: "#1F7A3A", story: "#9A5B05" };
+const FORMAT_COLOR: Record<string, string> = { reel: "#0E0E0E", carousel: "#3B6FE0", photo: "#1F7A3A", story: "#9A5B05" };
 const colorOf = (f: string) => FORMAT_COLOR[f.toLowerCase()] ?? MUTED;
 const dayKey = (d: Date) => d.toISOString().slice(0, 10);
 

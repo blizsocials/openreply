@@ -7,6 +7,8 @@ import { processStudyQueue } from "@/lib/growth/virality";
 import { refreshResults } from "@/lib/growth/results";
 import { refreshTrendPitches } from "@/lib/growth/trend-pitches";
 import { refreshMonthlyCampaigns } from "@/lib/growth/campaigns";
+import { refreshOpenings } from "@/lib/studio/openings";
+import { prepareMonths } from "@/lib/studio/planner";
 
 /** Growth-suite jobs run by the worker (see lib/growth/tick.ts). */
 export async function everyMinute() {
@@ -17,12 +19,17 @@ export async function everyMinute() {
   await flowsMinute(); // Telegram inbox, nudges, reminders, YouTube, Threads and LinkedIn automations
 }
 
+/** One job failing must not stop the ones after it. */
+const note = (job: string) => (e: unknown) => { console.error(`[${job}]`, e instanceof Error ? e.message : e); };
+
 export async function everyHour() {
-  await refreshAllCompetitors(); // each competitor at most once every 20 hours
-  await sendWeeklyPortalEmails(); // only acts on Mondays at 9 AM Lagos
-  await refreshProductionLibraries(); // each client's proof library once a day
-  await refreshBank(); // the cross-niche Hook Bank, 4 niches a day
-  await refreshResults(); // each client's real post results, once a day
-  await refreshTrendPitches(); // trends that fit each client's brand, once a day
+  await refreshAllCompetitors().catch(note("refreshAllCompetitors")); // each competitor at most once every 20 hours
+  await sendWeeklyPortalEmails().catch(note("sendWeeklyPortalEmails")); // only acts on Mondays at 9 AM Lagos
+  await refreshProductionLibraries().catch(note("refreshProductionLibraries")); // each client's proof library once a day
+  await refreshBank().catch(note("refreshBank")); // the cross-niche Hook Bank, 4 niches a day
+  await refreshResults().catch(note("refreshResults")); // each client's real post results, once a day
+  await refreshTrendPitches().catch(note("refreshTrendPitches")); // trends that fit each client's brand, once a day
   await refreshMonthlyCampaigns().catch(() => 0); // next month's campaign ideas, one client an hour from the 20th
+  await refreshOpenings().catch(() => null); // a few new openings a day for every client
+  await prepareMonths().catch(() => 0); // a private first draft of the month, one client an hour
 }

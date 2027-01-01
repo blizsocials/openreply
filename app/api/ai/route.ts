@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db/client";
 import { aiReady, generate } from "@/lib/growth/ai";
+import { askAssistant } from "@/lib/growth/ask";
 import { bad, ok, withWorkspace } from "@/lib/growth/http";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +15,11 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   return withWorkspace(async (ws) => {
     const b = await req.json();
+    if (b.tool === "ask") {
+      const question = String(b.question ?? "").trim().slice(0, 1500);
+      if (!question) return bad("Ask something first.");
+      return ok(await askAssistant(ws, question, (Array.isArray(b.history) ? (b.history as { me?: boolean; text?: string }[]) : []).map((h) => ({ me: !!h.me, text: String(h.text ?? "") }))));
+    }
     const acct = b.instagramAccountId ? await prisma.instagramAccount.findFirst({ where: { id: b.instagramAccountId, workspaceId: ws }, select: { id: true, username: true, name: true } }) : null;
 
     if (b.tool === "caption") {

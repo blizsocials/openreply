@@ -1,6 +1,7 @@
 import { createDMWorker } from "@/lib/queue/dm-worker";
 import { recordWorkerHeartbeat } from "@/lib/ops/worker-health";
 import { reconcileComments } from "@/lib/polling/comment-reconciler";
+import { sweepTaps } from "@/lib/polling/tap-sweep";
 import { attachPendingNextReels } from "@/lib/automation/attach-next-reel";
 import os from "node:os";
 import { finishPublishing, prepareUpcomingReels, publishDuePosts } from "@/lib/publishing/publish-due";
@@ -170,6 +171,10 @@ const growthTimer = setInterval(() => void growthTick(), 60_000);
 const telegramTimer = setInterval(() => void import("@/lib/flows/telegram").then((m) => m.telegramFast()).catch((e) => console.error("[Telegram automations]", e instanceof Error ? e.message : e)), 4_000);
 const pollTimer = setInterval(() => void poll(), POLL_INTERVAL_MS);
 
+// "I'm following, send it" taps and keyword DMs, read from the chats until Meta
+// sends them to us. Somebody is waiting with the chat open, so this is quick.
+const tapTimer = setInterval(() => void sweepTaps().then((r) => { if (r.taps || r.keywords) console.log("[Taps]", r); }).catch((e) => console.error("[Taps] failed:", e instanceof Error ? e.message : e)), 20_000);
+
 // Mercy, the AI sales agent for Instagram DMs: checks enabled accounts every minute.
 let mercyBusy = false;
 async function mercyTick() {
@@ -191,6 +196,7 @@ async function shutdown(signal: string) {
   console.log(`[DM Worker] ${signal} received, closing worker`);
   clearInterval(heartbeatTimer);
   clearInterval(pollTimer);
+  clearInterval(tapTimer);
   clearInterval(adsTimer);
   clearInterval(growthTimer);
   clearInterval(telegramTimer);

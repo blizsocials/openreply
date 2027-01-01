@@ -56,7 +56,8 @@ export async function portalData(token: string) {
     GROUP BY c.id, c.title, p.campaign_id ORDER BY entries DESC LIMIT 6`.catch(() => []);
   // The latest plan that has not ended yet: a week, or a whole month.
   const [plan] = await prisma.$queryRaw<{ id: string; week_of: Date; period: "week" | "month"; posts: { day: string; date: string; time?: string; format: string; hook: string; caption: string; visual: string }[]; client_status: string | null; client_note: string | null; post_feedback: Record<string, PlanFeedback> }[]>`
-    SELECT id, week_of, period, posts, client_status, client_note, post_feedback FROM growth.plans WHERE instagram_account_id=${acct.id}
+    SELECT id, week_of, period, posts, client_status, client_note, post_feedback FROM growth.plans p WHERE instagram_account_id=${acct.id}
+      AND NOT EXISTS (SELECT 1 FROM growth.campaigns c WHERE c.plan_id=p.id AND c.campaign->>'shared'='false')
       AND (CASE WHEN period='month' THEN (week_of + interval '1 month' - interval '1 day')::date ELSE week_of + 6 END) >= (now() AT TIME ZONE 'Africa/Lagos')::date
     ORDER BY created_at DESC LIMIT 1`.catch(() => []);
   // Only months the team has checked and approved reach the client.
@@ -97,7 +98,8 @@ export async function portalData(token: string) {
     leads: recentLeads.map((l) => ({ name: l.name || (l.instagramUsername ? `@${l.instagramUsername}` : "New contact"), source: l.source, at: l.createdAt, hasEmail: !!l.email, hasPhone: !!l.phone })),
     email: emailCamps,
     rewards,
-    plan: plan ?? null,
+    // The client reads the post, not the team's reasons, scripts or notes behind it.
+    plan: plan ? { ...plan, posts: plan.posts.map((p) => ({ day: p.day, date: p.date, time: p.time, format: p.format, hook: p.hook, caption: p.caption, visual: p.visual })) } : null,
     months,
     goals: await goalReport(acct.workspaceId, acct.id).catch(() => null),
     goalsElapsed: monthElapsed(currentMonth()),

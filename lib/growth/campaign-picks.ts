@@ -274,3 +274,6 @@ export const STRATEGIST_PICKS: StrategistPick[] = [
     },
   },
 ];
+
+/** Strategist picks written for this account and month. */
+export const picksFor = (acc: { username: string; name: string | null }, month: string) => STRATEGIST_PICKS.filter((p) => p.month === month && (p.match.test(acc.username) || (acc.name ? p.match.test(acc.name) : false)));

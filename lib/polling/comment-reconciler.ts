@@ -47,8 +47,27 @@ const LOOKBACK_HOURS = Number(process.env.COMMENT_POLL_LOOKBACK_HOURS ?? 72);
 // Hard cap on how many new comments a single campaign can enqueue per sweep, so
 // a viral post drains gradually instead of bursting into the comment API.
 const MAX_NEW_PER_SWEEP = Number(process.env.COMMENT_POLL_MAX_PER_SWEEP ?? 30);
-// For "any post" campaigns, how many recent posts to scan.
-const RECENT_MEDIA_LIMIT = 6;
+// For "any post" campaigns. The list of posts carries each one's comment count,
+// so the last 30 posts can be watched with one question and only those whose
+// count moved are opened. It used to be the newest 6, which for somebody who
+// posts three times a day is two days: a Reel that took off later got no answers.
+const RECENT_MEDIA_LIMIT = 30;
+/** A post is read again for this long after its count moves, so a reply that failed is retried. */
+const WARM_MS = 30 * 60_000;
+/** The newest few are opened this often whatever the count says, in case it lags. */
+const ANYWAY_MS = 8 * 60_000;
+const counts = new Map<string, { n: number; warmUntil: number; readAt: number }>();
+/** Which of these posts are worth opening now. Newest first in, newest first out. */
+export function worthReading(media: { id: string; comments_count?: number }[], now: number): string[] {
+  return media.filter((m, i) => {
+    const was = counts.get(m.id), n = m.comments_count;
+    const moved = n === undefined || (was ? n !== was.n : n > 0);
+    const warmUntil = moved ? now + WARM_MS : was?.warmUntil ?? 0;
+    const read = now < warmUntil || (i < 6 && now - (was?.readAt ?? 0) >= ANYWAY_MS);
+    counts.set(m.id, { n: n ?? 0, warmUntil, readAt: read ? now : was?.readAt ?? 0 });
+    return read;
+  }).map((m) => m.id);
+}
 
 interface SweepStat {
   campaign: string;
@@ -135,11 +154,12 @@ export async function reconcileComments(options: { backoff?: boolean } = {}): Pr
 
 /*
  * Quiet-account back-off. An account with no new comments is swept less often:
- * every 90 s while active, then 3, 6 and at most 6 minutes apart when quiet. Any
+ * every 90 s while active, then at most 3 minutes apart when quiet. Any
  * new comment snaps it back to every sweep. Webhooks, once the Meta app is
  * published, deliver comments instantly; this sweep is the safety net.
  */
-const QUIET_STEPS = [1, 2, 4, 4]; // sweeps to skip after 0, 1, 2, 3+ quiet passes
+// A quiet account now costs one question a pass, so nobody waits more than about 3 minutes.
+const QUIET_STEPS = [1, 1, 2, 2]; // sweeps to skip after 0, 1, 2, 3+ quiet passes
 const accountState = new Map<string, { quiet: number; lastNewest: number; nextAt: number }>();
 const sweepDueCache = new Map<string, boolean>();
 const newestSeen = new Map<string, number>();
@@ -158,7 +178,7 @@ function settleAccount(accountId: string, newest: number, now: number) {
   accountState.set(accountId, s);
   newestSeen.delete(accountId);
 }
-export function __resetSweepState() { accountState.clear(); sweepDueCache.clear(); newestSeen.clear(); }
+export function __resetSweepState() { counts.clear(); accountState.clear(); sweepDueCache.clear(); newestSeen.clear(); }
 
 async function sweepCampaign({
   automation,
@@ -229,7 +249,7 @@ async function sweepCampaign({
       const ctx = accessToken;
       let feed = mediaCache.get(account.id);
       if (!feed) {
-        feed = getUserMedia({ context: ctx, limit: RECENT_MEDIA_LIMIT }).then((media) => media.map((m) => m.id));
+        feed = getUserMedia({ context: ctx, limit: RECENT_MEDIA_LIMIT }).then((media) => worthReading(media, Date.now()));
         mediaCache.set(account.id, feed);
         feed.catch(() => mediaCache.delete(account.id));
       }

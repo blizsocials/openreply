@@ -215,7 +215,7 @@ export async function refreshMonthlyCampaigns(now = new Date()): Promise<number>
   const monthKey = nextMonthKey(now);
   const [due] = await prisma.$queryRaw<{ workspace_id: string; id: string; username: string; name: string | null }[]>`
     SELECT v.workspace_id, a.id, a.username, a.name FROM growth.voices v JOIN public."InstagramAccount" a ON a.id = v.instagram_account_id
-    WHERE NOT EXISTS (SELECT 1 FROM growth.campaigns c WHERE c.instagram_account_id = a.id AND c.month = ${`${monthKey}-01`}::date)
+    WHERE NOT EXISTS (SELECT 1 FROM growth.campaigns c WHERE c.instagram_account_id = a.id AND c.month = ${`${monthKey}-01`}::date AND COALESCE(c.campaign->>'kind','') <> 'strategy')
     ORDER BY v.updated_at DESC LIMIT 1`;
   if (!due) return 0;
   await suggestCampaigns(due.workspace_id, due, monthKey, "", { bulk: false }).catch(async () => {

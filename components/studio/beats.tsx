@@ -1,0 +1,5 @@
+import type { Script } from "@/lib/growth/production";
+
+/** A video script, second by second: what to say, what is on screen, what to film. */
+export const Beats = ({ script }: { script: Script }) => <ol className="mt-4">{script.beats.map((b, i) => <li key={i} className="grid grid-cols-[52px_1fr] gap-3 border-t border-[#EEE] py-3.5"><span className="pt-0.5 text-[13px] tabular-nums text-[#666]">{b.time}</span><div><p className={`text-[15px] font-medium leading-snug ${i === script.peakBeat ? "w-fit bg-[#FFF0A3] px-1" : ""}`}>{b.spoken}</p>{b.onScreen && <p className="mt-1.5 text-[13.5px] leading-snug"><span className="text-[#666]">On screen</span> {b.onScreen}</p>}<p className="mt-1 text-[13.5px] leading-snug"><span className="text-[#666]">Shot</span> {b.visual}</p></div></li>)}</ol>;
+export const scriptText = (s: Script) => [s.title, "", ...s.beats.map((b) => `${b.time}  ${b.spoken}\nOn screen: ${b.onScreen}\nShot: ${b.visual}\n`), s.caption ? `Caption: ${s.caption}` : ""].join("\n").trim();

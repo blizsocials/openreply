@@ -75,50 +75,58 @@ export function planPostToDraft(p: PlanPost, period: PlanPeriod): PlanDraft | nu
   };
 }
 
+type Kept = PlanPost & { written?: boolean; postId?: string; draftId?: string };
+type Feedback = { reaction?: string; note?: string };
+const SOON = 10 * 60_000;
+
+/** One planned post becomes one draft, and the plan remembers which. */
+async function makeDraft(ws: string, plan: { id: string; instagram_account_id: string; period: PlanPeriod }, index: number, p: Kept, fb: Feedback | undefined, approved: boolean): Promise<string | null> {
+  const d = planPostToDraft(p, plan.period);
+  if (!d || p.written === false || p.postId || d.scheduledAt.getTime() < Date.now() + SOON) return null;
+  // The client's note on this one post travels with it, and it is not marked approved.
+  const clientNote = fb?.reaction === "change" && fb.note ? fb.note.trim() : "";
+  if (clientNote) d.teamNote = `Client asked: ${clientNote}. ${d.teamNote}`.slice(0, 1000);
+  const post = await prisma.scheduledPost.create({
+    data: {
+      workspaceId: ws, instagramAccountId: plan.instagram_account_id, caption: d.caption, mediaAssetIds: [], platforms: ["instagram"], socialConnectionIds: [],
+      mediaKind: d.mediaKind, scheduledAt: d.scheduledAt, status: "DRAFT", tags: d.tags, teamNote: d.teamNote, planId: plan.id,
+      ...(d.story ? { platformSettings: { instagram: { format: "STORY" } } } : {}),
+    } as never,
+  });
+  await prisma.$executeRaw`UPDATE growth.plans SET posts=jsonb_set(posts, ARRAY[${String(index)},'postId']::text[], to_jsonb(${post.id}::text)) WHERE id=${plan.id}::uuid AND jsonb_array_length(posts) > ${index}`;
+  // Ties the script's opening to the post, so results know which kind of opening it was.
+  if (p.draftId) await prisma.$executeRaw`UPDATE growth.hook_drafts SET scheduled_post_id=${post.id} WHERE id=${p.draftId}::uuid AND workspace_id=${ws}`.catch(() => 0);
+  if (clientNote) await prisma.postApproval.create({ data: { workspaceId: ws, scheduledPostId: post.id, status: "CHANGES", note: clientNote, decidedAt: new Date() } }).catch(() => null);
+  else if (approved) await prisma.postApproval.create({ data: { workspaceId: ws, scheduledPostId: post.id, status: "APPROVED", note: `Approved with the ${plan.period === "month" ? "monthly" : "weekly"} plan${fb?.reaction === "like" ? " (the client liked this one)" : ""}`, decidedAt: new Date() } }).catch(() => null);
+  return post.id;
+}
+
 /**
  * Adds a plan's posts to Schedule as drafts, once. `approved` marks each
  * post as approved by the client (they approved the whole plan), so the
  * portal does not ask them about each post again.
  */
 export async function draftsFromPlan(workspaceId: string, planId: string, opts: { approved: boolean }): Promise<{ created: number; skipped: number; already: boolean }> {
-  const [plan] = await prisma.$queryRaw<{ instagram_account_id: string; posts: PlanPost[]; period: PlanPeriod; post_feedback: Record<string, { reaction?: string; note?: string }> | null }[]>`
+  const [plan] = await prisma.$queryRaw<{ id: string; instagram_account_id: string; posts: Kept[]; period: PlanPeriod; post_feedback: Record<string, Feedback> | null }[]>`
     UPDATE growth.plans SET drafted_at=now() WHERE id=${planId}::uuid AND workspace_id=${workspaceId} AND drafted_at IS NULL
-    RETURNING instagram_account_id, posts, period, post_feedback`;
+    RETURNING id::text, instagram_account_id, posts, period, post_feedback`;
   if (!plan) return { created: 0, skipped: 0, already: true };
-  const soon = Date.now() + 10 * 60_000;
-  let created = 0;
-  let skipped = 0;
-  const posts = Array.isArray(plan.posts) ? plan.posts : [];
-  for (const [i, p] of posts.entries()) {
-    const d = planPostToDraft(p, plan.period);
-    if (!d || d.scheduledAt.getTime() < soon) { skipped++; continue; }
-    // The client's note on this one post travels with it, and it is not marked approved.
-    const fb = plan.post_feedback?.[String(i)];
-    const clientNote = fb?.reaction === "change" && fb.note ? fb.note.trim() : "";
-    if (clientNote) d.teamNote = `Client asked: ${clientNote}. ${d.teamNote}`.slice(0, 1000);
-    const post = await prisma.scheduledPost.create({
-      data: {
-        workspaceId,
-        instagramAccountId: plan.instagram_account_id,
-        caption: d.caption,
-        mediaAssetIds: [],
-        platforms: ["instagram"],
-        socialConnectionIds: [],
-        mediaKind: d.mediaKind,
-        scheduledAt: d.scheduledAt,
-        status: "DRAFT",
-        tags: d.tags,
-        teamNote: d.teamNote,
-        planId,
-        ...(d.story ? { platformSettings: { instagram: { format: "STORY" } } } : {}),
-      } as never,
-    });
-    if (clientNote) {
-      await prisma.postApproval.create({ data: { workspaceId, scheduledPostId: post.id, status: "CHANGES", note: clientNote, decidedAt: new Date() } }).catch(() => null);
-    } else if (opts.approved) {
-      await prisma.postApproval.create({ data: { workspaceId, scheduledPostId: post.id, status: "APPROVED", note: `Approved with the ${plan.period === "month" ? "monthly" : "weekly"} plan${fb?.reaction === "like" ? " (the client liked this one)" : ""}`, decidedAt: new Date() } }).catch(() => null);
-    }
-    created++;
+  let created = 0, skipped = 0;
+  for (const [i, p] of (Array.isArray(plan.posts) ? plan.posts : []).entries()) {
+    if (p.postId) continue; // already there, added on its own earlier
+    if (await makeDraft(workspaceId, plan, i, p, plan.post_feedback?.[String(i)], opts.approved)) created++; else skipped++;
   }
   return { created, skipped, already: false };
+}
+
+/** One post on its own, before or after the rest of the plan. */
+export async function draftOne(workspaceId: string, planId: string, index: number): Promise<string> {
+  const [plan] = await prisma.$queryRaw<{ id: string; instagram_account_id: string; posts: Kept[]; period: PlanPeriod; client_status: string | null; post_feedback: Record<string, Feedback> | null }[]>`SELECT id::text, instagram_account_id, posts, period, client_status, post_feedback FROM growth.plans WHERE id=${planId}::uuid AND workspace_id=${workspaceId}`;
+  const p = plan?.posts[index];
+  if (!p) throw new Error("That post is no longer in the plan.");
+  if (p.postId) return p.postId;
+  if (p.written === false) throw new Error("Write this post first.");
+  const id = await makeDraft(workspaceId, plan, index, p, plan.post_feedback?.[String(index)], plan.client_status === "approved");
+  if (!id) throw new Error("Its time has already passed. Move it to a later day first.");
+  return id;
 }

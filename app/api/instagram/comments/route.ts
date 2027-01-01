@@ -25,9 +25,13 @@ export async function GET(request: NextRequest) {
     const context = await createInstagramContext(account);
     const media = await getUserMedia({ context, limit: 8 });
     const since = Date.now() - 30 * 86_400_000;
+    // What Instagram says is there, beside what it lets us read, so a silent gap can be seen.
+    const seen = { counted: media.reduce((t, m) => t + (m.comments_count ?? 0), 0), read: 0, ours: 0, refused: "" };
     const lists = await Promise.all(
       media.map(async (m) => {
-        const rows = await getRecentMediaComments({ context, mediaId: m.id, sinceMs: since, max: 40 }).catch(() => []);
+        const rows = await getRecentMediaComments({ context, mediaId: m.id, sinceMs: since, max: 40 }).catch((e: unknown) => { seen.refused ||= e instanceof Error ? e.message.slice(0, 200) : "refused"; return []; });
+        seen.read += rows.length;
+        seen.ours += rows.filter((c) => c.from?.id === account.instagramId).length;
         return rows
           .filter((c) => c.from?.id !== account.instagramId)
           .map<InboxComment>((c) => ({
@@ -41,7 +45,7 @@ export async function GET(request: NextRequest) {
       })
     );
     const comments = lists.flat().sort((a, b) => b.timestamp.localeCompare(a.timestamp));
-    return NextResponse.json({ success: true, data: { comments } });
+    return NextResponse.json({ success: true, data: { comments, seen } });
   } catch (err) {
     return NextResponse.json({ success: false, error: err instanceof Error ? err.message : "Failed to load comments" }, { status: 500 });
   }

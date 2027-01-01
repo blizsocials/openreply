@@ -688,7 +688,7 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
         const promptText = renderMessageWithoutLink({
           message:
             automation.followPromptMessage ||
-            "Quick one before I send your link: please follow this page so you don't miss what's next. Tap the button once you're following and it's yours 💛",
+            "It is ready for you 💛 I send it to people who follow this page. Already following? Just tap the button. If not, follow first, then tap it and it comes straight away.",
           commenterName,
         });
         await sendPrivateReplyWithButton({
@@ -1065,7 +1065,7 @@ async function processPostback(job: Job<ProcessPostbackJob>): Promise<void> {
       const promptText = renderMessageWithoutLink({
         message:
           automation.followPromptMessage ||
-          "Quick one before I send your link: please follow this page so you don't miss what's next. Tap the button once you're following and it's yours 💛",
+          "It is ready for you 💛 I send it to people who follow this page. Already following? Just tap the button. If not, follow first, then tap it and it comes straight away.",
         commenterName,
       });
       try {
@@ -1453,7 +1453,7 @@ async function processMessage(job: Job<ProcessMessageJob>): Promise<void> {
         const promptText = renderMessageWithoutLink({
           message:
             automation.followPromptMessage ||
-            "Almost there! Follow me and tap the button below to grab your link 💛",
+            "It is ready for you 💛 I send it to people who follow this page. Already following? Just tap the button. If not, follow first, then tap it and it comes straight away.",
           commenterName,
         });
         await sendDirectMessageWithButton({
