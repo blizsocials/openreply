@@ -13,7 +13,7 @@ import { COMMON_ZONES, LAGOS, relativeToLagos, zoneName } from "@/lib/schedule/t
 import { whatsWorking } from "@/lib/schedule/insights";
 import { shortNumber } from "@/components/schedule/calendar";
 import PostSheet, { postLinks } from "@/components/schedule/post-sheet";
-import { addDays, POSTABLE, postPlatforms, sameDay, startOfWeek, STATUS, timeLabel, type Account, type BestSlot, type Channel, type Post } from "@/components/schedule/types";
+import { addDays, POSTABLE, postPlatforms, sameDay, startOfWeek, STATUS, STATUS_BAR, timeLabel, type Account, type BestSlot, type Channel, type Post } from "@/components/schedule/types";
 import type { SchedulePlatform } from "@/lib/schedule/media-fit";
 import { groupScheduleClients, type ClientLink } from "@/lib/schedule/client-groups";
 
@@ -488,6 +488,7 @@ export default function SchedulePage() {
                 <p className="px-1 pb-1 text-[12px] leading-relaxed text-[#5F5F5F]">Posts you start save here as drafts until they are scheduled.</p>
               )}
             </section>
+            <div aria-label="What the colours mean" className="flex flex-wrap gap-x-3.5 gap-y-1.5 px-1.5 text-[12.5px] text-[#555]">{(["SCHEDULED", "PUBLISHED", "FAILED", "DRAFT"] as const).map((k) => <span key={k} className="flex items-center gap-1.5"><i aria-hidden className="h-[7px] w-[7px] rounded-full" style={{ background: STATUS_BAR[k] }} />{k === "FAILED" ? "Not posted" : STATUS[k].label}</span>)}</div>
             {!allClients && <WorkingPanel working={working} onTag={(t) => setTagFilter(t)} />}
           </aside>}
 
