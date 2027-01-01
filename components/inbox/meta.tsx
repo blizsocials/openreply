@@ -23,10 +23,11 @@ type Filter = "all" | "waiting" | "priority" | "follow" | "mine" | "ig" | "fb" |
 
 function friendly(raw: string): string {
   if (/validating access token|session has been invalidated/i.test(raw)) return "Signed out. Open Clients and press Sign in again.";
+  if (/advanced access/i.test(raw)) return "Meta has not approved our app for these messages yet. Answer them in the Instagram app for now.";
   if (/administrator, editor, or moderator|Two Factor/i.test(raw)) return "Meta is blocking this client. Your Facebook profile needs full control of their Page, with two-factor turned on. Then open Clients and sign in again.";
   if (/disabled access to Instagram/i.test(raw)) return "Message access is switched off in their Instagram app. Settings, Messages and story replies, Message controls, Connected tools, then allow access to messages.";
   if (/pages_messaging|pages_read_user_content|pages_manage_engagement|permission|\(#10\)|\(#200\)/i.test(raw)) return "Facebook needs one more permission. Open Clients, sign in again and tick everything.";
-  if (/timeout|aborted|Failed to load/i.test(raw)) return "Very slow to answer. We keep trying by ourselves.";
+  if (/timeout|aborted|Failed to load|unknown error/i.test(raw)) return "Meta is not answering for this client. Use the Instagram or Facebook app for now. We try again every half hour.";
   return raw;
 }
 function readLocal<T>(key: string, fallback: T): T { try { const v = window.localStorage.getItem(key); return v ? (JSON.parse(v) as T) : fallback; } catch { return fallback; } }
@@ -99,6 +100,8 @@ export default function MetaInbox() {
   const inScope = useMemo(() => (scope === "all" ? accounts.filter((a) => !mine.length || mine.includes(a.id)) : accounts.filter((a) => a.id === scope)).map((a) => a.id), [scope, accounts, mine]);
   const scopeKey = inScope.join(",");
   const running = useRef(new Set<string>());
+  /** Lists Meta never finished. Asking again every two minutes only slows down everyone else. */
+  const resting = useRef<Record<string, number>>({});
 
   const loadOne = useCallback(async (account: string) => {
     // A client that is still answering is not asked again on top.
@@ -107,10 +110,13 @@ export default function MetaInbox() {
     setBusy((b) => ({ ...b, [account]: true }));
     const q = `instagramAccountId=${account}`;
     const put = async (src: Source, url: string, read: (data: { conversations?: Conv[]; comments?: Comment[] }) => Thread[]) => {
+      const rest = `${account}:${src}`;
+      if ((resting.current[rest] ?? 0) > Date.now()) return;
       const ask = () => inTurn(() => getJson(url)).catch(() => ({ success: false, error: "timeout" }));
       let p = await ask();
       // A crowded moment can be refused. Wait a little and ask once more before worrying anyone.
       if (!p.success && /unauthorized|too many|connection/i.test(p.error ?? "")) { await new Promise((r) => setTimeout(r, 3000)); p = await ask(); }
+      if (!p.success && /timeout|aborted|unknown error/i.test(p.error ?? "")) resting.current[rest] = Date.now() + 30 * 60_000;
       if (p.success) setBoxes((b) => ({ ...b, [account]: { ...b[account], [src]: read(p.data ?? {}) } }));
       setErrs((e) => { const mineErrs = { ...e[account] }; if (p.success) delete mineErrs[src]; else mineErrs[src] = p.error ?? "Failed to load"; return { ...e, [account]: mineErrs }; });
     };

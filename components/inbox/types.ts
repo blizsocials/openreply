@@ -1,6 +1,6 @@
 import type { Media } from "@/components/inbox/parts";
 
-export type Platform = "ig" | "fb" | "wa";
+export type Platform = "ig" | "fb" | "wa" | "tg" | "li";
 export type Source = "ig" | "fb" | "igc" | "fbc";
 export type Thread = {
   /** "<source>:<id>", the same key the team's notes and labels are saved under. */
@@ -30,7 +30,7 @@ export const LABELS = ["Lead", "Order", "Question", "Complaint", "Collab"];
 export const bare = (name: string) => name.replace(/^@/, "");
 /** A friendly first name when we have one, otherwise nothing, so nobody is greeted as "tolu.beauty_99". */
 export const firstName = (t: Thread, c?: Contact | null) => {
-  const n = (c?.name || (t.platform !== "ig" && t.name !== "Facebook user" ? t.name : "")).trim().split(/\s+/)[0] ?? "";
+  const n = (c?.name || (t.platform !== "ig" && !["Facebook user", "A LinkedIn member", "Private chat"].includes(t.name) ? t.name : "")).trim().split(/\s+/)[0] ?? "";
   return /^[\p{L}'-]{2,}$/u.test(n) ? n : "";
 };
 export const fill = (text: string, name: string) => name ? text.replace(/\{name\}/gi, name) : text.replace(/[ ,]*\{name\}/gi, "");

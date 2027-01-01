@@ -15,8 +15,8 @@ export const maxDuration = 60;
 export async function GET() {
   return withWorkspace(async (ws) => {
     const [liConns, tgConns] = await Promise.all([
-      prisma.socialConnection.findMany({ where: { workspaceId: ws, platform: "linkedin" }, select: { id: true, name: true, externalId: true } }),
-      prisma.socialConnection.findMany({ where: { workspaceId: ws, platform: "telegram" }, select: { id: true, name: true } }),
+      prisma.socialConnection.findMany({ where: { workspaceId: ws, platform: "linkedin" }, select: { id: true, name: true, externalId: true, instagramAccountId: true } }),
+      prisma.socialConnection.findMany({ where: { workspaceId: ws, platform: "telegram" }, select: { id: true, name: true, instagramAccountId: true } }),
     ]);
     const since = new Date(Date.now() - 30 * 86_400_000);
     const published = liConns.length
@@ -34,7 +34,7 @@ export async function GET() {
           withComments.push({ postId: p.id, urn, caption: p.caption.slice(0, 160), publishedAt: p.publishedAt, comments });
         }
       } catch (e) { error = e instanceof Error ? e.message : "LinkedIn is not reachable"; }
-      linkedin.push({ connectionId: c.id, page: c.name, posts: withComments, error });
+      linkedin.push({ connectionId: c.id, page: c.name, client: c.instagramAccountId, posts: withComments, error });
     }
     const messages = tgConns.length
       ? await prisma.$queryRaw<{ id: bigint; connection_id: string; chat_id: string; chat_title: string; chat_type: string; message_id: bigint; reply_to: bigint | null; from_name: string; from_username: string; text: string; direction: string; sent_at: Date }[]>`
@@ -47,7 +47,7 @@ export async function GET() {
     return ok({
       linkedin,
       telegram: {
-        connections: tgConns.map((c) => ({ ...c, error: status.find((s) => s.connection_id === c.id)?.last_error || null, checkedAt: status.find((s) => s.connection_id === c.id)?.checked_at ?? null })),
+        connections: tgConns.map((c) => ({ id: c.id, name: c.name, client: c.instagramAccountId, error: status.find((s) => s.connection_id === c.id)?.last_error || null, checkedAt: status.find((s) => s.connection_id === c.id)?.checked_at ?? null })),
         messages: messages.map((m) => ({ ...m, id: Number(m.id), message_id: Number(m.message_id), reply_to: m.reply_to == null ? null : Number(m.reply_to) })),
       },
     });

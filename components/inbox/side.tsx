@@ -10,7 +10,7 @@ export type Known = { contact: Contact | null; activity: { id: string; summary: 
 
 export function Lead({ t, messages, known, onSaved, close }: { t: Thread; messages: Msg[]; known: Known | null; onSaved: (c: Contact, labels: string[], board: boolean | null) => void; close: () => void }) {
   const c = known?.contact, theirs = messages.filter((m) => !m.fromMe).map((m) => m.text), seen = found(t.kind === "comment" ? [t.preview] : theirs);
-  const [name, setName] = useState(c?.name && c.name !== bare(t.name) ? c.name : t.platform !== "ig" && !/^\+?\d+$/.test(t.name) ? bare(t.name) : "");
+  const [name, setName] = useState(c?.name && c.name !== bare(t.name) ? c.name : t.platform !== "ig" && t.name !== "A LinkedIn member" && !/^\+?\d+$/.test(t.name) ? bare(t.name) : "");
   const [phone, setPhone] = useState(c?.phone ?? (t.platform === "wa" ? `+${t.contactId}` : seen.phone));
   const [email, setEmail] = useState(c?.email ?? seen.email);
   const [wants, setWants] = useState(() => (t.kind === "comment" ? t.preview : [...theirs].reverse().find((x) => x.trim().split(/\s+/).length > 3) ?? "").slice(0, 300));
@@ -41,7 +41,7 @@ export function About({ t, st, known, client, now, team, me, onLead, save }: { t
   const c = known?.contact, lead = c?.tags.includes("lead"), labels = st?.labels ?? [];
   return <>
     <Who name={t.name} size={68} /><h3>{c?.name && c.name !== bare(t.name) ? c.name : bare(t.name)}</h3>
-    <p className="fx-s fx-g">Talking to {t.platform === "wa" ? client : `@${client}`}</p>
+    <p className="fx-s fx-g">Talking to {t.platform === "ig" || t.platform === "fb" ? `@${client}` : client}</p>
     {t.platform === "wa" && <a className="fx-s ib-prof" href={`tel:+${t.contactId}`}>+{t.contactId}</a>}
     {t.platform === "ig" && <a className="fx-s ib-prof" href={`https://instagram.com/${encodeURIComponent(bare(t.name))}`} target="_blank" rel="noopener noreferrer"><Ico n="out" size={14} />See their profile</a>}
     {lead ? <div className="ib-lead"><b>{c!.tags.includes("hot lead") ? "Lead, ready to buy" : "Lead"}</b>
