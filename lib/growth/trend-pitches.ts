@@ -175,9 +175,9 @@ export async function ideasForMoment(ws: string, accountId: string, momentId: st
   const raw = await generate(`You are a creative strategist at a Lagos agency. ${moment.name} is on ${moment.date} in Nigeria.
 Client: @${account.username}${account.name ? ` (${account.name})` : ""}${settings.niche ? `, ${settings.niche}` : ""}
 Brand voice: ${JSON.stringify(voice ?? {}).slice(0, 4000)}
-Give 3 post ideas for that day. They must be clearly about this client's own business and customers, not a greeting card with a logo. Make them different from each other: one quick to design, one short video a phone can film, one that invites comments or saves. If the day is religious or solemn, be respectful and do not sell. Never invent prices, offers, results, quotes or facts; put [brackets] where the client must fill something in.
+Give 3 post ideas for that day. Every idea must pass two tests. First, somebody who sees only the post can tell it is for this day: the day's own people, feelings, habits or jokes are the heart of it, not a word added to an ordinary post. Second, it could only come from this client: it uses something real about what they do or who they serve. A greeting card with a logo fails, and so does a normal service post. Make them different from each other: one quick to design, one short video a phone can film, one that invites comments or saves. If the day is religious or solemn, be respectful and do not sell. Never invent prices, offers, results, quotes or facts; put [brackets] where the client must fill something in.
 For each give: title (under 60 characters), why it suits this client (one plain sentence), idea (what to film or design, 1 or 2 sentences), caption (in the brand's voice).
-Reply with JSON only: {"ideas":[{"title":string,"why":string,"idea":string,"caption":string}]}`, { json: true, temperature: 0.8, timeoutMs: 40000, deadlineMs: 50000 });
+Reply with JSON only: {"ideas":[{"title":string,"why":string,"idea":string,"caption":string}]}`, { json: true, temperature: 0.9, fast: true, timeoutMs: 25000, deadlineMs: 50000 });
   let ideas: { title?: string; why?: string; idea?: string; caption?: string }[] = [];
   try { ideas = (JSON.parse(raw) as { ideas?: typeof ideas }).ideas ?? []; } catch { /* handled below */ }
   const good = ideas.filter((x) => x?.title && x.idea).slice(0, 3);

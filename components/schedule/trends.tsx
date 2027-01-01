@@ -34,8 +34,8 @@ export function trendPay(posts: Post[]): { times: number; n: number } | null {
 }
 
 export default function Trends({ clients, only, posts, onCount, onDrafted }: { /** Clients with Instagram. */ clients: ClientGroup[]; /** Set while one client is open. */ only: ClientGroup | null; posts: Post[]; onCount?: (n: number) => void; onDrafted: () => void }) {
-  const [pick, setPick] = useState("");
-  const key = only?.account?.id ?? pick;
+  const key = only?.account?.id ?? "";
+  const [allDays, setAllDays] = useState(false);
   const [pitches, setPitches] = useState<Pitch[] | null>(null);
   const [now, setNow] = useState<Now | null>(null);
   const [clock] = useState(() => Date.now());
@@ -50,7 +50,7 @@ export default function Trends({ clients, only, posts, onCount, onDrafted }: { /
   useEffect(() => { queueMicrotask(() => void load()); }, [load]);
   useEffect(() => { fetch("/api/trends?view=now").then((r) => r.json()).then((p) => setNow(p.success ? p.data : { moments: [], searches: [], voices: [] })).catch(() => setNow({ moments: [], searches: [], voices: [] })); }, []);
 
-  const shown = (pitches ?? []).filter((p) => !key || p.instagram_account_id === key), pay = useMemo(() => trendPay(posts.filter((p) => !key || p.instagramAccountId === key)), [posts, key]);
+  const shown = [...(pitches ?? [])].sort((a, b) => Number(b.status === "new") - Number(a.status === "new") || b.created_at.localeCompare(a.created_at)), pay = useMemo(() => trendPay(posts.filter((p) => !key || p.instagramAccountId === key)), [posts, key]);
 
   async function act(action: string, body: Record<string, unknown>, done: string | ((d: { found?: number }) => string), tag = action) {
     setBusy(tag); setSay(null); setAsking(null);
@@ -65,32 +65,32 @@ export default function Trends({ clients, only, posts, onCount, onDrafted }: { /
   }
   /** Runs for the client in view, or asks which one first. */
   const forClient = (title: string, sub: string, go: (client: string) => void) => (key ? go(key) : setAsking({ title, sub, go }));
-  const show = (client: string) => { if (!only) setPick(client); };
-  const ideas = (m: Moment) => forClient(m.name, "Whose ideas do you want?", (c) => { show(c); void act("moment", { client: c, moment: m.id }, `Three ideas for ${m.name}, for ${nameOf(c)}.`, `moment:${m.id}`); });
-  const check = (s: Search) => forClient(s.term, "Check it against whose brand?", (c) => { show(c); void act("add", { client: c, title: s.term, url: s.url, note: s.headline }, `It fits ${nameOf(c)}. Added to their ideas.`, `search:${s.id}`); });
-  const scan = () => forClient("Find trends now", "For which client?", (c) => { show(c); void act("scan", { client: c }, (d) => (d.found ? `${d.found} new for ${nameOf(c)}.` : `Nothing new fits ${nameOf(c)} right now.`)); });
+  const ideas = (m: Moment) => forClient(m.name, "Whose ideas do you want?", (c) => { void act("moment", { client: c, moment: m.id }, `Three ideas for ${m.name}, for ${nameOf(c)}.`, `moment:${m.id}`); });
+  const check = (s: Search) => forClient(s.term, "Check it against whose brand?", (c) => { void act("add", { client: c, title: s.term, url: s.url, note: s.headline }, `It fits ${nameOf(c)}. Added to their ideas.`, `search:${s.id}`); });
+  const scan = () => forClient("Find trends now", "For which client?", (c) => { void act("scan", { client: c }, (d) => (d.found ? `${d.found} new for ${nameOf(c)}.` : `Nothing new fits ${nameOf(c)} right now.`)); });
   const field = "h-11 w-full rounded-xl border border-[#DADADA] px-3 text-[14px] outline-none focus:border-[#0E0E0E]";
 
   return <div className="flex flex-col gap-6">
-    <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-      {!only && <div className="-mx-4 flex min-w-0 flex-1 gap-2 overflow-x-auto px-4 [scrollbar-width:none] lg:mx-0 lg:px-0" role="group" aria-label="Whose ideas">{[{ id: "", label: "Everyone" }, ...clients.map((c) => ({ id: c.account!.id, label: c.label }))].map((c) => <button key={c.id} type="button" aria-pressed={pick === c.id} onClick={() => { setPick(c.id); setSay(null); }} className={`h-10 shrink-0 rounded-full px-4 text-[13.5px] font-medium ${pick === c.id ? "bg-[#0E0E0E] text-white" : "border border-border bg-white hover:bg-surface-hover"}`}>{c.label}</button>)}</div>}
-      <div className={`flex shrink-0 gap-2 ${only ? "" : "lg:ml-auto"}`}><button type="button" onClick={() => setAdding(!adding)} aria-expanded={adding} className={`${btn} border border-[#DADADA] bg-white hover:border-[#0E0E0E] max-lg:flex-1`}>Add one I saw</button><button type="button" disabled={!!busy} onClick={scan} className={`${btn} bg-[#0E0E0E] text-white max-lg:flex-1`}>{busy === "scan" ? "Looking" : "Find trends now"}</button></div>
+    <div className="flex items-center gap-3">
+      <h2 className="text-[18px] font-semibold max-lg:sr-only">Reasons to post</h2>
+      <div className="flex gap-2 max-lg:w-full lg:ml-auto"><button type="button" onClick={() => setAdding(!adding)} aria-expanded={adding} className={`${btn} border border-[#DADADA] bg-white hover:border-[#0E0E0E] max-lg:flex-1`}>Add one I saw</button><button type="button" disabled={!!busy} onClick={scan} className={`${btn} bg-[#0E0E0E] text-white max-lg:flex-1`}>{busy === "scan" ? "Looking" : "Find trends now"}</button></div>
     </div>
 
-    {adding && <form className="grid gap-2.5 rounded-2xl border border-border bg-white p-4 lg:grid-cols-[1.4fr_1fr_1fr_auto]" onSubmit={(e) => { e.preventDefault(); const f = form; forClient("Add this trend", "Check it against whose brand?", (c) => { show(c); void act("add", { client: c, ...f }, `It fits ${nameOf(c)}. Added.`).then((ok) => { if (ok) { setAdding(false); setForm({ title: "", url: "", note: "" }); } }); }); }}>
+    {adding && <form className="grid gap-2.5 rounded-2xl border border-border bg-white p-4 lg:grid-cols-[1.4fr_1fr_1fr_auto]" onSubmit={(e) => { e.preventDefault(); const f = form; forClient("Add this trend", "Check it against whose brand?", (c) => { void act("add", { client: c, ...f }, `It fits ${nameOf(c)}. Added.`).then((ok) => { if (ok) { setAdding(false); setForm({ title: "", url: "", note: "" }); } }); }); }}>
       <input className={field} required minLength={4} maxLength={300} aria-label="The trend" placeholder="The trend, in a few words" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
       <input className={field} inputMode="url" aria-label="Link to an example" placeholder="Link, if you have one" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} />
       <input className={field} maxLength={300} aria-label="How people are using it" placeholder="How people are using it" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
       <button type="submit" disabled={!!busy} className={`${btn} bg-[#FFD701] font-semibold`}>{busy === "add" ? "Checking" : "Check the fit"}</button></form>}
     {say && <p role={say.bad ? "alert" : "status"} className={`rounded-xl px-4 py-3 text-[14px] font-medium ${say.bad ? "bg-[#FDECEA] text-[#8A1C1C]" : "bg-[#E7F5EA] text-[#1F5A2E]"}`}>{say.text}</p>}
 
-    <section aria-label="Coming up"><h2 className="mb-2.5 text-[16px] font-semibold">Coming up</h2>
-      {!now ? <div className="h-[104px] animate-pulse rounded-2xl bg-[#EDEDED]" /> : <div className="-mx-4 flex gap-2.5 overflow-x-auto px-4 pb-1.5 lg:mx-0 lg:px-0">{now.moments.map((m) => { const d = asDay(m.date), on = busy === `moment:${m.id}`; return <button key={m.id} type="button" disabled={!!busy} onClick={() => ideas(m)} className="group flex w-[216px] shrink-0 items-center gap-3 rounded-2xl border border-border bg-white p-3 text-left hover:border-[#0E0E0E] disabled:opacity-60">
+    <section aria-label="Coming up"><div className="mb-2.5 flex items-center justify-between"><h2 className="text-[16px] font-semibold">Coming up</h2>{(now?.moments.length ?? 0) > 4 && <button type="button" aria-expanded={allDays} onClick={() => setAllDays(!allDays)} className="text-[14px] font-medium underline underline-offset-4 max-lg:hidden">{allDays ? "Show fewer" : "See all"}</button>}</div>
+      {!now ? <div className="h-[104px] animate-pulse rounded-2xl bg-[#EDEDED]" /> : <div className="-mx-4 flex gap-2.5 overflow-x-auto px-4 pb-1.5 [scrollbar-width:none] lg:mx-0 lg:grid lg:grid-cols-4 lg:overflow-visible lg:px-0">{now.moments.map((m, i) => { const d = asDay(m.date), on = busy === `moment:${m.id}`; return <button key={m.id} type="button" disabled={!!busy} onClick={() => ideas(m)} className={`group flex w-[216px] shrink-0 items-center gap-3 rounded-2xl border border-border bg-white p-3 text-left hover:border-[#0E0E0E] disabled:opacity-60 lg:w-auto ${i >= 4 && !allDays ? "lg:hidden" : ""}`}>
         <span className="flex h-[58px] w-[50px] shrink-0 flex-col items-center justify-center rounded-xl bg-[#F4F4F4] group-hover:bg-[#FFF0A3]"><b className="text-[20px] font-semibold leading-none">{d.getDate()}</b><span className="mt-1 text-[12px] text-[#666]">{d.toLocaleDateString("en-NG", { month: "short" })}</span></span>
-        <span className="min-w-0"><span className="line-clamp-2 text-[14px] font-medium leading-snug">{m.name}</span><span className="block text-[12.5px] text-[#666]">{on ? "Writing ideas" : `${until(m.date, clock)}${m.expected ? ", expected" : ""}`}</span></span></button>; })}</div>}
+        <span className="min-w-0"><span className="line-clamp-3 text-[14px] font-medium leading-snug">{m.name}</span><span className="block text-[12.5px] text-[#666]">{on ? "Writing ideas" : `${until(m.date, clock)}${m.expected ? ", expected" : ""}`}</span></span></button>; })}</div>}
     </section>
 
     <section aria-label="Ideas"><div className="mb-2.5 flex items-baseline gap-3"><h2 className="text-[16px] font-semibold">{key ? `Ideas for ${nameOf(key)}` : "Ideas ready to use"}</h2>{pay && <span className="text-[13.5px] text-[#555]">Trend posts reached {pay.times}x the usual, over {pay.n} posts</span>}</div>
+      {busy.startsWith("moment:") && <p role="status" className="mb-3 rounded-xl bg-[#FFF9DB] px-4 py-3 text-[14px]">Writing three ideas. This can take half a minute.</p>}
       {pitches === null ? <div className="h-36 animate-pulse rounded-2xl bg-[#EDEDED]" /> : !shown.length ? <p className="rounded-2xl border border-border bg-white px-5 py-7 text-center text-[14px] text-[#555]">{key && now && !now.voices.includes(key) ? <>{nameOf(key)} has no brand voice yet, so trends cannot be judged for them. <a href="/growth-studio" className="font-medium text-[#0E0E0E] underline underline-offset-4">Set it up</a></> : "Nothing waiting. Tap a day above for three ideas, or find trends now."}</p>
         : <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">{shown.map((p) => { const day = p.source_id.match(/^date:(\d{4}-\d{2}-\d{2}):/)?.[1], left = Math.max(0, Date.parse(p.created_at) + 3 * DAY - clock);
           const urgent = !day && p.status === "new" && left < DAY;
@@ -108,7 +108,8 @@ export default function Trends({ clients, only, posts, onCount, onDrafted }: { /
           </article>; })}</div>}
     </section>
 
-    {!!now?.searches.length && <section aria-label="Searches"><h2 className="mb-2.5 text-[16px] font-semibold">What Nigeria is searching for today</h2>
+    {/* On a match day almost everything is football; two leftovers are not worth a section. */}
+    {(now?.searches.length ?? 0) >= 3 && now && <section aria-label="Searches"><h2 className="mb-2.5 text-[16px] font-semibold">What Nigeria is searching for today</h2>
       <ul className="overflow-hidden rounded-2xl border border-border bg-white lg:grid lg:grid-cols-2">{now.searches.slice(0, 10).map((s) => <li key={s.id} className="flex min-h-[60px] items-center gap-3 border-b border-[#EEE] px-4 py-2.5 last:border-0 lg:odd:border-r"><a href={s.url} target="_blank" rel="noopener noreferrer" className="min-w-0 flex-1"><span className="block truncate text-[14px] font-medium">{s.term}</span>{s.headline && <span className="block truncate text-[13px] text-[#666]">{s.headline}</span>}</a>{s.traffic > 0 && <span className="shrink-0 text-[13px] text-[#666]">{shortNumber(s.traffic)}+</span>}<button type="button" disabled={!!busy} onClick={() => check(s)} className="h-10 shrink-0 rounded-lg border border-[#DADADA] px-3 text-[13px] font-medium hover:border-[#0E0E0E] disabled:opacity-50">{busy === `search:${s.id}` ? "Checking" : "Does it fit?"}</button></li>)}</ul>
       <p className="mt-2 text-[13px] text-[#666]">From Google. Read the story before you use it.</p></section>}
 
