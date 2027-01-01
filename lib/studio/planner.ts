@@ -19,6 +19,26 @@ export type PlanAsk = { goal: string; notes: string; perWeek: number; makes: str
 type Acc = { id: string; username: string; name: string | null };
 const FORMATS = ["Reel", "Carousel", "Photo", "Story"];
 const readJson = <T,>(raw: string): T => { try { return JSON.parse(raw.replace(/^```(json)?|```$/g, "").trim()) as T; } catch { throw new Error("The answer came back unreadable. Try again."); } };
+/** Reads the posts out of an answer. One broken post must not cost us the others, so each is also tried on its own. */
+export function postsIn(raw: string): Written[] {
+  try { const o = JSON.parse(raw.replace(/^```(json)?|```$/g, "").trim()) as { posts?: Written[] } | Written[]; const list = Array.isArray(o) ? o : o.posts; if (Array.isArray(list)) return list; } catch { /* read them one by one below */ }
+  const found: Written[] = [];
+  const from = raw.indexOf("[") + 1;
+  let depth = 0, start = -1, quoted = false;
+  for (let i = from; i < raw.length; i++) {
+    const c = raw[i];
+    if (quoted) { if (c === "\\") i++; else if (c === '"') quoted = false; continue; }
+    if (c === '"') quoted = true;
+    else if (c === "{") { if (!depth++) start = i; }
+    else if (c === "}" && depth && !--depth) { try { found.push(JSON.parse(raw.slice(start, i + 1)) as Written); } catch { /* this one is lost */ } }
+  }
+  return found;
+}
+/** Asks for posts and, if the answer is unusable, asks once more. */
+async function askPosts(prompt: string, opts: Parameters<typeof generate>[1]): Promise<Written[]> {
+  const first = postsIn(await generate(prompt, opts));
+  return first.length ? first : postsIn(await generate(prompt, { ...opts, fast: true, temperature: 0.6 }));
+}
 const factsOf = (b: Brain, notes: string) => [b.proof, b.offers, b.summary, b.sampleCaption, notes].flat().filter(Boolean).join("\n");
 
 const CRAFT = `HOW WE WORK
@@ -27,6 +47,7 @@ const CRAFT = `HOW WE WORK
 - Trust comes before asking. Ask plainly, once, and only where the post has earned it.
 - One idea in a post. If it needs "and", it is two posts.
 - Say true things. No invented numbers, prices, results, awards, quotes, customers or dates. If only the client knows it, put it in [square brackets].
+- Never describe a job, customer or event as if it happened unless it is in the facts. A before and after, a customer story or a past job is a frame for the client's own: write [customer's area], [what they said], [the real photo] where the truth goes.
 - Nobody opens with a greeting, the brand's name, "Did you know" or the day of the week.
 - Plain, warm Nigerian English. No em dashes. No slang unless the brand uses it. Never "no wahala".`;
 
@@ -127,7 +148,7 @@ ${e.questions.length ? `Real things people ask them: ${e.questions.slice(0, 5).m
 
 ${CRAFT}`;
   const out = new Map<number, StudioPost>();
-  const raw = await generate(`${base}
+  const got = await askPosts(`${base}
 
 THE POSTS TO WRITE
 ${todo.map(brief).join("\n")}
@@ -136,7 +157,6 @@ OTHER POSTS THIS MONTH, so you do not repeat them: ${posts.filter((_, i) => !tod
 
 ${ASKS}
 Reply with JSON only: {"posts":[${SHAPE}]}`, { json: true, temperature: 0.9, ...(todo.length > 1 ? { fast: true } : {}), timeoutMs: 50_000, deadlineMs: 75_000 });
-  const got = (readJson<{ posts?: Written[] }>(raw).posts ?? []) as Written[];
   for (const [at, i] of todo.entries()) { const w = got.find((x) => Number(x.n) === i) ?? (got.length === todo.length ? got[at] : undefined); if (w?.hook && w.caption) out.set(i, finish(posts[i], w)); }
   if (!out.size) throw new Error("The writing came back empty. Try again.");
   // The editor's read: rules first, then one rewrite of only what failed.
@@ -144,14 +164,13 @@ Reply with JSON only: {"posts":[${SHAPE}]}`, { json: true, temperature: 0.9, ...
   for (const [i, p] of out) { const n = editorNotes(p, facts, [...posts.filter((_, j) => j !== i).map((x) => x.hook ?? ""), ...[...out].filter(([j]) => j !== i).map(([, x]) => x.hook ?? "")].filter(Boolean)); if (n.length) sent.push({ i, notes: n }); }
   if (sent.length) {
     try {
-      const again = await generate(`${base}
+      const fixed = postsIn(await generate(`${base}
 
 The editor sent these posts back. Fix exactly what is listed and keep everything else that already works.
 ${sent.map((s) => `n ${s.i}: ${JSON.stringify({ hook: out.get(s.i)!.hook, caption: out.get(s.i)!.caption, visual: out.get(s.i)!.visual, cta: out.get(s.i)!.cta })}\nEditor: ${s.notes.join(" ")}`).join("\n")}
 
 ${ASKS}
-Reply with JSON only: {"posts":[${SHAPE}]}`, { json: true, temperature: 0.6, fast: true, timeoutMs: 30_000, deadlineMs: 32_000 });
-      const fixed = (readJson<{ posts?: Written[] }>(again).posts ?? []) as Written[];
+Reply with JSON only: {"posts":[${SHAPE}]}`, { json: true, temperature: 0.6, fast: true, timeoutMs: 30_000, deadlineMs: 32_000 }));
       for (const s of sent) {
         const w = fixed.find((x) => Number(x.n) === s.i) ?? (fixed.length === sent.length ? fixed[sent.indexOf(s)] : undefined);
         if (!w?.hook || !w.caption) continue;

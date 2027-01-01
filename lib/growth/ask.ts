@@ -44,7 +44,7 @@ export async function todayFacts(ws: string) {
       client: a.username, name: (a.name ?? "").split("|")[0].trim().slice(0, 50),
       goingOutNext7Days: p.filter((x) => x.status === "SCHEDULED" && x.scheduledAt.getTime() > now && x.scheduledAt < ago(-7)).length,
       waitingForMedia: p.filter((x) => x.status === "DRAFT" && !x.mediaAssetIds.length && !x.videoUrl && x.scheduledAt.getTime() > now).length,
-      failedLast14Days: p.filter((x) => x.status === "FAILED").map((x) => x.caption.split("\n")[0].slice(0, 60)),
+      failedLast14Days_checkThePageBeforeRetryingAsItMayBeLive: p.filter((x) => x.status === "FAILED").map((x) => x.caption.split("\n")[0].slice(0, 60)),
       postsLast30: last.length, usualReachLast30: Math.round(median(last.map((x) => x.reach))), usualReach30Before: before.length ? Math.round(median(before.map((x) => x.reach))) : "not known",
       bestPostLast60: r.length ? (() => { const b = [...r].sort((x, y) => y.reach - x.reach)[0]; return { opening: b.opening.slice(0, 90), reach: b.reach, sent: b.shares ?? "not known" }; })() : "none measured",
       openingsThatWin: kinds.filter((k) => k.t >= 1.2).map((k) => `${k.h} ${k.t.toFixed(1)}x over ${k.n} posts`), openingsThatLose: kinds.filter((k) => k.t < 0.85).map((k) => `${k.h} ${k.t.toFixed(1)}x over ${k.n} posts`),

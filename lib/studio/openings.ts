@@ -65,6 +65,13 @@ export async function markOpening(ws: string, accountId: string, id: string, sta
   await writeBank(ws, accountId, items.map((o) => (o.id === id ? { ...o, state, ...(reason ? { reason: reason.slice(0, 160) } : {}) } : o)), false);
 }
 
+/** True when a line is mostly somebody's existing first words again. */
+export function sameWords(line: string, said: string) {
+  const words = (x: string) => x.toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter((w) => w.length > 3);
+  const a = words(line), b = new Set(words(said.slice(0, 160)));
+  return a.length >= 3 && a.filter((w) => b.has(w)).length / a.length >= 0.7;
+}
+
 /** Writes new openings for one client. Returns how many passed. */
 export async function growBank(ws: string, accountId: string, want = DAILY): Promise<{ added: number; note?: string }> {
   const acc = await prisma.instagramAccount.findFirst({ where: { id: accountId, workspaceId: ws }, select: { id: true, username: true, name: true } });
@@ -86,11 +93,13 @@ ${refused.length ? `THE TEAM TURNED THESE DOWN, so do not write anything like th
 ${used.length ? `THE TEAM USED THESE, so this is their taste: ${used.map((o) => `"${o.line}"`).join("; ")}` : ""}
 ALREADY IN THE BANK, do not repeat: ${live.map((o) => `"${o.line}"`).join("; ") || "none"}
 
-Write ${want + 3} openings. First understand WHY an example stopped people (a gap, a mistake, a number, a familiar scene, a confession), then make that same pull happen inside this client's own world. Most examples will not suit this brand: skip them.
+Write ${want + 6} openings. First understand WHY an example stopped people (a gap, a mistake, a number, a familiar scene, a confession), then make that same pull happen inside this client's own world. Most examples will not suit this brand: skip them.
 Every opening must pass all of these:
 - It names something real from this client's world: a place, object, habit, fear, sentence or moment their customer would recognise. If a competitor in another city could post it unchanged, throw it away.
 - It can be said aloud in one breath, 12 words or fewer, in plain Nigerian English. No slang the brand does not use.
 - It makes the viewer need the next sentence, and the client could honestly deliver that next sentence.
+- It is new. Never reword a line from their page: their best posts show the pull that works, not the words to reuse.
+- It shows, it does not advertise. Weak: "Looking for a trusted mover in Lagos?" Strong: "The generator key is always in the last carton you open." Weak lines ask if somebody has a problem or say we are good. Strong lines put the customer inside a moment they know. At most one in four may be a question.
 - No invented numbers, prices, results or quotes. Use [brackets] only for something the client knows and we do not.
 - Spread them across finding new people (reach), earning belief (trust) and asking for business (buy), and use different types.
 For each give: line; show (what the camera or design shows in the first second, filmable on a phone); type (one of ${JSON.stringify(HOOK_TYPES.map((t) => t.id))}); stage (reach, trust or buy); why (one plain sentence: what it does to this customer); from (the number of the example you learned from, or -1).
@@ -106,6 +115,7 @@ Reply with JSON only: {"openings":[{"line":string,"show":string,"type":string,"s
     if (!line || have.has(key(line)) || line.split(/\s+/).length > 16) continue;
     const nums = (line.replace(/\[[^\]]*\]/g, "").match(/\d[\d,]*/g) ?? []).filter((n) => Number(n.replace(/,/g, "")) > 10 && !facts.includes(n));
     if (nums.length) continue;
+    if (pile.some((r) => r.mine && sameWords(line, r.said))) continue;
     have.add(key(line));
     const p = pile[Number(m.from)];
     const own = !!p && p.creator.endsWith("(ours)");
