@@ -45,6 +45,9 @@ export default function DashboardShell({
   const builder = /^\/campaigns\/(new|flow|review|[^/]+\/edit)$/.test(path) || path === "/ads/new";
   const wide = /^\/(campaigns|ads|clients|portal)(\/|$)/.test(path);
 
+  // The inboxes are full-height, like a messaging app.
+  const full = /^\/(inbox|whatsapp|social-inbox)$/.test(path);
+
   return (
     // h-dvh, not h-screen: on mobile browsers the URL bar eats into 100vh, which
     // would push the composer and pagination controls below the fold.
@@ -59,7 +62,7 @@ export default function DashboardShell({
       />
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        {!builder && <div className={wide ? "lg:hidden" : undefined}><TopBar
+        {!builder && <div className={full ? "ib-bar lg:hidden" : wide ? "lg:hidden" : undefined}><TopBar
           onMenuClick={() => setSidebarOpen(true)}
           instagramUsername={instagramUsername}
           instagramAccountCount={instagramAccountCount}
@@ -68,8 +71,8 @@ export default function DashboardShell({
         {/* overflow-x-hidden: enabling vertical scrolling makes the browser
             allow horizontal scrolling too, which lets a wide child drag the
             whole page sideways on a phone. */}
-        <main className={`relative flex-1 overflow-y-auto overflow-x-hidden${builder ? " min-[960px]:overflow-hidden" : ""}`} style={wide ? { background: "#F6F6F6" } : undefined}>
-          {builder ? children : (
+        <main className={`relative flex-1 overflow-y-auto overflow-x-hidden${builder ? " min-[960px]:overflow-hidden" : full ? " !overflow-hidden" : ""}`} style={wide ? { background: "#F6F6F6" } : undefined}>
+          {builder || full ? children : (
             <div className={`mx-auto px-4 pb-24 pt-5 sm:pt-6 lg:px-8 lg:pb-8 ${wide ? "max-w-[1720px]" : collapsed ? "max-w-[1560px]" : "max-w-7xl"}`}>
               <SectionTabs />
               {children}

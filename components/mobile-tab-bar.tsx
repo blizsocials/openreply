@@ -26,7 +26,7 @@ export default function MobileTabBar({ onMore }: { onMore: () => void }) {
   const inTabs = tabs.some((t) => isOn(t.href));
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-white lg:hidden"
+      className="bliz-tabs fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-white lg:hidden"
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       aria-label="Main"
     >

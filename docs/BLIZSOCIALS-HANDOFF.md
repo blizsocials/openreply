@@ -95,3 +95,7 @@ New "Grow" menu: Contacts, Email, WhatsApp, Competitor watch, Client portal, AI 
 ## Look (1 January 2027)
 
 Calm by default. One yellow action per area, black panels only for the single most important thing, weight 500 for labels and 600 to 700 for headings only, 1px borders, platform logos in one tile (`.cl-tile`), pale yellow for selected items. Client cards use the client's own three latest posts as the cover, kept for 30 minutes in the browser.
+
+## Inbox (rebuilt 1 January 2027)
+
+`/inbox` is `components/inbox/meta.tsx`, `/whatsapp` is `whatsapp.tsx`, `/social-inbox` is `social.tsx`; shared pieces are in `parts.tsx`. All are full-height (the `full` check in `dashboard-shell.tsx`). "Answer these" means the last word is theirs and the 24-hour window is open, or a comment has no reply. `onScreen` in `meta.tsx` drops slow answers for a chat or client that is no longer open; keep it, or one person's messages can show under another name. Unfinished replies are kept per chat until the page is closed.
