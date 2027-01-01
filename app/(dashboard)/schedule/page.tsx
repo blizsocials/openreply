@@ -538,11 +538,11 @@ export default function SchedulePage() {
                 {!phoneMonth && !allClients && <WorkingPanel working={working} onTag={(t) => setTagFilter(t)} />}
               </>
             ) : mode === "week" ? (
-              <div className="flex h-[calc(100dvh-238px)] min-h-[380px] flex-col">
+              <div className={`flex min-h-[380px] flex-col ${allTags.length > 0 ? "h-[calc(100dvh-284px)]" : "h-[calc(100dvh-238px)]"}`}>
               <WeekView whoOf={allClients ? whoOf : undefined} weekStart={weekStart} posts={planned} channelOf={channelOf} best={allClients ? [] : best} onOpen={onOpen} onCreate={onCreate} onMove={(p, at) => void patchTime(p, at)} onDropDraft={(id, at) => void scheduleDraft(id, at)} />
               </div>
             ) : (
-              <div className="flex h-[calc(100dvh-238px)] min-h-[380px] flex-col">
+              <div className={`flex min-h-[380px] flex-col ${allTags.length > 0 ? "h-[calc(100dvh-284px)]" : "h-[calc(100dvh-238px)]"}`}>
                 <MonthView whoOf={allClients ? whoOf : undefined} month={cursor} posts={planned} channelOf={channelOf} onOpen={onOpen} onCreate={onCreate} onMove={(p, at) => void patchTime(p, at)} onDropDraft={(id, at) => void scheduleDraft(id, at)} />
               </div>
             )}
