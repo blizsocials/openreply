@@ -612,7 +612,7 @@ export async function getConversations(
     return handleResponse<Page>(
       await metaFetch(url.toString(), {
         headers: { Authorization: `Bearer ${accessToken}` },
-        signal: AbortSignal.timeout(12_000),
+        signal: AbortSignal.timeout(results.length ? 12_000 : 25_000),
       })
     );
   }
@@ -625,10 +625,10 @@ export async function getConversations(
       for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
       return handleResponse<T>(await metaFetch(url.toString(), { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(ms) }));
     };
-    const list = (await ask<Page>(`${igUserId}/conversations`, { platform: "instagram", fields: "participants,updated_time", limit: "25" }, 9_000)).data ?? [];
+    const list = (await ask<Page>(`${igUserId}/conversations`, { platform: "instagram", fields: "participants,updated_time", limit: "10" }, 16_000)).data ?? [];
     const fresh = list.filter((c) => c.updated_time && Date.now() - Date.parse(c.updated_time) < 86_400_000).slice(0, 10);
     await Promise.all(fresh.map(async (c) => {
-      const one = await ask<Pick<InstagramConversation, "messages">>(c.id, { fields: "messages.limit(1){message,from,created_time}" }, 5_000).catch(() => null);
+      const one = await ask<Pick<InstagramConversation, "messages">>(c.id, { fields: "messages.limit(1){message,from,created_time}" }, 4_000).catch(() => null);
       if (one?.messages) c.messages = one.messages;
     }));
     return list;
@@ -641,14 +641,19 @@ export async function getConversations(
     let unavailable = false;
     while (true) {
       try {
-        page = await readPage(limit, fields);
+        if (after) page = await readPage(limit, fields);
+        else {
+          // Slow account: after 8 seconds also try the lighter list, and use whichever arrives first.
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const lighter = new Promise<InstagramConversation[]>((done) => { timer = setTimeout(() => { lightList().then(done, () => undefined); }, 8_000); });
+          const first = await Promise.race([readPage(limit, fields), lighter]).finally(() => clearTimeout(timer));
+          if (Array.isArray(first)) return first;
+          page = first;
+        }
         break;
       } catch (error) {
-        // Busy accounts can be too slow for 50 at once. Show what has arrived, or ask for the newest ten.
-        if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) {
-          if (results.length) return results;
-          return lightList();
-        }
+        // A later page that is too slow never hides the chats that already came.
+        if (results.length && error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) return results;
         if (!(error instanceof MetaApiError) || error.code !== 1) throw error;
         if (limit > 1) {
           limit = Math.max(1, Math.floor(limit / 2));
