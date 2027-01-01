@@ -404,7 +404,7 @@ export default function SchedulePage() {
               role="tab"
               aria-selected={view === t.id}
               onClick={() => setView(t.id)}
-              className={`flex h-10 shrink-0 items-center gap-1.5 rounded-[9px] px-3.5 text-[13.5px] font-medium transition ${view === t.id ? "bg-[#0E0E0E] text-white lg:bg-white lg:text-[#0E0E0E] lg:shadow-[0_1px_3px_#0000001f]" : "bg-white text-[#555] ring-1 ring-[#E6E6E6] lg:bg-transparent lg:ring-0"}`}
+              className={`flex h-10 shrink-0 items-center gap-1.5 rounded-[9px] px-3.5 text-[13.5px] font-medium transition lg:max-[1439px]:px-2.5 ${view === t.id ? "bg-[#0E0E0E] text-white lg:bg-white lg:text-[#0E0E0E] lg:shadow-[0_1px_3px_#0000001f]" : "bg-white text-[#555] ring-1 ring-[#E6E6E6] lg:bg-transparent lg:ring-0"}`}
             >
               {t.label}
               {t.count ? <span className={`rounded-full px-1.5 text-[12.5px] font-bold ${t.id === "queue" ? "bg-[#B42318] text-white" : "bg-[#FFD701] text-[#0E0E0E]"}`}>{t.count}</span> : null}
@@ -415,7 +415,7 @@ export default function SchedulePage() {
         <PlanFaster pick={setTool} />
         {/* Black with a soft shadow on purpose: Diana chose this look. */}
         <button type="button" onClick={() => create()} title="Create a post (N)" className="hidden h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl bg-[#0E0E0E] px-5 text-[14px] font-bold text-white shadow-[0_8px_20px_-10px_#000a] transition hover:-translate-y-px lg:flex" style={{ fontFamily: "var(--font-display)" }}>
-          <span aria-hidden className="text-[18px] leading-none text-[#FFD701]">+</span> Create post <kbd aria-hidden className="ml-1 rounded bg-white/15 px-1.5 text-[10.5px] font-semibold text-white/80">N</kbd>
+          <span aria-hidden className="text-[18px] leading-none text-[#FFD701]">+</span> Create post <kbd aria-hidden className="ml-1 hidden rounded bg-white/15 px-1.5 min-[1440px]:inline text-[10.5px] font-semibold text-white/80">N</kbd>
         </button>
       </div>
 
@@ -579,10 +579,10 @@ export default function SchedulePage() {
           type="button"
           onClick={() => create(view === "calendar" && cursor > now && !sameDay(cursor, now) ? (() => { const t = new Date(cursor); t.setHours(10, 0, 0, 0); return t; })() : undefined)}
           aria-label="Create post"
-          className="fixed right-4 z-30 flex h-14 items-center gap-2 rounded-full bg-[#FFD701] pl-4 pr-5 text-[15px] font-semibold text-[#0E0E0E] shadow-[0_14px_30px_-10px_#0008] active:scale-95 lg:hidden"
+          className="fixed right-4 z-30 flex h-14 items-center gap-2 rounded-full bg-[#0E0E0E] pl-4 pr-5 text-[14.5px] font-bold text-white shadow-[0_14px_30px_-10px_#000c] active:scale-95 lg:hidden"
           style={{ bottom: "calc(76px + env(safe-area-inset-bottom))", fontFamily: "var(--font-display)" }}
         >
-          <span className="text-[24px] leading-none">+</span> Post
+          <span className="text-[24px] leading-none text-[#FFD701]">+</span> Post
         </button>
       )}
 
