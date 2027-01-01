@@ -1,12 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const db = vi.hoisted(() => ({ rows: [] as { waMessageId: string }[], contact: vi.fn() }));
+const db = vi.hoisted(() => ({ rows: [] as { waMessageId: string }[], contact: vi.fn(async () => ({ id: "p" })), sent: [] as unknown[], marks: 0 }));
+vi.mock("@/lib/academy/intake", () => ({ sendLeadToAcademy: async (l: unknown) => { db.sent.push(l); return true; } }));
 vi.mock("@/lib/db/client", () => ({ prisma: {
   socialConnection: { findFirst: async () => ({ id: "c", workspaceId: "w", instagramAccountId: "a" }) },
+  contactActivity: { findFirst: async () => (db.marks ? { id: "x" } : null), create: async () => { db.marks++; } },
+  operationalEvent: { create: async () => undefined },
   whatsAppMessage: { findMany: async () => db.rows, createMany: async ({ data }: { data: { waMessageId: string }[] }) => { db.rows.push(...data); return { count: data.length }; } },
 } }));
 vi.mock("@/lib/growth/contacts", () => ({ upsertContact: db.contact }));
-import { copyCaller, copyRows, readRow } from "@/lib/growth/whatsapp-copy";
+import { copyCaller, copyRows, isLead, readRow } from "@/lib/growth/whatsapp-copy";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -22,6 +25,17 @@ describe("copying Mercy's WhatsApp chats", () => {
     expect((await copyRows([now, old])).added).toBe(2);
     expect((await copyRows([now, old])).added).toBe(0);
     expect(db.contact).toHaveBeenCalledTimes(1);
+  });
+  it("sends buyers to Client Relations, not job seekers or a bare hello", async () => {
+    expect(isLead(["Hello", "Good day"])).toBe(false);
+    expect(isLead(["Good evening, I am a serving NYSC corps member looking for a PPA"])).toBe(false);
+    expect(isLead(["Hello", "I own an interior design business and need Instagram ads"])).toBe(true);
+    db.rows.length = 0; db.sent.length = 0; db.marks = 0;
+    const row = (text: string, s: number) => ({ at: new Date(Date.now() - s * 1000).toISOString(), name: "Ada", from: "2348031110003", text: `Customer: ${text}` });
+    await copyRows([row("I need help with Instagram ads please", 60)]);
+    await copyRows([row("Are you there, I am still waiting", 5)]);
+    expect(db.sent).toHaveLength(1);
+    expect(db.sent[0]).toMatchObject({ channel: "whatsapp", phone: "+2348031110003" });
   });
   it("refuses anyone who is not the Blizsocials script", async () => {
     expect((await copyCaller("")).ok).toBe(false);
