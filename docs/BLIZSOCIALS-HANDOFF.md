@@ -102,7 +102,7 @@ Calm by default. One yellow action per area, black panels only for the single mo
 
 ### Inbox work features (1 January 2027)
 
-- One list for every client (`scope` "all"), stored per client in `boxes`, so a slow client never holds up or mixes with another. All clients refresh every 90 seconds, a single client every 30.
+- One list for every client (`scope` "all"), stored per client in `boxes`, so a slow client never holds up or mixes with another. All clients refresh every two minutes, a single client every 30 seconds, and never more than four requests at a time (`inTurn`): the free database cannot take all clients at once.
 - `InboxThreadState` gained `doneAt` (hidden until they write again), `remindAt` (hidden until then, shown first after) and `leadId`.
 - Save lead: `/api/inbox/lead` finds the same person by chat, account, phone or email, updates or creates the Contact with the tags `lead` and `hot lead`, and sends Blizsocials' own leads to the Academy Client Relations board with the same reference Mercy uses.
 - Saved replies are shared by the team: `/api/inbox/replies`, kept in `ClientSetting` under `team:inbox`. Typing `/` opens them; `{name}` becomes a real first name or disappears.

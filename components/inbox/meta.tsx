@@ -33,6 +33,12 @@ function friendly(raw: string): string {
 }
 function readLocal<T>(key: string, fallback: T): T { try { const v = window.localStorage.getItem(key); return v ? (JSON.parse(v) as T) : fallback; } catch { return fallback; } }
 function writeLocal(key: string, v: unknown) { try { window.localStorage.setItem(key, JSON.stringify(v)); } catch { /* not remembered */ } }
+/** At most four client requests at a time. The database is small, and eight clients at once would crowd out everyone else. */
+const line = { busy: 0, waiting: [] as (() => void)[] };
+async function inTurn<T>(job: () => Promise<T>): Promise<T> {
+  if (line.busy >= 4) await new Promise<void>((go) => line.waiting.push(go)); else line.busy++;
+  try { return await job(); } finally { const nextUp = line.waiting.shift(); if (nextUp) nextUp(); else line.busy--; }
+}
 /** Slow clients get under a minute, without holding up the others. */
 const getJson = async (url: string) => (await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(55_000) })).json();
 const post = (url: string, body: object): Promise<{ success?: boolean; error?: string }> => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json()).catch(() => ({ error: "Not sent. Check the internet and try again." }));
@@ -114,15 +120,18 @@ export default function MetaInbox() {
     setBusy((b) => ({ ...b, [account]: true }));
     const q = `instagramAccountId=${account}`;
     const put = async (src: Source, url: string, read: (data: { conversations?: Conv[]; comments?: Comment[] }) => Thread[]) => {
-      const p = await getJson(url).catch(() => ({ success: false, error: "timeout" }));
+      const ask = () => inTurn(() => getJson(url)).catch(() => ({ success: false, error: "timeout" }));
+      let p = await ask();
+      // A crowded moment can be refused. Wait a little and ask once more before worrying anyone.
+      if (!p.success && /unauthorized|too many|connection/i.test(p.error ?? "")) { await new Promise((r) => setTimeout(r, 3000)); p = await ask(); }
       if (p.success) setBoxes((b) => ({ ...b, [account]: { ...b[account], [src]: read(p.data ?? {}) } }));
       setErrs((e) => { const mineErrs = { ...e[account] }; if (p.success) delete mineErrs[src]; else mineErrs[src] = p.error ?? "Failed to load"; return { ...e, [account]: mineErrs }; });
     };
     await Promise.all([
-      put("ig", `/api/instagram/conversations?${q}`, (d) => (d.conversations ?? []).map((c) => dm("ig", account, c))),
       put("fb", `/api/facebook/inbox?kind=messenger&${q}`, (d) => (d.conversations ?? []).map((c) => dm("fb", account, c))),
       put("igc", `/api/instagram/comments?${q}`, (d) => (d.comments ?? []).map((c) => comment("igc", account, c))),
       put("fbc", `/api/facebook/inbox?kind=comments&${q}`, (d) => (d.comments ?? []).map((c) => comment("fbc", account, c))),
+      put("ig", `/api/instagram/conversations?${q}`, (d) => (d.conversations ?? []).map((c) => dm("ig", account, c))),
     ]);
     running.current.delete(account);
     setBusy((b) => ({ ...b, [account]: false }));
@@ -130,8 +139,8 @@ export default function MetaInbox() {
   const load = useCallback(() => { scopeKey.split(",").filter(Boolean).forEach((id) => void loadOne(id)); void loadStates(); }, [scopeKey, loadOne, loadStates]);
   useEffect(() => {
     queueMicrotask(load);
-    // One client refreshes every 30 seconds. All of them together, every minute and a half.
-    const t = window.setInterval(() => { if (!document.hidden) load(); }, scopeKey.includes(",") ? 90_000 : 30_000);
+    // One client refreshes every 30 seconds. All of them together, every two minutes.
+    const t = window.setInterval(() => { if (!document.hidden) load(); }, scopeKey.includes(",") ? 120_000 : 30_000);
     return () => window.clearInterval(t);
   }, [load, scopeKey]);
 
