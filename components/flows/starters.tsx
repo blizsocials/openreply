@@ -23,7 +23,7 @@ function preview(s: Starter): { lines: Line[]; says: string; reply: string } {
 
 export default function Starters() {
   const router = useRouter();
-  const [group, setGroup] = useState(GROUPS[2]);
+  const [group, setGroup] = useState(GROUPS[0]);
   const list = STARTERS.filter((s) => s.group === group);
   const [id, setId] = useState("");
   const on = list.find((s) => s.id === id) ?? list[0];
@@ -32,13 +32,13 @@ export default function Starters() {
   const desk = on.platform === "linkedin";
   return (
     <div className="fx pb-10">
-      <div className="fx-row fx-wrap mb-2"><Back onClick={() => router.push("/campaigns")} /><h1>Start from one that is ready</h1></div>
+      <div className="fx-row mb-2"><Back onClick={() => router.push("/campaigns")} /><h1>Start from one that is ready</h1></div>
       <p className="fx-g mb-6">Pick the business, pick the moment, change the words.</p>
-      <div className="grid gap-7 lg:grid-cols-[230px_minmax(0,1fr)] xl:grid-cols-[250px_minmax(0,1fr)_380px]">
+      <div className="grid gap-7 lg:grid-cols-[180px_minmax(0,1fr)] xl:grid-cols-[180px_minmax(0,1fr)_264px]">
         <div className="flex gap-1.5 overflow-x-auto pb-1 lg:grid lg:content-start" role="group" aria-label="Kind of business">{GROUPS.map((g) => <button key={g} type="button" aria-pressed={g === group} onClick={() => { setGroup(g); setId(""); }} className="shrink-0 rounded-xl px-4 py-3 text-left font-semibold" style={{ background: g === group ? "#FFD700" : undefined }}>{g}</button>)}</div>
         <div className="grid content-start gap-3">{list.map((s) => { const sel = s.id === on.id; return (
-          <div key={s.id} className="flex flex-wrap items-center gap-4 rounded-[18px] p-4 sm:px-5" style={{ background: sel ? "#000" : "#fff", color: sel ? "#fff" : "#000" }}>
-            <button type="button" aria-pressed={sel} className="flex min-w-[220px] flex-1 items-center gap-4 text-left" onClick={() => setId(s.id)}><span className="rounded-xl bg-white p-2"><Logo id={s.platform} size={24} /></span><span><span className="fx-b block">{s.name}</span><span className="fx-s block" style={{ color: sel ? "#CFCFCF" : "#5E5E5E" }}>{s.about}</span></span></button>
+          <div key={s.id} className="flex flex-wrap items-center gap-4 rounded-[calc(18px*var(--k))] p-4 sm:px-5" style={{ background: sel ? "#000" : "#fff", color: sel ? "#fff" : "#000" }}>
+            <button type="button" aria-pressed={sel} className="flex min-w-[calc(220px*var(--k))] flex-1 items-center gap-4 text-left" onClick={() => setId(s.id)}><span className="rounded-xl bg-white p-2"><Logo id={s.platform} size={24} /></span><span><span className="fx-b block">{s.name}</span><span className="fx-s block" style={{ color: sel ? "#CFCFCF" : "#5E5E5E" }}>{s.about}</span></span></button>
             {sel && <button type="button" className="fx-btn sm" onClick={() => use(s)}>Use this</button>}
           </div>); })}</div>
         <div className="hidden justify-items-center gap-4 xl:grid xl:content-start">

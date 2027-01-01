@@ -203,7 +203,7 @@ function Studio({ info, targets, platform: p, flow, first }: { info: Info; targe
   const post = (
     <>
       <div className="fx-row px-4 py-3" style={{ gap: 11 }}><Avatar src={target?.avatar} name={who} /><div className="min-w-0 leading-tight"><div className="fx-b truncate">{who}</div><div className="fx-s fx-g">{c.trigger.scope === "post" ? `This ${thing}` : c.trigger.scope === "next" ? `Your next ${thing}` : `Any ${thing}`}</div></div></div>
-      {c.trigger.scope === "post" && c.trigger.postThumb ? <img src={c.trigger.postThumb} alt="" className="h-[210px] w-full object-cover" /> : <div className="mx-4 rounded-xl bg-[#F0F0F0] px-4 py-6 text-[15px]">{c.trigger.scope === "post" ? c.trigger.postLabel || `Tap to choose the ${thing}` : c.trigger.scope === "next" ? `Waiting for the next ${thing} you publish` : `Every ${thing} on this account`}</div>}
+      {c.trigger.scope === "post" && c.trigger.postThumb ? <img src={c.trigger.postThumb} alt="" className="h-[calc(210px*var(--k))] w-full object-cover" /> : <div className="mx-4 rounded-xl bg-[#F0F0F0] px-4 py-6 text-[calc(15px*var(--f))]">{c.trigger.scope === "post" ? c.trigger.postLabel || `Tap to choose the ${thing}` : c.trigger.scope === "next" ? `Waiting for the next ${thing} you publish` : `Every ${thing} on this account`}</div>}
     </>
   );
   const publicSay = fill(c.publicReplies.find((r) => r.trim()) ?? "", "Tolu");
@@ -224,7 +224,7 @@ function Studio({ info, targets, platform: p, flow, first }: { info: Info; targe
     <div className="fx-top">
       <Back onClick={leave} /><Logo id={p} size={27} />
       <input className="fx-title" value={name} maxLength={100} aria-label="Name of this automation" onChange={(e) => { setName(e.target.value); setDirty(true); }} />
-      {targets.length ? <span className="fx-pick soft" style={{ padding: "7px 14px", fontWeight: 500, fontSize: 15 }}><span>{target?.name ?? "Choose the account"}</span><select value={conn} aria-label="Account" onChange={(e) => { setConn(e.target.value); setDirty(true); trig({ postId: null, postLabel: null, postThumb: null, postUrl: null }); }}><option value="" disabled>Choose the account</option>{targets.map((t) => <option key={t.connectionId} value={t.connectionId}>{t.name}{t.handle ? `, ${t.handle}` : ""}</option>)}</select></span> : <Link href="/clients" className="fx-btn w sm">Connect {NAMES[p]}</Link>}
+      {targets.length ? <span className="fx-pick soft" style={{ padding: "calc(7px*var(--k)) calc(14px*var(--k))", fontWeight: 500, fontSize: "calc(15px*var(--f))" }}><span>{target?.name ?? "Choose the account"}</span><select value={conn} aria-label="Account" onChange={(e) => { setConn(e.target.value); setDirty(true); trig({ postId: null, postLabel: null, postThumb: null, postUrl: null }); }}><option value="" disabled>Choose the account</option>{targets.map((t) => <option key={t.connectionId} value={t.connectionId}>{t.name}{t.handle ? `, ${t.handle}` : ""}</option>)}</select></span> : <Link href="/clients" className="fx-btn w sm">Connect {NAMES[p]}</Link>}
       <span className="fx-sp" /><ModeSwitch mode={mode} onChange={swap} /><span className="fx-sp" />
       <div className="fx-row fx-wrap fx-acts" style={{ gap: 9 }}>{main}</div>
       {(note || !gate.open) && <p role="status" className={`fx-note fx-s w-full ${note ? (note.ok ? "ok" : "bad") : ""}`}>{note?.text ?? gate.why}</p>}
@@ -253,7 +253,7 @@ function Studio({ info, targets, platform: p, flow, first }: { info: Info; targe
             <Ask title="Who takes over?">{hand}</Ask>
           </>}
           {checks}
-          <div className="fx-more"><div className="min-w-[200px] flex-1"><span className="fx-b">{desk ? "Want to write the reply yourself?" : publicOnly ? "Want spam hidden or a few minutes’ wait?" : "Want each button to have its own path, a nudge or an after-hours message?"}</span><div className="fx-s" style={{ color: "#CFCFCF" }}>Your answers here come with you, and you can switch back any time.</div></div><button type="button" className="fx-btn" onClick={() => swap("detailed")}>Open Detailed</button></div>
+          <div className="fx-more"><div className="min-w-[calc(200px*var(--k))] flex-1"><span className="fx-b">{desk ? "Want to write the reply yourself?" : publicOnly ? "Want spam hidden or a few minutes’ wait?" : "Want each button to have its own path, a nudge or an after-hours message?"}</span><div className="fx-s" style={{ color: "#CFCFCF" }}>Your answers here come with you, and you can switch back any time.</div></div><button type="button" className="fx-btn" onClick={() => swap("detailed")}>Open Detailed</button></div>
         </div>
         <div className="fx-ezp">{desk ? <div className="fx-ph"><div style={{ background: "#F2F2F2" }}><div className="overflow-y-auto px-4 pb-6 pt-12"><h3 className="mb-3">{p === "x" ? "Somebody mentioned you" : "A reply is ready"}</h3><div className="fx-card p-4">{deskCard(true)}</div></div></div></div> : publicOnly ? publicView : <EasyPhone comment={kind === "comment" ? publicView : null} chat={<Phone net={p} name={who} avatar={target?.avatar} lines={lines} onTap={(id, l) => play(l, id)} />} label={p === "facebook" ? "Messenger" : "Message"} />}
           {chat && <p className="fx-s fx-g text-center">Tap the buttons to see what happens next.</p>}</div>

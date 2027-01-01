@@ -30,6 +30,7 @@ export function useLoad<T>(url: string | null) {
 }
 
 export function Logo({ id, size = 22 }: { id: Net; size?: number }) {
+  size = Math.round(size * 0.8);
   if (id !== "google") return <PlatformIcon id={id} size={size} />;
   return (
     <svg role="img" aria-label="Google" width={size} height={size} viewBox="0 0 48 48" style={{ flexShrink: 0 }}>
@@ -39,7 +40,7 @@ export function Logo({ id, size = 22 }: { id: Net; size?: number }) {
 }
 
 export const Back = ({ onClick }: { onClick: () => void }) => (
-  <button type="button" onClick={onClick} aria-label="Go back" className="grid h-10 w-9 shrink-0 place-items-center"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="#000" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg></button>
+  <button type="button" onClick={onClick} aria-label="Go back" className="grid h-10 w-9 shrink-0 place-items-center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#000" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5l-7 7 7 7" /></svg></button>
 );
 
 export type Mode = "easy" | "detailed";
@@ -92,7 +93,7 @@ export function Message({ value, onChange, max = 1000, rows = 3, placeholder, la
   return (
     <div>
       <textarea ref={ref} className="fx-in" rows={rows} maxLength={max} value={shown} placeholder={placeholder?.replaceAll(token, "{name}")} aria-label={label} onChange={(e) => change(e.target.value)} />
-      <div className="fx-row mt-1.5"><button type="button" className="fx-chip o" style={{ minHeight: 31 }} onClick={() => { const at = ref.current?.selectionStart ?? shown.length; change(`${shown.slice(0, at)}{name}${shown.slice(at)}`.slice(0, max)); ref.current?.focus(); }}>+ Their name</button><span className="fx-sp" />{value.length > max * 0.8 && <span className="fx-s fx-g">{value.length} of {max}</span>}</div>
+      <div className="fx-row mt-1.5"><button type="button" className="fx-chip o" style={{ minHeight: "calc(31px*var(--k))" }} onClick={() => { const at = ref.current?.selectionStart ?? shown.length; change(`${shown.slice(0, at)}{name}${shown.slice(at)}`.slice(0, max)); ref.current?.focus(); }}>+ Their name</button><span className="fx-sp" />{value.length > max * 0.8 && <span className="fx-s fx-g">{value.length} of {max}</span>}</div>
     </div>
   );
 }
@@ -109,7 +110,7 @@ export const SKINS: Partial<Record<Net, Skin>> = {
   tiktok: { bg: "#fff", hd: "#fff", a: "#F1F1F2", b: "#22A7C9", bc: "#fff", btn: "#fff", btc: "#000", sub: "TikTok message" },
 };
 export type Line = { from: "us"; out: Out } | { from: "them"; text: string };
-export const Avatar = ({ src, name, size = 38 }: { src?: string | null; name: string; size?: number }) => src ? <img src={src} alt="" className="fx-av" style={{ width: size, height: size }} /> : <span className="fx-av" style={{ width: size, height: size }}>{(name.replace(/^@/, "")[0] ?? "B").toUpperCase()}</span>;
+export const Avatar = ({ src, name, size = 38 }: { src?: string | null; name: string; size?: number }) => src ? <img src={src} alt="" className="fx-av" style={{ width: `calc(${size}px*var(--k))`, height: `calc(${size}px*var(--k))` }} /> : <span className="fx-av" style={{ width: `calc(${size}px*var(--k))`, height: `calc(${size}px*var(--k))` }}>{(name.replace(/^@/, "")[0] ?? "B").toUpperCase()}</span>;
 
 export function Phone({ net, name, avatar, lines, onTap, empty }: { net: Net; name: string; avatar?: string | null; lines: Line[]; onTap?: (id: string, label: string) => void; empty?: string }) {
   const k = SKINS[net] ?? SKINS.instagram!;
@@ -117,7 +118,7 @@ export function Phone({ net, name, avatar, lines, onTap, empty }: { net: Net; na
   useEffect(() => { if (box.current) box.current.scrollTop = box.current.scrollHeight; }, [lines.length]);
   return (
     <div className="fx-ph"><div style={{ background: k.bg }}>
-      <div className="fx-hd" style={{ background: k.hd }}><Avatar src={avatar} name={name} /><div className="min-w-0"><div className="truncate">{name}</div><div style={{ fontWeight: 400, fontSize: 12.5, opacity: 0.72 }}>{k.sub}</div></div></div>
+      <div className="fx-hd" style={{ background: k.hd }}><Avatar src={avatar} name={name} /><div className="min-w-0"><div className="truncate">{name}</div><div style={{ fontWeight: 400, fontSize: "calc(12.5px*var(--f))", opacity: 0.72 }}>{k.sub}</div></div></div>
       <div className="fx-ms" ref={box}>
         {lines.length === 0 && <p className="fx-s fx-g m-auto px-6 text-center">{empty ?? "Write the message and it appears here."}</p>}
         {lines.map((l, i) => l.from === "them" ? <div key={i} className="fx-bub me" style={{ background: k.b, color: k.bc }}>{l.text}</div> : (
@@ -165,7 +166,7 @@ export function Threads({ links, watch, pulse = 0 }: { links: [string, string][]
     host.querySelectorAll("[id]").forEach((e) => o.observe(e));
     return () => o.disconnect();
   }, [key, watch]);
-  return <svg ref={ref} className="fx-th" aria-hidden><path d={d.path} fill="none" stroke="#FFD700" strokeWidth={5} />{pulse > 0 && <path key={pulse} d={d.path} className="fx-pulse" fill="none" stroke="#fff" strokeWidth={7} strokeLinecap="round" />}{d.dots.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={7.5} fill="#FFD700" />)}</svg>;
+  return <svg ref={ref} className="fx-th" aria-hidden><path d={d.path} fill="none" stroke="#FFD700" strokeWidth={3.5} />{pulse > 0 && <path key={pulse} d={d.path} className="fx-pulse" fill="none" stroke="#fff" strokeWidth={5} strokeLinecap="round" />}{d.dots.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={5} fill="#FFD700" />)}</svg>;
 }
 
 /** Asks for a name once, because the team shares one sign-in. */

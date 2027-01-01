@@ -99,33 +99,32 @@ export default function Home() {
         {toCheck > 0 && <Link href="/campaigns/review" className="fx-btn sm">{toCheck} to check</Link>}
         <Link href="/campaigns/starters" className="fx-btn w sm">Ready-made</Link>
         <Link href="/campaigns/conversations" className="fx-btn w sm">Conversations{desk.data?.length ? `, ${desk.data.length}` : ""}</Link>
-        <Link href="/mercy" className="fx-btn w sm">Mercy</Link>
       </div>
 
       <section className="fx-dark p-6 sm:p-9 lg:px-12 lg:py-11" aria-label="Build an automation">
         <p className="fx-sent">When someone <Pick value={moment} onChange={setMoment} options={moments} label="What they do" /> on <Pick value={net} onChange={(v) => { setNet(v as Net); setMoment((MOMENTS[v as Net] ?? MOMENTS.all)[0][0]); }} options={ORDER.map((n): [string, string] => [n, NAMES[n]])} label="Platform" icon={<Logo id={net} size={28} />} />,<br className="hidden lg:block" />{DESK.includes(net as FlowPlatform) ? <> write me a reply to send.</> : <> answer them and <Pick value={goal} onChange={setGoal} options={GOALS} label="What to send" yellow /></>}</p>
-        <div className="fx-row fx-wrap mt-6" style={{ gap: 18 }}><button type="button" className="fx-btn" style={{ minHeight: 54, padding: "0 28px", fontSize: 17 }} onClick={build}>Build this</button><span style={{ color: "#D0D0D0" }}>Tap any part to change it. You see every message before it goes live.</span></div>
+        <div className="fx-row fx-wrap mt-6" style={{ gap: 18 }}><button type="button" className="fx-btn" style={{ minHeight: "calc(54px*var(--k))", padding: "calc(0px*var(--k)) calc(28px*var(--k))", fontSize: "calc(17px*var(--f))" }} onClick={build}>Build this</button><span style={{ color: "#D0D0D0" }}>Tap any part to change it. You see every message before it goes live.</span></div>
       </section>
 
-      <div className="mt-8 grid gap-8 xl:grid-cols-[minmax(0,1fr)_390px]">
+      <div className="mt-8 grid gap-8 2xl:grid-cols-[minmax(0,1fr)_280px]">
         <section aria-label="Your automations">
           <div className="fx-row fx-wrap mb-4" style={{ gap: 9 }}>
             <span className="fx-seg"><button type="button" aria-pressed={show === "on"} onClick={() => setShow("on")}>Running, {rows.filter((r) => r.on).length}</button><button type="button" aria-pressed={show === "off"} onClick={() => setShow("off")}>Not running, {rows.filter((r) => !r.on).length}</button></span>
             {used.length > 1 && <button type="button" className="fx-pill" aria-pressed={only === "all"} onClick={() => setOnly("all")}>All</button>}
             {used.map((n) => <button key={n} type="button" className="fx-pill" aria-pressed={only === n} aria-label={NAMES[n]} onClick={() => setOnly(only === n ? "all" : n)}><span className={only === n ? "rounded-md bg-white p-0.5" : ""}><Logo id={n} size={19} /></span>{tab.filter((r) => r.net === n).length}</button>)}
-            <span className="fx-sp" />{rows.length > 6 && <input className="fx-in" style={{ width: 210, padding: "9px 14px" }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find one" aria-label="Find an automation" />}
+            <span className="fx-sp" />{rows.length > 6 && <input className="fx-in" style={{ width: "calc(210px*var(--k))", padding: "calc(9px*var(--k)) calc(14px*var(--k))" }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find one" aria-label="Find an automation" />}
           </div>
           {err && <p className="fx-note bad mb-3" role="alert">{err}</p>}
           {(ig.error || info.error) && <p className="fx-note bad mb-3">{ig.error || info.error} <button className="fx-link" onClick={() => { ig.reload(); info.reload(); }}>Try again</button></p>}
-          {ig.loading || info.loading ? <div className="grid gap-2.5" aria-label="Loading">{[0, 1, 2, 3].map((i) => <div key={i} className="fx-card h-[92px] animate-pulse" />)}</div>
+          {ig.loading || info.loading ? <div className="grid gap-2.5" aria-label="Loading">{[0, 1, 2, 3].map((i) => <div key={i} className="fx-card h-[calc(92px*var(--k))] animate-pulse" />)}</div>
             : !list.length ? <div className="fx-card p-10 text-center"><h2>{q || only !== "all" ? "Nothing matches that" : show === "on" ? "Nothing is running yet" : "Everything is running"}</h2><p className="fx-g mx-auto mt-2 max-w-md">{show === "on" ? "Build one above, or start from a ready-made one and change the words." : "Paused ones and drafts show up here."}</p>{show === "on" && <Link href="/campaigns/starters" className="fx-btn mt-5">See ready-made ones</Link>}</div>
             : <div className="grid gap-2.5">{list.map((r) => (
               <article key={r.key} className="fx-conv" style={{ position: "relative", zIndex: menu === r.key ? 5 : undefined }}>
                 <Logo id={r.net} size={27} />
-                <div className="min-w-0"><Link href={edit(r)} className="flex flex-wrap gap-1.5">{r.words.slice(0, 2).map((w) => <span key={w} className="max-w-full truncate rounded-[13px] bg-[#EDEDED] px-2.5 py-1.5 text-[14.5px] leading-tight"><mark>{w}</mark></span>)}{r.words.length > 2 && <span className="fx-s fx-g self-center">+{r.words.length - 2}</span>}</Link><div className="fx-s fx-g mt-1 truncate">{r.name}, {r.where}</div></div>
-                <svg className="line" width="74" height="16" aria-hidden><path d="M8 8H66" stroke="#FFD700" strokeWidth="4" /><circle cx="8" cy="8" r="6" fill="#FFD700" /><circle cx="66" cy="8" r="6" fill="#FFD700" /></svg>
-                <div className="say min-w-0"><Link href={edit(r)} className="fx-say"><Pretty text={r.says || "No message yet"} /></Link>{(r.state !== "On" && r.state !== "Paused") && <div className="fx-s mt-1 fx-b">{r.state}</div>}{r.error && r.on && <div className="fx-s mt-1" style={{ color: "#9A2D00" }}>{r.error}</div>}<div className="numm fx-s fx-g mt-1">{r.people ? `${r.people} ${r.people === 1 ? "person" : "people"} answered` : "Nobody yet"}</div></div>
-                <Link href={`/campaigns/results?kind=${r.kind}&id=${r.id}`} className="num"><span className="fx-m text-[21px]">{r.people}</span><span className="fx-s fx-g block">{r.people === 1 ? "person answered" : r.people ? "people answered" : "nobody yet"}</span></Link>
+                <div className="min-w-0"><Link href={edit(r)} className="flex flex-wrap gap-1.5">{r.words.slice(0, 2).map((w) => <span key={w} className="max-w-full truncate rounded-[calc(13px*var(--k))] bg-[#EDEDED] px-2.5 py-1.5 text-[calc(14.5px*var(--f))] leading-tight"><mark>{w}</mark></span>)}{r.words.length > 2 && <span className="fx-s fx-g self-center">+{r.words.length - 2}</span>}</Link><div className="fx-s fx-g mt-1 truncate">{r.name}, {r.where}</div></div>
+                <svg className="line" width="56" height="12" aria-hidden><path d="M6 6H50" stroke="#FFD700" strokeWidth="3" /><circle cx="6" cy="6" r="4.5" fill="#FFD700" /><circle cx="50" cy="6" r="4.5" fill="#FFD700" /></svg>
+                <div className="say min-w-0"><Link href={edit(r)} className="fx-say"><span><Pretty text={r.says || "No message yet"} /></span></Link>{(r.state !== "On" && r.state !== "Paused") && <div className="fx-s mt-1 fx-b">{r.state}</div>}{r.error && r.on && <div className="fx-s mt-1" style={{ color: "#9A2D00" }}>{r.error}</div>}<div className="numm fx-s fx-g mt-1">{r.people ? `${r.people} ${r.people === 1 ? "person" : "people"} answered` : "Nobody yet"}</div></div>
+                <Link href={`/campaigns/results?kind=${r.kind}&id=${r.id}`} className="num"><span className="fx-m text-[calc(21px*var(--f))]">{r.people}</span><span className="fx-s fx-g block">{r.people === 1 ? "person answered" : r.people ? "people answered" : "nobody yet"}</span></Link>
                 <div className="fx-row" style={{ gap: 6 }}><Switch on={r.on} disabled={busy === r.key} label={`${r.name} is ${r.on ? "on" : "off"}`} onChange={() => void change(r, "toggle")} />
                   <div className="relative"><button type="button" aria-label={`More for ${r.name}`} aria-expanded={menu === r.key} className="grid h-10 w-8 place-items-center" onClick={() => setMenu(menu === r.key ? "" : r.key)}><svg width="5" height="20" aria-hidden><circle cx="2.5" cy="3" r="2.2" /><circle cx="2.5" cy="10" r="2.2" /><circle cx="2.5" cy="17" r="2.2" /></svg></button>
                     {menu === r.key && <><div className="fixed inset-0 z-10" onClick={() => setMenu("")} /><div className="absolute right-0 top-11 z-20 grid w-44 overflow-hidden rounded-2xl bg-white py-1.5 shadow-[0_12px_40px_#0003]">{[["Edit", () => router.push(edit(r))], ["Results", () => router.push(`/campaigns/results?kind=${r.kind}&id=${r.id}`)], ["Make a copy", () => void change(r, "copy")], ["Delete", () => void change(r, "delete")]].map(([t, fn]) => <button key={t as string} type="button" className="px-4 py-2.5 text-left font-medium hover:bg-[#F2F2F2]" style={t === "Delete" ? { color: "#9A2D00" } : undefined} onClick={fn as () => void}>{t as string}</button>)}</div></>}</div></div>
@@ -133,8 +132,8 @@ export default function Home() {
           <Link href="/campaigns/instagram" className="fx-link mt-4 inline-block">Instagram links, clicks and importing from a file</Link>
         </section>
 
-        <aside className="fx-card self-start p-6" aria-label="Platforms"><h2 className="mb-3">Where you can use it</h2>
-          {ORDER.map((n) => { const s = tell(n); return <div key={n} className="fx-st"><Logo id={n} size={26} /><div className="fx-sp"><span className="fx-b">{NAMES[n]}</span><div className="fx-s fx-g">{s.text}</div></div>{s.ok !== null && <Tick ok={s.ok} />}<Link className="fx-link fx-s" aria-label={`${s.act} ${NAMES[n]}`} href={s.act === "Connect" ? "/clients" : n === "instagram" ? "/campaigns/new" : `/campaigns/flow?platform=${n}`}>{s.act}</Link></div>; })}
+        <aside className="fx-card self-start p-6" aria-label="Platforms"><h2 className="mb-3">Where you can use it</h2><div className="grid gap-x-10 md:grid-cols-3 2xl:grid-cols-1">
+          {ORDER.map((n) => { const s = tell(n); return <div key={n} className="fx-st"><Logo id={n} size={26} /><div className="fx-sp"><span className="fx-b">{NAMES[n]}</span><div className="fx-s fx-g">{s.text}</div></div>{s.ok !== null && <Tick ok={s.ok} />}<Link className="fx-link fx-s" aria-label={`${s.act} ${NAMES[n]}`} href={s.act === "Connect" ? "/clients" : n === "instagram" ? "/campaigns/new" : `/campaigns/flow?platform=${n}`}>{s.act}</Link></div>; })}</div>
         </aside>
       </div>
     </div>

@@ -17,7 +17,7 @@ export default function Conversations() {
   const [gone, setGone] = useState<number[]>([]);
   const list = (data ?? []).filter((i) => !gone.includes(i.id));
   return (
-    <div className="fx mx-auto max-w-[1100px] pb-10">
+    <div className="fx mx-auto max-w-[calc(1100px*var(--k))] pb-10">
       <div className="fx-row fx-wrap mb-2"><Back onClick={() => router.push("/campaigns")} /><h1>Waiting for a person</h1><span className="fx-sp" /><button type="button" className="fx-btn w sm" disabled={loading} onClick={() => (url.includes("refresh") ? reload() : setUrl("/api/flows/desk?refresh=1"))}>{loading ? "Checking…" : "Check for new ones"}</button></div>
       <p className="fx-g mb-6">LinkedIn replies to send, and people who asked for the team.</p>
       {error && <p className="fx-note bad mb-4">{error}</p>}

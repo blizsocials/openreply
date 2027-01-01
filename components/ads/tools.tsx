@@ -233,7 +233,7 @@ export function Manage({ account, currency }: { account: string; currency?: stri
     <div className="space-y-3">
       {note && <p className="rounded-xl bg-[#FFFBE3] p-3 text-sm">{note}</p>}
       <div className="overflow-x-auto rounded-2xl border border-border bg-white">
-        <table className="w-full min-w-[820px] text-sm">
+        <table className="fx-tc w-full text-sm md:min-w-[760px]">
           <thead className="bg-[#0E0E0E] text-left text-[11px] uppercase tracking-wide text-white">
             <tr><th className="px-3 py-2">On/off</th><th className="px-3 py-2">Campaign</th><th className="px-3 py-2">Delivery</th><th className="px-3 py-2 text-right">Daily budget</th><th className="px-3 py-2 text-right">Spent (7 days)</th><th className="px-3 py-2 text-right">Results</th><th className="px-3 py-2 text-right">Cost each</th></tr>
           </thead>
