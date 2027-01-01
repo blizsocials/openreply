@@ -417,14 +417,14 @@ export default function SchedulePage() {
       </div>
 
       {posts === null ? (
-        <div className="grid gap-3 lg:grid-cols-[250px_1fr]">
+        <div className="grid gap-3 lg:grid-cols-[206px_1fr] 2xl:grid-cols-[242px_1fr]">
           <div className="hidden h-[420px] animate-pulse rounded-[18px] bg-[#EDEDED] lg:block" />
           <div className="h-[520px] animate-pulse rounded-[18px] bg-[#EDEDED]" />
         </div>
       ) : view === "calendar" ? (<>
         <div className="grid gap-4 lg:grid-cols-[206px_minmax(0,1fr)] lg:gap-3 2xl:grid-cols-[242px_minmax(0,1fr)] 2xl:gap-4">
           {/* Side (computers): only when there is something in it, so the calendar gets the room. */}
-          <aside aria-label="This week" className="hidden flex-col gap-3 lg:-m-1 lg:flex lg:max-h-[calc(100dvh-98px)] lg:overflow-y-auto lg:p-1 lg:[scrollbar-width:none]">
+          <aside aria-label="This week" className="hidden flex-col gap-3 lg:-m-1 lg:flex no-bar fade-foot lg:max-h-[calc(100dvh-112px)] lg:overflow-y-auto lg:p-1">
             <div className="grid shrink-0 grid-cols-2 gap-2">
               {([["Scheduled this week", count("SCHEDULED")], ["Published this week", count("PUBLISHED")], ["Drafts", drafts.length], ["Need attention", failed.length]] as const).map(([label, n]) => { const warn = label === "Need attention" && n > 0; return (
                 <button key={label} type="button" disabled={label === "Drafts" || (label === "Need attention" && !n)} onClick={() => setView("queue")} className={`flex flex-col justify-start rounded-2xl p-3 text-left ring-1 transition enabled:hover:ring-[#0E0E0E] ${warn ? "bg-[#FDECEA] ring-[#F3C2BC]" : "bg-white ring-[#E6E6E6]"}`}>
@@ -435,7 +435,7 @@ export default function SchedulePage() {
             </div>
             {nextUp && (
               <button type="button" onClick={() => onOpen(nextUp)} className="flex shrink-0 items-center gap-2.5 rounded-2xl bg-[#0E0E0E] p-3 text-left text-white">
-                <PostThumb post={nextUp} size={44} />
+                <span className="shrink-0 rounded-[8px] ring-1 ring-white/20"><PostThumb post={nextUp} size={44} /></span>
                 <span className="min-w-0"><span className="block truncate text-[12px] font-semibold text-[#FFD701]">Next up, {sameDay(new Date(nextUp.scheduledAt), now) ? "today" : new Date(nextUp.scheduledAt).toLocaleDateString("en-NG", { weekday: "short" })} {timeLabel(new Date(nextUp.scheduledAt)).replace(":00", "")}</span><span className="block truncate text-[13px] font-semibold">{firstLine(nextUp.caption)}</span></span>
               </button>
             )}
@@ -445,7 +445,7 @@ export default function SchedulePage() {
                 <span className="text-[12px] text-[#5F5F5F]">Drag onto <span className="lg:max-2xl:hidden">the calendar</span><span className="hidden lg:max-2xl:inline">a day</span></span>
               </div>
               {drafts.length ? (
-                <div className="-mx-1 flex max-h-[380px] flex-col gap-1.5 overflow-y-auto px-1">
+                <div className="-mx-1 flex flex-col gap-1.5 px-1">
                   {drafts.map((d) => (
                     <button
                       key={d.id}

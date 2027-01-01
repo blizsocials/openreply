@@ -172,3 +172,8 @@ html:has(.bliz-shell), html:has(.bliz-shell) body { height: 100%; overflow: hidd
 .bliz-shell, .bliz-shell * { scrollbar-width: thin; scrollbar-color: #C9C9C9 transparent; }
 .bliz-shell nav { scrollbar-width: none; }
 .bliz-shell .fx-stage, .bliz-shell .fx-ezp.dark { scrollbar-color: #4A4A4A transparent; }
+
+/* Scrolls without showing a bar. A soft fade at the foot says there is more. */
+.no-bar { scrollbar-width: none !important; }
+.no-bar::-webkit-scrollbar { display: none !important; }
+.fade-foot { mask-image: linear-gradient(#000 calc(100% - 28px), transparent); padding-bottom: 28px !important; }
