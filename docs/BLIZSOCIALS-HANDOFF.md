@@ -121,3 +121,9 @@ Results opens on the numbers: one slim toolbar, then totals, chart and clients, 
 Follows the side menu, so "All" there means all clients here; then each post names its client and "Create post" asks who it is for. The calendar takes the full width on a laptop and drafts open from a button (open by itself from 1560px). Week cards hide the picture when the column is narrow (container query). The month shows one line per post and scrolls.
 
 Speed: `getAllUserMedia` takes `since` and stops paging once posts are older. Results asks once per client for both periods and cuts the answer in two.
+
+## Speed and the Schedule strip (1 Jan 2027)
+
+- **The app runs in Frankfurt (`regions: ["fra1"]` in vercel.json). Do not move it back to Washington.** The Aiven database is in Amsterdam (DigitalOcean ams). Each question took 180 ms from Washington and takes 17 ms from Frankfurt; Schedule went from about 8 seconds to about 1. If the database ever moves, move the region with it. `/api/health` reports `checks.database.distance` (region, firstMs, pingMs).
+- `app/(dashboard)/loading.tsx` answers a menu tap at once.
+- Schedule has one line above the calendar: Scheduled, Published, Drafts (opens the side panel), Needs attention, Next up, then clients with nothing planned in the next 7 days (all clients) or the best free time (one client). Diana wants this information always in view; do not remove it.

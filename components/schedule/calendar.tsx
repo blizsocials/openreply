@@ -38,7 +38,7 @@ export function PostThumb({ post, size = 34 }: { post: Post; size?: number }) {
 }
 
 /** Small signs on a post: the client's answer, a repeat, a team note, a Story. */
-export function PostMarks({ post, size = 11 }: { post: Post; size?: number }) {
+export function PostMarks({ post, size = 11, onPicture }: { post: Post; size?: number; /** The card writes TRIAL on the picture when it is wide enough to show one. */ onPicture?: boolean }) {
   const a = post.approval?.status;
   const story = post.platformSettings?.instagram?.format === "STORY" || post.platformSettings?.facebook?.format === "STORY";
   return (
@@ -48,7 +48,7 @@ export function PostMarks({ post, size = 11 }: { post: Post; size?: number }) {
         ? <span title="Client asked for changes" aria-label="Client asked for changes" className="flex shrink-0 items-center justify-center rounded-full font-extrabold text-white" style={{ width: size + 3, height: size + 3, fontSize: size - 2, background: "#B42318" }}>!</span>
         : <span title="Client asked for changes" className="rounded px-1 font-bold text-white" style={{ fontSize: size - 1.5, background: "#B42318" }}>Changes</span>)}
       {story && <span title="Story" className="rounded border border-current px-[3px] font-bold leading-none" style={{ fontSize: size - 2.5 }}>STORY</span>}
-      {post.platformSettings?.instagram?.trial && <span title="Trial reel" className="rounded border border-current px-[3px] font-bold leading-none" style={{ fontSize: size - 2.5 }}>TRIAL</span>}
+      {post.platformSettings?.instagram?.trial && <span title="Trial reel" className={`rounded border border-current px-[3px] font-bold leading-none ${onPicture ? "@[132px]:hidden" : ""}`} style={{ fontSize: size - 2.5 }}>TRIAL</span>}
       {post.repeatEveryDays ? <span title={`Repeats every ${post.repeatEveryDays} days`} style={{ fontSize: size }}>↻</span> : null}
       {post.teamNote ? <span title={`Team note: ${post.teamNote}`} style={{ fontSize: size }}>✎</span> : null}
     </>
@@ -75,13 +75,13 @@ function Card({ post, channelOf, onOpen, compact, who }: { who?: string; post: P
       className={`group relative flex w-full items-center gap-2 overflow-hidden rounded-[11px] border border-[#E6E6E6] bg-white p-1.5 pl-2.5 text-left shadow-[0_1px_2px_#0000000d,0_4px_12px_-6px_#00000026] transition hover:-translate-y-px hover:shadow-[0_2px_4px_#0000000f,0_8px_18px_-8px_#00000040] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0E0E0E] ${movable ? "cursor-grab active:cursor-grabbing" : ""} ${post.status === "FAILED" ? "bg-[#FFF6F5]" : ""} ${draft ? "border-dashed border-[#BDBDBD] bg-[#FAFAFA] shadow-none" : ""}`}
     >
       <span className="absolute inset-y-0 left-0 w-[3px]" style={{ background: STATUS_BAR[post.status] ?? "#999" }} />
-      {!compact && <span className="hidden shrink-0 @[132px]:block"><PostThumb post={post} /></span>}
+      {!compact && <span className="relative hidden shrink-0 overflow-hidden rounded-lg @[132px]:block"><PostThumb post={post} />{post.platformSettings?.instagram?.trial && <span title="Trial reel" className="absolute inset-x-0 bottom-0 bg-[#FFD701] py-[2px] text-center text-[8.5px] font-bold leading-none text-[#0E0E0E]">TRIAL</span>}</span>}
       <span className="min-w-0 flex-1">
         <span className={`${who ? "line-clamp-1" : "line-clamp-2"} text-[12px] font-semibold leading-[1.25]`}>{firstLine(post.caption)}</span>
         <span className="mt-0.5 flex items-center gap-[3px] text-[12.5px] font-semibold text-[#5F5F5F]">
           {postPlatforms(post, channelOf).map((pl) => <PlatformIcon key={pl} id={pl} size={11} />)}
           <span className={`ml-0.5 ${who ? "shrink-0" : "truncate"}`} style={post.status === "FAILED" ? { color: "#B42318" } : undefined}>{label}</span>
-          <PostMarks post={post} size={10.5} />
+          <PostMarks post={post} size={10.5} onPicture={!compact} />
         </span>
         {who && <span className="block truncate text-[11.5px] leading-[1.25] text-[#5F5F5F]">{who}</span>}
       </span>
