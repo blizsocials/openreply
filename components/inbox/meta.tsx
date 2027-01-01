@@ -10,17 +10,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AccountOption } from "@/components/account-select";
 import { Ico, Lines, Nobody, Places, short, Who } from "@/components/inbox/parts";
-import { SavedReplies } from "@/components/inbox/saved";
 import { About, Lead, type Known } from "@/components/inbox/side";
-import { bare, firstName, LABELS, reminders, type Msg, type Saved, type Source, type State, type Thread } from "@/components/inbox/types";
+import { bare, firstName, LABELS, savedLead, type Msg, type Source, type Thread } from "@/components/inbox/types";
+import { Actions, Composer, NextUp, Tags, useWork } from "@/components/inbox/work";
 import { onClientChange, readClient, writeClient } from "@/lib/client-selection";
 
 const WINDOW_MS = 24 * 3_600_000, WAIT_MS = 2 * 3_600_000;
-const EMOJIS = ["🙏", "❤️", "😊", "😂", "🔥", "👏", "🎉", "✨", "👍", "🤗", "💛", "📩"];
 const SOURCES: Record<Source, string> = { ig: "Instagram messages", fb: "Messenger", igc: "Instagram comments", fbc: "Facebook comments" };
 type Box = Partial<Record<Source, Thread[]>>;
 type Errs = Partial<Record<Source, string>>;
-type Mate = { id: string; name: string };
 type Filter = "all" | "waiting" | "priority" | "follow" | "mine" | "ig" | "fb" | `label:${string}`;
 
 function friendly(raw: string): string {
@@ -75,28 +73,19 @@ export default function MetaInbox() {
   const [known, setKnown] = useState<Known | null>(null);
   // One unfinished reply per chat, so opening another never loses it.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [sending, setSending] = useState(false);
-  const [sendErr, setSendErr] = useState("");
   const [panel, setPanel] = useState<"" | "about" | "lead">("");
-  const [pop, setPop] = useState<"" | "emoji" | "saved" | "remind">("");
-  const [ideas, setIdeas] = useState<{ key: string; v: string[] | "loading" } | null>(null);
-  const [polishing, setPolishing] = useState(false);
   const [toast, setToast] = useState("");
 
   const [seen, setSeen] = useState<Record<string, string>>({});
-  const [states, setStates] = useState<Record<string, State>>({});
-  const [team, setTeam] = useState<Mate[]>([]);
-  const [me, setMe] = useState("");
-  const [saved, setSaved] = useState<Saved[]>([]);
+  const { states, team, me, saved, setSaved, save, local, refresh: loadStates, ...is } = useWork(setToast);
 
-  const scroller = useRef<HTMLDivElement>(null), writer = useRef<HTMLTextAreaElement>(null), finder = useRef<HTMLInputElement>(null);
+  const scroller = useRef<HTMLDivElement>(null), finder = useRef<HTMLInputElement>(null);
   /** The chat on screen right now. A slow answer for any other chat is thrown away. */
   const onScreen = useRef("");
 
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 30_000); return () => window.clearInterval(t); }, []);
   useEffect(() => { if (!toast) return; const t = window.setTimeout(() => setToast(""), 4500); return () => window.clearTimeout(t); }, [toast]);
 
-  const loadStates = useCallback(() => getJson("/api/inbox/state").then((p) => { if (!p.success) return; setMe(p.data.me); setTeam(p.data.team); setStates(Object.fromEntries((p.data.states as State[]).map((s) => [s.key, s]))); }).catch(() => undefined), []);
   useEffect(() => {
     queueMicrotask(() => { setMine(readLocal<string[]>("bliz.myClients", [])); setSeen(readLocal("inbox:seen", {})); });
     getJson("/api/instagram/accounts").then((p) => {
@@ -104,10 +93,8 @@ export default function MetaInbox() {
       setAccounts(list);
       setScope((s) => s || (was && list.some((a) => a.id === was) ? was : list.length > 1 ? "all" : list[0]?.id ?? ""));
     }).catch(() => undefined);
-    void loadStates();
-    getJson("/api/inbox/replies").then((p) => p.success && setSaved(p.data)).catch(() => undefined);
     return onClientChange((id) => setScope(id || "all"));
-  }, [loadStates]);
+  }, []);
 
   const inScope = useMemo(() => (scope === "all" ? accounts.filter((a) => !mine.length || mine.includes(a.id)) : accounts.filter((a) => a.id === scope)).map((a) => a.id), [scope, accounts, mine]);
   const scopeKey = inScope.join(",");
@@ -150,9 +137,7 @@ export default function MetaInbox() {
   const st = active ? states[active.key] : undefined;
 
   const closed = (t: Thread) => t.kind === "dm" && !t.fromMe && !!t.time && now - Date.parse(t.time) > WINDOW_MS;
-  const snoozed = (t: Thread) => { const r = states[t.key]?.remindAt; return !!r && Date.parse(r) > now; };
-  const back = (t: Thread) => { const r = states[t.key]?.remindAt; return !!r && Date.parse(r) <= now; };
-  const done = (t: Thread) => { const d = states[t.key]?.doneAt; return !!d && (!t.time || d >= t.time); };
+  const snoozed = (t: Thread) => is.snoozed(t.key, now), back = (t: Thread) => is.back(t.key, now), done = (t: Thread) => is.done(t.key, t.time);
   /** Theirs is the last word, we may still answer, and nobody has put it aside. */
   const toAnswer = (t: Thread) => !snoozed(t) && !done(t) && (t.kind === "comment" ? !t.replied : !t.fromMe && !t.blind && !!t.time && !closed(t));
   const fresh = (t: Thread) => toAnswer(t) && (t.kind === "comment" || !seen[t.key] || (t.time ?? "") > seen[t.key]);
@@ -194,35 +179,24 @@ export default function MetaInbox() {
 
   function open(t: Thread) {
     onScreen.current = t.key;
-    setActiveKey(t.key); setSide(t.kind); setMessages([]); setThreadErr(""); setThreadBusy(false); setSendErr(""); setPanel(""); setPop(""); setKnown(null);
+    setActiveKey(t.key); setSide(t.kind); setMessages([]); setThreadErr(""); setThreadBusy(false); setPanel(""); setKnown(null);
     setSeen((s) => { const n = { ...s, [t.key]: new Date().toISOString() }; writeLocal("inbox:seen", Object.fromEntries(Object.entries(n).sort((a, b) => b[1].localeCompare(a[1])).slice(0, 800))); return n; });
     void loadThread(t, false);
     const p = new URLSearchParams({ key: t.key, client: t.account, platform: t.platform, kind: t.kind, contactId: t.contactId, username: bare(t.name) });
     void getJson(`/api/inbox/lead?${p}`).then((r) => { if (r.success && onScreen.current === t.key) setKnown(r.data); }).catch(() => undefined);
-    if (window.matchMedia("(pointer:fine)").matches) requestAnimationFrame(() => writer.current?.focus());
   }
-  const shut = () => { onScreen.current = ""; setActiveKey(""); setPanel(""); setPop(""); };
+  const shut = () => { onScreen.current = ""; setActiveKey(""); setPanel(""); };
 
-  async function save(key: string, patch: Partial<State>) {
-    const was = states[key];
-    setStates((s) => ({ ...s, [key]: { ...(s[key] ?? { key, assigneeId: null, priority: false, followUp: false, note: null, labels: [] }), ...patch } }));
-    const ok = await fetch("/api/inbox/state", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key, ...patch }) }).then((r) => r.ok).catch(() => false);
-    if (!ok) { setStates((s) => { const n = { ...s }; if (was) n[key] = was; else delete n[key]; return n; }); setToast("That did not save. Check the internet and try again."); }
-  }
-  const setDraft = (key: string, v: string) => setDrafts((d) => ({ ...d, [key]: v }));
+  const setDraft = (key: string, v: string | ((was: string) => string)) => setDrafts((d) => ({ ...d, [key]: typeof v === "function" ? v(d[key] ?? "") : v }));
   const patchThread = (t: Thread, change: Partial<Thread>) => setBoxes((b) => { const src = t.key.split(":")[0] as Source; return { ...b, [t.account]: { ...b[t.account], [src]: (b[t.account]?.[src] ?? []).map((x) => (x.key === t.key ? { ...x, ...change } : x)) } }; });
 
   const draft = (activeKey && drafts[activeKey]) || "";
-  async function send() {
-    const t = active, text = draft.trim();
-    if (!t || !text || sending) return;
-    setSending(true); setSendErr("");
+  async function send(t: Thread, text: string): Promise<string | void> {
     const base = { instagramAccountId: t.account, text };
     const r = t.platform === "ig"
       ? t.kind === "dm" ? await post("/api/instagram/conversations", { ...base, recipientId: t.contactId }) : await post("/api/instagram/comments", { ...base, commentId: t.id, mediaId: t.media?.id })
       : await post("/api/facebook/inbox", t.kind === "dm" ? { ...base, kind: "message", recipientId: t.contactId } : { ...base, kind: "comment", commentId: t.id });
-    setSending(false);
-    if (!r.success) { if (onScreen.current === t.key) setSendErr(friendly(r.error ?? "Not sent. Try again.")); else setToast(`Your reply to ${bare(t.name)} was not sent. It is still saved as a draft.`); return; }
+    if (!r.success) { if (onScreen.current !== t.key) setToast(`Your reply to ${bare(t.name)} was not sent. It is still saved as a draft.`); return friendly(r.error ?? "Not sent. Try again."); }
     setDraft(t.key, "");
     if (t.kind === "dm") {
       const at = new Date().toISOString();
@@ -232,39 +206,18 @@ export default function MetaInbox() {
     if (states[t.key]?.remindAt) void save(t.key, { remindAt: null });
   }
   /** Put this chat aside and open the next person waiting. */
-  const moveOn = (say: string) => { setToast(say); setPop(""); if (next) open(next); else shut(); };
+  const moveOn = (say: string) => { setToast(say); if (next) open(next); else shut(); };
   const finish = () => { if (!active) return; void save(active.key, { doneAt: new Date().toISOString(), remindAt: null }); moveOn("Done. It comes back if they write again."); };
   const remind = (iso: string, when: string) => { if (!active) return; void save(active.key, { remindAt: iso, doneAt: null }); moveOn(`It comes back ${when}.`); };
 
   const person = active ? firstName(active, known?.contact) : "";
-  const putIn = (text: string) => { if (!active) return; setDraft(active.key, draft.startsWith("/") || !draft.trim() ? text : `${draft.trimEnd()} ${text}`); setPop(""); requestAnimationFrame(() => writer.current?.focus()); };
-  const ai = (body: object) => fetch("/api/ai", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json()).catch(() => ({ error: "" }));
-  async function suggest() {
-    const t = active; if (!t) return;
-    setPop(""); setSendErr(""); setIdeas({ key: t.key, v: "loading" });
-    const last = [...messages].reverse().find((m) => !m.fromMe && m.text)?.text ?? t.preview;
-    const p = await ai({ tool: "reply", instagramAccountId: t.account, message: last, kind: t.kind, channel: t.platform === "ig" ? "Instagram" : "Facebook", history: messages.slice(-10).map((m) => ({ fromMe: m.fromMe, text: m.text })) });
-    const list = p.success ? ((p.data.replies ?? []) as string[]).filter(Boolean).slice(0, 3) : [];
-    setIdeas(list.length ? { key: t.key, v: list } : null);
-    if (!list.length && onScreen.current === t.key) setSendErr(p.error || "No idea right now. Try again in a minute.");
-  }
-  async function polish() {
-    const t = active, text = draft; if (!t || !text.trim()) return;
-    setPolishing(true); setSendErr("");
-    const p = await ai({ tool: "polish", text });
-    setPolishing(false);
-    const better = typeof p.data?.text === "string" ? p.data.text.trim() : "";
-    // If they kept typing meanwhile, their words win.
-    if (better) setDrafts((d) => (d[t.key] === text ? { ...d, [t.key]: better } : d)); else if (onScreen.current === t.key) setSendErr(p.error || "That did not work. Try again in a minute.");
-  }
-
   // Keys for people who answer all day: J and K move, E is done, R replies, / searches.
   const keys = useRef<(e: KeyboardEvent) => void>(() => undefined);
   useEffect(() => { keys.current = (e) => {
-    if (e.key === "Escape") { if (pop) setPop(""); else if (panel) setPanel(""); else (document.activeElement as HTMLElement | null)?.blur(); return; }
+    if (e.key === "Escape") { if (panel) setPanel(""); else (document.activeElement as HTMLElement | null)?.blur(); return; }
     if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName)) return;
     const k = e.key.toLowerCase(), i = order.findIndex((t) => t.key === activeKey);
-    if (k === "j" && order[i + 1]) open(order[i + 1]); else if (k === "k" && i > 0) open(order[i - 1]); else if (k === "e" && active) finish(); else if (k === "r" && active) { e.preventDefault(); writer.current?.focus(); } else if (k === "/") { e.preventDefault(); finder.current?.focus(); }
+    if (k === "j" && order[i + 1]) open(order[i + 1]); else if (k === "k" && i > 0) open(order[i - 1]); else if (k === "e" && active) finish(); else if (k === "r" && active) { e.preventDefault(); (document.querySelector(".ib-box textarea") as HTMLElement | null)?.focus(); } else if (k === "/") { e.preventDefault(); finder.current?.focus(); }
   }; });
   useEffect(() => { const f = (e: KeyboardEvent) => keys.current(e); window.addEventListener("keydown", f); return () => window.removeEventListener("keydown", f); }, []);
 
@@ -277,8 +230,6 @@ export default function MetaInbox() {
   const working = inScope.some((id) => busy[id]);
   const many = scope === "all";
   const troubles = inScope.flatMap((id) => (Object.entries(errs[id] ?? {}) as [Source, string][]).filter(([s]) => (side === "dm" ? s === "ig" || s === "fb" : s === "igc" || s === "fbc")).map(([s, e]) => ({ id, s, text: friendly(e) })));
-  const found = ideas && ideas.key === activeKey ? ideas.v : null;
-  const slash = draft.startsWith("/") && !draft.includes("\n") && draft.length < 30 ? draft.slice(1) : null;
 
   return (
     <div className={`fx ib${active ? " ib-open" : ""}`}>
@@ -305,7 +256,7 @@ export default function MetaInbox() {
                 <span className="min-w-0 flex-1">
                   <span className="a"><b>{bare(t.name)}</b><time>{short(t.time, now)}</time></span>
                   <span className="b"><span>{drafts[t.key]?.trim() ? <><em>Draft</em> {drafts[t.key]}</> : <>{t.fromMe ? "You: " : ""}{t.preview}</>}</span>{isNew && <i />}</span>
-                  {(many || hurry || s?.priority || s?.followUp || s?.assigneeId || s?.labels?.length || snoozed(t)) ? <span className="c">{hurry && <span className="hot"><Ico n="clock" size={12} />{h < 1 ? "Under an hour left" : `${Math.round(h)}h left`}</span>}{many && <span className="for">{nameOf(t.account)}</span>}{snoozed(t) && <span>{new Date(s!.remindAt!).toLocaleString("en-GB", { timeZone: "Africa/Lagos", weekday: "short", hour: "numeric", minute: "2-digit", hour12: true })}</span>}{s?.priority && <span>Priority</span>}{s?.followUp && <span>Follow up</span>}{s?.labels?.map((l) => <span key={l}>{l}</span>)}{s?.assigneeId && <span><Ico n="person" size={12} />{team.find((m) => m.id === s.assigneeId)?.name.split(" ")[0] ?? "Given"}</span>}</span> : null}
+                  <Tags st={s} left={hurry ? h : null} who={many ? nameOf(t.account) : ""} snoozed={snoozed(t)} team={team} />
                 </span>
               </button>); })}</section>)}
           {troubles.length > 0 && <details className="ib-trouble"><summary>{troubles.length === 1 ? "1 inbox is not loading" : `${troubles.length} inboxes are not loading`}</summary>{troubles.map((x) => <p key={`${x.id}${x.s}`}><b>@{nameOf(x.id)}, {SOURCES[x.s]}</b><span>{x.text}</span></p>)}</details>}
@@ -317,11 +268,7 @@ export default function MetaInbox() {
           <header className="ib-head">
             <button type="button" className="ib-ico ib-back" aria-label="Back to the list" onClick={shut}><Ico n="back" /></button>
             <button type="button" className="ib-name" onClick={() => setPanel("about")} aria-label={`About ${handle}`}><Who name={active.name} size={42} net={active.platform === "ig" ? "instagram" : "facebook"} /><span className="min-w-0"><b className="block truncate">{handle}</b><span className="fx-s fx-g block truncate">{many || active.kind === "comment" ? `${active.kind === "comment" ? "Comment on" : "To"} @${nameOf(active.account)}` : where}</span></span></button>
-            <span className={`fx-pick soft ib-give${st?.assigneeId ? " on" : ""}`}><Ico n="person" size={16} /><span>{team.find((m) => m.id === st?.assigneeId)?.name.split(" ")[0] ?? "Give to"}</span><select aria-label="Give this to" value={st?.assigneeId ?? ""} onChange={(e) => void save(active.key, { assigneeId: e.target.value || null })}><option value="">Nobody</option>{team.map((m) => <option key={m.id} value={m.id}>{m.id === me ? `${m.name} (me)` : m.name}</option>)}</select></span>
-            <button type="button" className={`ib-act${isLead ? " on" : ""}`} onClick={() => setPanel(isLead ? "about" : "lead")} title={isLead ? "Saved as a lead" : "Save as a lead"}><Ico n={isLead ? "check" : "lead"} size={17} /><span>{isLead ? "Lead" : "Save lead"}</span></button>
-            <span className="relative"><button type="button" className={`ib-ico${st?.remindAt ? " on" : ""}`} aria-label="Remind me later" title="Remind me later" aria-expanded={pop === "remind"} onClick={() => setPop(pop === "remind" ? "" : "remind")}><Ico n="clock" /></button>
-              {pop === "remind" && <><div className="fixed inset-0 z-20" onClick={() => setPop("")} /><div className="ib-pop ib-remind right-0 top-full mt-2"><b>Bring this back</b>{reminders(now).map(([t, iso, when]) => <button key={t} type="button" onClick={() => remind(iso, when)}><span>{t}</span><span className="fx-s fx-g">{when}</span></button>)}<label className="top">Another time<input type="datetime-local" onChange={(e) => { const ms = Date.parse(`${e.target.value}:00+01:00`); if (ms > Date.now()) remind(new Date(ms).toISOString(), "then"); }} /></label>{active.kind === "dm" && left !== null && left > 0 && <p className="fx-s fx-g">{where} stops replies in {left < 1 ? "under an hour" : `${Math.round(left)} hours`}, so answer before then if you can.</p>}{st?.remindAt && <button type="button" onClick={() => { void save(active.key, { remindAt: null }); setPop(""); }}>Cancel the reminder</button>}</div></>}</span>
-            <button type="button" className="ib-act done" onClick={finish} title="Done, no answer needed (E)"><Ico n="check" size={17} /><span>Done</span></button>
+            <Actions key={active.key} st={st} team={team} me={me} isLead={isLead} now={now} stops={active.kind === "dm" && left !== null && left > 0 ? `${where} stops replies in ${left < 1 ? "under an hour" : `${Math.round(left)} hours`}` : ""} save={(p) => void save(active.key, p)} onLead={() => setPanel(isLead ? "about" : "lead")} onDone={finish} onRemind={remind} />
           </header>
 
           <div ref={scroller} className={`ib-body${active.kind === "comment" ? " top" : ""}`}>
@@ -339,25 +286,14 @@ export default function MetaInbox() {
             {st?.note && <p className="ib-tnote"><Ico n="note" size={15} /><span>{st.note}</span></p>}
           </div>
 
-          {next && !draft.trim() && (active.kind === "comment" ? active.replied : active.fromMe) && <button type="button" className="ib-next" onClick={() => open(next)}><span className="fx-s">Next</span><Who name={next.name} size={28} /><b>{bare(next.name)}</b><span className="fx-s min-w-0 flex-1 truncate">{next.preview}</span><Ico n="send" size={17} /></button>}
+          {next && !draft.trim() && (active.kind === "comment" ? active.replied : active.fromMe) && <NextUp name={bare(next.name)} preview={next.preview} onClick={() => open(next)} />}
           {late ? <div className="ib-shut"><span><Ico n="clock" size={20} /></span><div><b>Too late to answer from here</b><p className="fx-s fx-g">{where} allows 24 hours after their last message. You can still answer in the app.</p></div><a className="fx-btn k sm" target="_blank" rel="noopener noreferrer" href={active.platform === "ig" ? `https://ig.me/m/${encodeURIComponent(handle)}` : "https://business.facebook.com/latest/inbox"}>Open {where}</a></div>
-            : <div className="ib-write">
-              {pop === "emoji" && <div className="ib-pop bottom-full left-0 mb-2 grid grid-cols-6 gap-1">{EMOJIS.map((e) => <button key={e} type="button" className="text-xl" aria-label={`Add ${e}`} onClick={() => { setDraft(active.key, draft + e); setPop(""); writer.current?.focus(); }}>{e}</button>)}</div>}
-              {(pop === "saved" || slash !== null) && <SavedReplies all={saved} setAll={setSaved} client={active.account} clientName={nameOf(active.account)} name={person} draft={slash === null ? draft : ""} find={pop === "saved" ? null : slash} pick={putIn} close={() => { setPop(""); if (slash !== null) setDraft(active.key, ""); }} />}
-              {Array.isArray(found) && <div className="ib-ideas"><p className="fx-s fx-g"><span>Tap one, then check it before sending</span><button type="button" aria-label="Close ideas" onClick={() => setIdeas(null)}><Ico n="x" size={15} /></button></p>{found.map((r, i) => <button key={i} type="button" onClick={() => { setDraft(active.key, r); setIdeas(null); writer.current?.focus(); }}>{r}</button>)}</div>}
-              {sendErr && <p className="ib-err" role="alert">{sendErr}</p>}
-              <div className="ib-box">
-                <textarea ref={writer} value={draft} rows={2} maxLength={1000} aria-label={`Reply on ${where}`} placeholder={active.kind === "comment" ? "Write a public reply, or / for saved ones" : `Reply to ${person || handle}, or / for saved ones`} onChange={(e) => setDraft(active.key, e.target.value)}
-                  onKeyDown={(e) => { if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return; if (slash !== null) { e.preventDefault(); const word = slash.trim().toLowerCase(); const hit = saved.filter((r) => (!r.client || r.client === active.account) && `${r.title} ${r.text}`.toLowerCase().includes(word)).sort((a, b) => Number(!!b.client) - Number(!!a.client) || b.uses - a.uses)[0]; if (hit) (e.currentTarget.closest(".ib-write")?.querySelector(".ib-saved .list button") as HTMLButtonElement | null)?.click(); return; } if (window.matchMedia("(pointer:fine)").matches) { e.preventDefault(); void send(); } }} />
-                <div><button type="button" className="ib-ico" aria-label="Emoji" title="Emoji" aria-expanded={pop === "emoji"} onClick={() => setPop(pop === "emoji" ? "" : "emoji")}><Ico n="smile" /></button><button type="button" className="ib-ico" aria-label="Saved replies" title="Saved replies, or type /" aria-expanded={pop === "saved"} onClick={() => setPop(pop === "saved" ? "" : "saved")}><Ico n="saved" /></button>
-                  {draft.trim() && slash === null ? <button type="button" className="ib-idea" disabled={polishing} onClick={() => void polish()}><Ico n="spark" size={16} />{polishing ? "Tidying" : "Tidy"}</button> : <button type="button" className="ib-idea" disabled={found === "loading"} onClick={() => void suggest()}><Ico n="spark" size={16} />{found === "loading" ? "Thinking" : "Suggest"}</button>}
-                  <span className="fx-sp" />{active.kind === "comment" ? <span className="left">Everyone sees this</span> : left !== null && <span className={`left${left < 4 ? " hot" : ""}`}>{left < 1 ? "Under an hour left" : `${Math.round(left)}h left`}</span>}
-                  <button type="button" className="fx-btn sm ib-send" disabled={sending || !draft.trim() || slash !== null} onClick={() => void send()}>{sending ? "Sending" : "Send"}</button></div>
-              </div></div>}
+            : <Composer key={active.key} draft={draft} setDraft={(v) => setDraft(active.key, v)} where={where} to={handle} person={person} isPublic={active.kind === "comment"} left={left} client={active.account} clientName={nameOf(active.account)} saved={saved} setSaved={setSaved}
+              ai={{ account: active.account, channel: where, kind: active.kind, last: [...messages].reverse().find((m) => !m.fromMe && m.text)?.text ?? active.preview, history: messages.map((m) => ({ fromMe: m.fromMe, text: m.text })) }} onSend={(text) => send(active, text)} />}
 
           {panel && <><div className="ib-shade" onClick={() => setPanel("")} /><aside className="ib-info" aria-label={panel === "lead" ? "Save as a lead" : `About ${handle}`}>
             <button type="button" className="ib-ico x" aria-label="Close" onClick={() => setPanel("")}><Ico n="x" /></button>
-            {panel === "lead" ? <Lead key={`${active.key}${known ? "k" : ""}${messages.length ? "m" : ""}`} t={active} messages={messages} known={known} close={() => setPanel(isLead ? "about" : "")} onSaved={(c, labels, board) => { setKnown((k) => ({ contact: c, activity: k?.activity ?? [] })); setStates((s) => ({ ...s, [active.key]: { ...(s[active.key] ?? { key: active.key, assigneeId: null, priority: false, followUp: false, note: null }), labels, leadId: c.id } })); setPanel("about"); setToast(board ? "Lead saved, and sent to Client Relations." : board === false ? "Lead saved in Contacts. Client Relations did not accept it, so tell Loveth." : "Lead saved in Contacts."); }} />
+            {panel === "lead" ? <Lead key={`${active.key}${known ? "k" : ""}${messages.length ? "m" : ""}`} t={active} messages={messages} known={known} close={() => setPanel(isLead ? "about" : "")} onSaved={(c, labels, board) => { setKnown((k) => ({ contact: c, activity: k?.activity ?? [] })); local(active.key, { labels, leadId: c.id }); setPanel("about"); setToast(savedLead(board)); }} />
               : <About key={active.key} t={active} st={st} known={known} client={nameOf(active.account)} now={now} team={team} me={me} onLead={() => setPanel("lead")} save={(p) => void save(active.key, p)} />}
           </aside></>}
         </>}

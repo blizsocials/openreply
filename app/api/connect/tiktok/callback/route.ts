@@ -25,8 +25,9 @@ export async function GET(request: NextRequest) {
       instagramAccountId = link.instagramAccountId;
     }
     const t = await exchangeTiktokCode(code, `${base}/api/connect/tiktok/callback`);
-    const user = await getTiktokUser(t.access_token).catch(() => null);
-    const name = user?.display_name ?? "TikTok account";
+    const user = await getTiktokUser(t.access_token);
+    const name = user?.display_name?.trim() || user?.username?.trim();
+    if (!name) throw new Error("TikTok did not return an account name. Please reconnect and try again.");
     const data = {
       name,
       handle: user?.username ?? null,

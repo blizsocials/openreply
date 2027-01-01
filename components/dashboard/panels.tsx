@@ -425,9 +425,8 @@ const SEVERITY_STYLE: Record<AttentionRow["severity"], { label: string; cls: str
 export function AttentionPanel({ items }: { items: AttentionRow[] }) {
   if (items.length === 0) {
     return (
-      <p className="flex items-center gap-3 rounded-xl border border-green-200 bg-green-50 px-4 py-4 text-sm text-green-900">
-        <span aria-hidden="true" className="text-lg">✓</span>
-        Everything is healthy. Every client is connected and receiving comments.
+      <p className="rounded-xl border border-border bg-surface px-4 py-4 text-sm text-muted">
+        No items need attention in this panel right now. Check Clients for connection status.
       </p>
     );
   }

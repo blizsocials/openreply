@@ -20,14 +20,33 @@ export async function GET(request: NextRequest) {
   after(async () => {
     const workspaceId = process.env.ACADEMY_LEADS_WORKSPACE_ID;
     if (!workspaceId) return;
-    const { academyLeadEnabled, flushAcademyLeads } = await import("@/lib/growth/academy-leads");
+    const { academyLeadEnabled, academyDeliveryStatus, flushAcademyLeads } = await import("@/lib/growth/academy-leads");
     if (!academyLeadEnabled(workspaceId)) return;
     try {
       await flushAcademyLeads(workspaceId);
       const { syncLeads } = await import("@/lib/growth/leads");
-      await syncLeads(workspaceId,true,3);
-    } catch {
+      const result = await syncLeads(workspaceId,true,3);
+      const delivery = await academyDeliveryStatus(workspaceId);
+      await prisma.operationalEvent.create({
+        data: {
+          workspaceId,
+          source: "SYSTEM",
+          level: result.warnings ? "WARNING" : "INFO",
+          message: "Academy ad lead reconciliation completed",
+          payload: { ...result, waiting: delivery.waiting, delivered: delivery.delivered },
+        },
+      });
+    } catch (error) {
       console.warn("Academy ad lead reconciliation needs attention");
+      await prisma.operationalEvent.create({
+        data: {
+          workspaceId,
+          source: "SYSTEM",
+          level: "ERROR",
+          message: "Academy ad lead reconciliation failed",
+          payload: { reason: error instanceof Error ? error.message.slice(0, 200) : "Unknown error" },
+        },
+      }).catch(() => {});
     }
   });
 

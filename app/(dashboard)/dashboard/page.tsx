@@ -30,7 +30,7 @@ import {
   TrendChart,
 } from "@/components/dashboard/panels";
 import type { Insights } from "@/components/dashboard/types";
-import { writeClient } from "@/lib/client-selection";
+import { readClient, writeClient } from "@/lib/client-selection";
 
 const RANGES = [
   { days: 7, label: "7 days" },
@@ -100,10 +100,19 @@ export default function DashboardPage() {
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [range, setRange] = useState<7 | 30 | 90>(30);
-  const [accountId, setAccountId] = useState("all");
+  const [accountId, setAccountId] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) setAccountId(readClient() ?? "all");
+    });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (accountId === null) return;
     let cancelled = false;
     const params = new URLSearchParams({ range: String(range) });
     if (accountId !== "all") params.set("instagramAccountId", accountId);
@@ -150,7 +159,7 @@ export default function DashboardPage() {
     changeClient(id);
   }
 
-  const single = accountId !== "all";
+  const single = accountId !== null && accountId !== "all";
   const periodLabel = RANGES.find((r) => r.days === range)?.label ?? "";
   const clientLabel = data && single
     ? `@${data.accounts.find((a) => a.id === accountId)?.username ?? ""}`
@@ -175,7 +184,7 @@ export default function DashboardPage() {
             </h1>
             <p className="mt-0.5 text-sm text-muted">Automation results for the last {periodLabel}, compared with the {periodLabel} before.</p>
           </div>
-          {data && data.accounts.length > 1 && (
+          {data && accountId !== null && data.accounts.length > 1 && (
             <div className="sm:w-64">
               <AccountSelect
                 accounts={data.accounts.map((a) => ({ id: a.id, username: a.username, name: a.name, instagramId: "" }))}
@@ -232,9 +241,9 @@ export default function DashboardPage() {
         </div>
       </section>
 
-      <GoalsPanel accountId={accountId} />
+      {accountId !== null && <GoalsPanel accountId={accountId} />}
 
-      {loading && !data && <Skeleton />}
+      {loading && <Skeleton />}
 
       {error && (
         <div role="alert" className="panel flex flex-col items-start gap-3 p-6">
@@ -250,8 +259,8 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {data && (
-        <div className={`space-y-6 sm:space-y-8 ${loading ? "opacity-60" : ""}`} aria-busy={loading}>
+      {data && !loading && !error && (
+        <div className="space-y-6 sm:space-y-8">
           {!single && <ResultsOverview accounts={data.accounts} range={range} dmsDelivered={data.kpis.sent.value} dmsChange={data.kpis.sent.change} />}
 
           <h2 className="pt-2 text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>Automation results</h2>

@@ -1,6 +1,6 @@
 import type { Media } from "@/components/inbox/parts";
 
-export type Platform = "ig" | "fb";
+export type Platform = "ig" | "fb" | "wa";
 export type Source = "ig" | "fb" | "igc" | "fbc";
 export type Thread = {
   /** "<source>:<id>", the same key the team's notes and labels are saved under. */
@@ -23,12 +23,14 @@ export type Msg = { id: string; text: string; fromMe: boolean; createdTime: stri
 export type State = { key: string; assigneeId: string | null; priority: boolean; followUp: boolean; note: string | null; labels?: string[]; doneAt?: string | null; remindAt?: string | null; leadId?: string | null };
 export type Saved = { id: string; title: string; text: string; client: string | null; uses: number };
 export type Contact = { id: string; name: string; phone: string | null; email: string | null; notes: string; tags: string[] };
+/** What to say once a lead is saved. `board` is null when the client has no Client Relations board. */
+export const savedLead = (board: boolean | null) => board ? "Lead saved, and sent to Client Relations." : board === false ? "Lead saved in Contacts. Client Relations did not accept it, so tell Loveth." : "Lead saved in Contacts.";
 export const LABELS = ["Lead", "Order", "Question", "Complaint", "Collab"];
 
 export const bare = (name: string) => name.replace(/^@/, "");
 /** A friendly first name when we have one, otherwise nothing, so nobody is greeted as "tolu.beauty_99". */
 export const firstName = (t: Thread, c?: Contact | null) => {
-  const n = (c?.name || (t.platform === "fb" && t.name !== "Facebook user" ? t.name : "")).trim().split(/\s+/)[0] ?? "";
+  const n = (c?.name || (t.platform !== "ig" && t.name !== "Facebook user" ? t.name : "")).trim().split(/\s+/)[0] ?? "";
   return /^[\p{L}'-]{2,}$/u.test(n) ? n : "";
 };
 export const fill = (text: string, name: string) => name ? text.replace(/\{name\}/gi, name) : text.replace(/[ ,]*\{name\}/gi, "");

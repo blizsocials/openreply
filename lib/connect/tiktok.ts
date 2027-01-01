@@ -43,7 +43,9 @@ export function exchangeTiktokCode(code: string, redirectUri: string) {
 }
 
 export async function getTiktokUser(accessToken: string) {
-  const res = await fetch(`${API}/user/info/?fields=open_id,display_name,avatar_url,username`, { headers: { Authorization: `Bearer ${accessToken}` } });
+  // username requires user.info.profile. Login Kit currently requests only
+  // user.info.basic, so asking for username makes the entire lookup fail.
+  const res = await fetch(`${API}/user/info/?fields=open_id,display_name,avatar_url`, { headers: { Authorization: `Bearer ${accessToken}` } });
   const data = (await res.json()) as { data?: { user?: { open_id: string; display_name?: string; avatar_url?: string; username?: string } }; error?: { code: string; message: string } };
   if (!res.ok || (data.error && data.error.code !== "ok")) throw new Error(`TikTok: ${data.error?.message ?? res.status}`);
   return data.data?.user ?? null;
