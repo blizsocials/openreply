@@ -612,7 +612,7 @@ export async function getConversations(
     return handleResponse<Page>(
       await metaFetch(url.toString(), {
         headers: { Authorization: `Bearer ${accessToken}` },
-        signal: AbortSignal.timeout(results.length ? 12_000 : 25_000),
+        signal: AbortSignal.timeout(results.length ? 12_000 : 45_000),
       })
     );
   }
@@ -625,7 +625,7 @@ export async function getConversations(
       for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
       return handleResponse<T>(await metaFetch(url.toString(), { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(ms) }));
     };
-    const list = (await ask<Page>(`${igUserId}/conversations`, { platform: "instagram", fields: "participants,updated_time", limit: "10" }, 16_000)).data ?? [];
+    const list = (await ask<Page>(`${igUserId}/conversations`, { platform: "instagram", fields: "participants,updated_time", limit: "10" }, 30_000)).data ?? [];
     const fresh = list.filter((c) => c.updated_time && Date.now() - Date.parse(c.updated_time) < 86_400_000).slice(0, 10);
     await Promise.all(fresh.map(async (c) => {
       const one = await ask<Pick<InstagramConversation, "messages">>(c.id, { fields: "messages.limit(1){message,from,created_time}" }, 4_000).catch(() => null);
@@ -680,7 +680,7 @@ export async function getConversations(
       if (results.length === 50) return results;
     }
     if (!page.paging?.next || rows.length === 0) return results;
-    // The inbox screen waits 30 seconds, so a slow account stops here with what it has.
+    // The inbox screen waits under a minute, so a slow account stops here with what it has.
     if (Date.now() - began > 14_000) return results;
     const nextAfter = page.paging.cursors?.after;
     if (!nextAfter || seenCursors.has(nextAfter)) {

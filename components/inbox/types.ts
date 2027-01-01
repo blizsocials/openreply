@@ -1,0 +1,53 @@
+import type { Media } from "@/components/inbox/parts";
+
+export type Platform = "ig" | "fb";
+export type Source = "ig" | "fb" | "igc" | "fbc";
+export type Thread = {
+  /** "<source>:<id>", the same key the team's notes and labels are saved under. */
+  key: string;
+  account: string;
+  platform: Platform;
+  kind: "dm" | "comment";
+  id: string;
+  name: string;
+  contactId: string;
+  time: string | null;
+  preview: string;
+  /** Instagram gave the chat but not its last words. */
+  blind?: boolean;
+  fromMe: boolean;
+  replied?: boolean;
+  media?: { id: string; thumb: string | null; permalink: string | null; caption: string | null };
+};
+export type Msg = { id: string; text: string; fromMe: boolean; createdTime: string | null; media?: Media[] };
+export type State = { key: string; assigneeId: string | null; priority: boolean; followUp: boolean; note: string | null; labels?: string[]; doneAt?: string | null; remindAt?: string | null; leadId?: string | null };
+export type Saved = { id: string; title: string; text: string; client: string | null; uses: number };
+export type Contact = { id: string; name: string; phone: string | null; email: string | null; notes: string; tags: string[] };
+export const LABELS = ["Lead", "Order", "Question", "Complaint", "Collab"];
+
+export const bare = (name: string) => name.replace(/^@/, "");
+/** A friendly first name when we have one, otherwise nothing, so nobody is greeted as "tolu.beauty_99". */
+export const firstName = (t: Thread, c?: Contact | null) => {
+  const n = (c?.name || (t.platform === "fb" && t.name !== "Facebook user" ? t.name : "")).trim().split(/\s+/)[0] ?? "";
+  return /^[\p{L}'-]{2,}$/u.test(n) ? n : "";
+};
+export const fill = (text: string, name: string) => name ? text.replace(/\{name\}/gi, name) : text.replace(/[ ,]*\{name\}/gi, "");
+
+/** Phone numbers and emails the person typed in the chat. */
+export function found(texts: string[]) {
+  const all = texts.join("\n");
+  const phone = all.match(/(?:\+?234|0)[\s-]?[789][01]\d?(?:[\s-]?\d){7,8}/)?.[0]?.replace(/[\s-]/g, "") ?? all.match(/\+\d[\d\s-]{8,15}\d/)?.[0]?.replace(/[\s-]/g, "") ?? "";
+  return { phone, email: all.match(/[^\s@<>,;]+@[^\s@<>,;]+\.[a-z]{2,}/i)?.[0]?.replace(/\.$/, "") ?? "" };
+}
+
+/** Reminder choices in Lagos time, which has no daylight saving. */
+export function reminders(now: number): [string, string, string][] {
+  const H = 3_600_000, lagos = new Date(now + H), at = (addDays: number, hour: number) => Date.UTC(lagos.getUTCFullYear(), lagos.getUTCMonth(), lagos.getUTCDate() + addDays, hour) - H;
+  const say = (t: number) => new Date(t).toLocaleString("en-GB", { timeZone: "Africa/Lagos", weekday: "short", hour: "numeric", minute: "2-digit", hour12: true });
+  const toMonday = ((8 - lagos.getUTCDay()) % 7) || 7;
+  const list: [string, number][] = [["In 2 hours", now + 2 * H]];
+  if (lagos.getUTCHours() < 16) list.push(["This evening", at(0, 18)]);
+  list.push(["Tomorrow morning", at(1, 9)]);
+  if (toMonday > 1) list.push(["Monday morning", at(toMonday, 9)]);
+  return list.map(([t, ms]) => [t, new Date(ms).toISOString(), say(ms)]);
+}

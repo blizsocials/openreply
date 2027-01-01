@@ -8,6 +8,8 @@ import {
 } from "@/lib/instagram/provider";
 import { createInstagramContext } from "@/lib/instagram/provider";
 
+export const maxDuration = 60;
+
 export interface ConversationListItem {
   id: string;
   detailsUnavailable?: boolean;

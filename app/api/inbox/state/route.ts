@@ -26,6 +26,8 @@ const patch = z.object({
   followUp: z.boolean().optional(),
   note: z.string().max(2000).nullable().optional(),
   labels: z.array(z.string().trim().min(1).max(24)).max(6).optional(),
+  doneAt: z.string().datetime().nullable().optional(),
+  remindAt: z.string().datetime().nullable().optional(),
 });
 
 export async function PATCH(request: NextRequest) {

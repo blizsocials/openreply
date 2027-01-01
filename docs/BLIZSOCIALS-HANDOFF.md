@@ -99,3 +99,11 @@ Calm by default. One yellow action per area, black panels only for the single mo
 ## Inbox (rebuilt 1 January 2027)
 
 `/inbox` is `components/inbox/meta.tsx`, `/whatsapp` is `whatsapp.tsx`, `/social-inbox` is `social.tsx`; shared pieces are in `parts.tsx`. All are full-height (the `full` check in `dashboard-shell.tsx`). "Answer these" means the last word is theirs and the 24-hour window is open, or a comment has no reply. `onScreen` in `meta.tsx` drops slow answers for a chat or client that is no longer open; keep it, or one person's messages can show under another name. Unfinished replies are kept per chat until the page is closed.
+
+### Inbox work features (1 January 2027)
+
+- One list for every client (`scope` "all"), stored per client in `boxes`, so a slow client never holds up or mixes with another. All clients refresh every 90 seconds, a single client every 30.
+- `InboxThreadState` gained `doneAt` (hidden until they write again), `remindAt` (hidden until then, shown first after) and `leadId`.
+- Save lead: `/api/inbox/lead` finds the same person by chat, account, phone or email, updates or creates the Contact with the tags `lead` and `hot lead`, and sends Blizsocials' own leads to the Academy Client Relations board with the same reference Mercy uses.
+- Saved replies are shared by the team: `/api/inbox/replies`, kept in `ClientSetting` under `team:inbox`. Typing `/` opens them; `{name}` becomes a real first name or disappears.
+- Keys: J and K move, E is done, R replies, / searches.

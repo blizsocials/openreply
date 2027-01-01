@@ -581,6 +581,12 @@ model InboxThreadState {
   note        String?
   /// Team labels on the conversation, e.g. Lead, Complaint, Order.
   labels      String[] @default([])
+  /// No answer needed for anything they wrote before this moment.
+  doneAt      DateTime?
+  /// Out of the list until this moment.
+  remindAt    DateTime?
+  /// The contact saved from this conversation.
+  leadId      String?
   updatedById String?
   updatedAt   DateTime @updatedAt
   createdAt   DateTime @default(now())

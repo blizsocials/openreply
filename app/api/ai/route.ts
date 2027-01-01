@@ -53,6 +53,15 @@ Suggest 3 short replies the team could send, in the brand's voice: one friendly,
       try { return ok(JSON.parse(out)); } catch { return ok({ replies: [out] }); }
     }
 
+    if (b.tool === "polish") {
+      const draft = String(b.text ?? "").slice(0, 1500);
+      if (!draft.trim()) return bad("Type your reply first");
+      const out = await generate(`Tidy this reply before it goes to a customer. Fix spelling and grammar, keep it short, warm and human, and keep the same language (if it is Pidgin or Yoruba, stay in it). Keep every fact, price, name, number and link exactly as written and add nothing new. No em dashes or en dashes.
+Reply: ${draft}
+Return JSON: {"text": "..."}`, { json: true, temperature: 0.3 });
+      try { return ok(JSON.parse(out)); } catch { return bad("That did not work. Try again in a minute."); }
+    }
+
     if (b.tool === "summary") {
       const prompt = `Write a monthly results summary for a client report, in first person as Diana, Creative Director of Blizsocials.
 Go straight to the numbers, no storytelling. Never blend paid and organic numbers. If a number is missing, say it is not available rather than guessing. 4 to 6 short sentences, then 3 bullet points: what worked, what we will change, what we need from the client.
