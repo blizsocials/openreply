@@ -21,10 +21,10 @@ type Handlers = {
   onDropDraft: (draftId: string, at: Date) => void;
 };
 
-export function PostThumb({ post, size = 34 }: { post: Post; size?: number }) {
+export function PostThumb({ post, size = 34, fill }: { post: Post; size?: number; /** Take the size of the box around it. */ fill?: boolean }) {
   const src = postThumb(post);
   return (
-    <span className="relative block shrink-0 overflow-hidden rounded-[8px] bg-[#111]" style={{ width: size, height: size }}>
+    <span className="relative block shrink-0 overflow-hidden rounded-[8px] bg-[#111]" style={fill ? { width: "100%", height: "100%" } : { width: size, height: size }}>
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={src} alt="" loading="lazy" className="h-full w-full object-cover" />
@@ -48,7 +48,7 @@ export function PostMarks({ post, size = 11, onPicture }: { post: Post; size?: n
         ? <span title="Client asked for changes" aria-label="Client asked for changes" className="flex shrink-0 items-center justify-center rounded-full font-extrabold text-white" style={{ width: size + 3, height: size + 3, fontSize: size - 2, background: "#B42318" }}>!</span>
         : <span title="Client asked for changes" className="rounded px-1 font-bold text-white" style={{ fontSize: size - 1.5, background: "#B42318" }}>Changes</span>)}
       {story && <span title="Story" className="rounded border border-current px-[3px] font-bold leading-none" style={{ fontSize: size - 2.5 }}>STORY</span>}
-      {post.platformSettings?.instagram?.trial && <span title="Trial reel" className={`rounded border border-current px-[3px] font-bold leading-none ${onPicture ? "@[132px]:hidden" : ""}`} style={{ fontSize: size - 2.5 }}>TRIAL</span>}
+      {post.platformSettings?.instagram?.trial && <span title="Trial reel" className={`rounded border border-current px-[3px] font-bold leading-none ${onPicture ? "@[104px]:hidden" : ""}`} style={{ fontSize: size - 2.5 }}>TRIAL</span>}
       {post.repeatEveryDays ? <span title={`Repeats every ${post.repeatEveryDays} days`} style={{ fontSize: size }}>↻</span> : null}
       {post.teamNote ? <span title={`Team note: ${post.teamNote}`} style={{ fontSize: size }}>✎</span> : null}
     </>
@@ -64,7 +64,8 @@ function Card({ post, channelOf, onOpen, compact, who }: { who?: string; post: P
   const movable = post.status === "SCHEDULED" || post.status === "DRAFT";
   const draft = post.status === "DRAFT";
   const reach = post.status === "PUBLISHED" ? post.results?.reach ?? post.results?.views ?? null : null;
-  const label = post.status === "FAILED" ? "Not posted" : post.status === "PUBLISHED" ? (reach != null ? `${shortNumber(reach)} reach` : "Published") : post.status === "PUBLISHING" ? "Publishing" : draft ? `Draft · ${timeLabel(at)}` : timeLabel(at);
+  const label = post.status === "FAILED" ? "Failed" : post.status === "PUBLISHED" ? (reach != null ? `${shortNumber(reach)} reach` : "Published") : post.status === "PUBLISHING" ? "Publishing" : draft ? `Draft · ${timeLabel(at)}` : timeLabel(at);
+  const nets = postPlatforms(post, channelOf);
   return (
     <button
       type="button"
@@ -72,16 +73,16 @@ function Card({ post, channelOf, onOpen, compact, who }: { who?: string; post: P
       onDragStart={(e) => { e.dataTransfer.setData("text/plain", `post:${post.id}`); e.dataTransfer.effectAllowed = "move"; }}
       onClick={(e) => { e.stopPropagation(); onOpen(post); }}
       title={`${STATUS[post.status]?.label ?? post.status}: ${firstLine(post.caption)}`}
-      className={`group relative flex w-full items-center gap-2 overflow-hidden rounded-[11px] border border-[#E6E6E6] bg-white p-1.5 pl-2.5 text-left shadow-[0_1px_2px_#0000000d,0_4px_12px_-6px_#00000026] transition hover:-translate-y-px hover:shadow-[0_2px_4px_#0000000f,0_8px_18px_-8px_#00000040] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0E0E0E] ${movable ? "cursor-grab active:cursor-grabbing" : ""} ${post.status === "FAILED" ? "bg-[#FFF6F5]" : ""} ${draft ? "border-dashed border-[#BDBDBD] bg-[#FAFAFA] shadow-none" : ""}`}
+      className={`group relative flex w-full items-center gap-1.5 overflow-hidden rounded-[11px] @[132px]:gap-2 border border-[#E6E6E6] bg-white p-1 pl-2 text-left @[132px]:p-1.5 @[132px]:pl-2.5 shadow-[0_1px_2px_#0000000d,0_4px_12px_-6px_#00000026] transition hover:-translate-y-px hover:shadow-[0_2px_4px_#0000000f,0_8px_18px_-8px_#00000040] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0E0E0E] ${movable ? "cursor-grab active:cursor-grabbing" : ""} ${post.status === "FAILED" ? "bg-[#FFF6F5]" : ""} ${draft ? "border-dashed border-[#BDBDBD] bg-[#FAFAFA] shadow-none" : ""}`}
     >
       <span className="absolute inset-y-0 left-0 w-[3px]" style={{ background: STATUS_BAR[post.status] ?? "#999" }} />
-      {!compact && <span className="relative hidden shrink-0 overflow-hidden rounded-lg @[132px]:block"><PostThumb post={post} />{post.platformSettings?.instagram?.trial && <span title="Trial reel" className="absolute inset-x-0 bottom-0 bg-[#FFD701] py-[2px] text-center text-[8.5px] font-bold leading-none text-[#0E0E0E]">TRIAL</span>}</span>}
+      {!compact && <span className="relative hidden h-[36px] w-[30px] shrink-0 overflow-hidden rounded-lg @[104px]:block @[132px]:h-[34px] @[132px]:w-[34px]"><PostThumb post={post} fill />{post.platformSettings?.instagram?.trial && <span title="Trial reel" className="absolute inset-x-0 bottom-0 bg-[#FFD701] py-[2px] text-center text-[8.5px] font-bold leading-none text-[#0E0E0E]">TRIAL</span>}</span>}
       <span className="min-w-0 flex-1">
         <span className={`${who ? "line-clamp-1" : "line-clamp-2"} text-[12px] font-semibold leading-[1.25]`}>{firstLine(post.caption)}</span>
-        <span className="mt-0.5 flex items-center gap-[3px] text-[12.5px] font-semibold text-[#5F5F5F]">
-          {postPlatforms(post, channelOf).map((pl) => <PlatformIcon key={pl} id={pl} size={11} />)}
-          <span className={`ml-0.5 ${who ? "shrink-0" : "truncate"}`} style={post.status === "FAILED" ? { color: "#B42318" } : undefined}>{label}</span>
-          <PostMarks post={post} size={10.5} onPicture={!compact} />
+        <span className="mt-0.5 flex items-center gap-[3px] overflow-hidden whitespace-nowrap text-[12px] font-semibold text-[#5F5F5F] @[132px]:text-[12.5px]">
+          {nets.map((pl, i) => <span key={pl} className={`shrink-0 ${i > 1 ? "hidden @[170px]:block" : ""}`}><PlatformIcon id={pl} size={11} /></span>)}
+          <span className={`ml-0.5 ${who ? "shrink-0" : "truncate"}`} style={post.status === "FAILED" ? { color: "#B42318" } : undefined}>{reach != null ? <>{shortNumber(reach)}<span className={nets.length > 1 || reach >= 100 ? "hidden @[132px]:inline" : ""}> reach</span></> : label}</span>
+          <span className="hidden items-center gap-[3px] @[132px]:flex"><PostMarks post={post} size={10.5} onPicture={!compact} /></span>
         </span>
         {who && <span className="block truncate text-[11.5px] leading-[1.25] text-[#5F5F5F]">{who}</span>}
       </span>
@@ -148,7 +149,7 @@ export function WeekView({ weekStart, posts, channelOf, best, whoOf, ...h }: Han
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[18px] border border-[#E6E6E6] bg-white">
-      <div className="overflow-hidden border-b border-[#E6E6E6] [scrollbar-gutter:stable]"><div className="grid" style={{ gridTemplateColumns: "56px repeat(7, minmax(0,1fr))" }}>
+      <div className="overflow-hidden border-b border-[#E6E6E6] [scrollbar-gutter:stable]"><div className="grid" style={{ gridTemplateColumns: "50px repeat(7, minmax(0,1fr))" }}>
         <div />
         {days.map((d) => {
           const today = sameDay(d, now);
@@ -161,7 +162,7 @@ export function WeekView({ weekStart, posts, channelOf, best, whoOf, ...h }: Han
         })}
       </div></div>
       <div ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
-        <div className="relative grid" style={{ gridTemplateColumns: "56px repeat(7, minmax(0,1fr))", height: (LAST_HOUR - FIRST_HOUR + 1) * ROW }}>
+        <div className="relative grid" style={{ gridTemplateColumns: "50px repeat(7, minmax(0,1fr))", height: (LAST_HOUR - FIRST_HOUR + 1) * ROW }}>
           <div>
             {Array.from({ length: LAST_HOUR - FIRST_HOUR + 1 }, (_, i) => (
               <div key={i} className="pr-2 pt-0.5 text-right text-[12.5px] text-[#858585]" style={{ height: ROW }}>

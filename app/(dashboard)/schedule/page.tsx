@@ -354,7 +354,7 @@ export default function SchedulePage() {
   ];
 
   return (
-    <div className="flex flex-col gap-4 lg:-mt-1">
+    <div className="flex flex-col gap-4 lg:-mx-3 lg:-mt-1 2xl:mx-0">
       {/* Header */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
         <div className="flex items-center gap-3">
@@ -375,7 +375,7 @@ export default function SchedulePage() {
             <div className="relative shrink-0">
               <button type="button" onClick={() => setZoneOpen((o) => !o)} aria-expanded={zoneOpen} aria-label={`Client time zone: ${zoneName(clientZone)}`} className={`flex h-11 items-center gap-1.5 rounded-xl border px-3 text-[13.5px] font-medium ${clientZone !== LAGOS ? "border-[#0E0E0E] bg-[#FFF6C2]" : "border-[#E6E6E6] bg-white"}`}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
-                <span className={`max-w-[90px] truncate ${clientZone === LAGOS ? "lg:hidden min-[1500px]:inline" : ""}`}>{zoneName(clientZone)}</span>
+                <span className={`max-w-[90px] truncate ${clientZone === LAGOS ? "lg:hidden 2xl:inline" : ""}`}>{zoneName(clientZone)}</span>
               </button>
               {zoneOpen && (
                 <div className="absolute left-0 top-full z-40 mt-2 w-[280px] rounded-2xl bg-white p-3 shadow-[0_20px_50px_-15px_#0006] ring-1 ring-[#E6E6E6] max-lg:-left-24">
@@ -422,7 +422,7 @@ export default function SchedulePage() {
           <div className="h-[520px] animate-pulse rounded-[18px] bg-[#EDEDED]" />
         </div>
       ) : view === "calendar" ? (<>
-        <div className="grid gap-4 lg:grid-cols-[242px_minmax(0,1fr)]">
+        <div className="grid gap-4 lg:grid-cols-[206px_minmax(0,1fr)] lg:gap-3 2xl:grid-cols-[242px_minmax(0,1fr)] 2xl:gap-4">
           {/* Side (computers): only when there is something in it, so the calendar gets the room. */}
           <aside aria-label="This week" className="hidden flex-col gap-3 lg:-m-1 lg:flex lg:max-h-[calc(100dvh-98px)] lg:overflow-y-auto lg:p-1 lg:[scrollbar-width:none]">
             <div className="grid shrink-0 grid-cols-2 gap-2">
@@ -436,13 +436,13 @@ export default function SchedulePage() {
             {nextUp && (
               <button type="button" onClick={() => onOpen(nextUp)} className="flex shrink-0 items-center gap-2.5 rounded-2xl bg-[#0E0E0E] p-3 text-left text-white">
                 <PostThumb post={nextUp} size={44} />
-                <span className="min-w-0"><span className="block truncate text-[12px] font-semibold text-[#FFD701]">Next up, {sameDay(new Date(nextUp.scheduledAt), now) ? "today" : dayWord(new Date(nextUp.scheduledAt)).replace("Tomorrow", "tomorrow")} {timeLabel(new Date(nextUp.scheduledAt)).replace(":00", "")}</span><span className="block truncate text-[13px] font-semibold">{firstLine(nextUp.caption)}</span></span>
+                <span className="min-w-0"><span className="block truncate text-[12px] font-semibold text-[#FFD701]">Next up, {sameDay(new Date(nextUp.scheduledAt), now) ? "today" : new Date(nextUp.scheduledAt).toLocaleDateString("en-NG", { weekday: "short" })} {timeLabel(new Date(nextUp.scheduledAt)).replace(":00", "")}</span><span className="block truncate text-[13px] font-semibold">{firstLine(nextUp.caption)}</span></span>
               </button>
             )}
             <section className="flex shrink-0 flex-col rounded-[18px] bg-white p-3 ring-1 ring-[#E6E6E6]">
               <div className="mb-2 flex items-baseline justify-between px-1">
                 <h2 className="text-[14px] font-semibold" style={{ fontFamily: "var(--font-display)" }}>Drafts</h2>
-                <span className="text-[12px] text-[#5F5F5F]">Drag onto the calendar</span>
+                <span className="text-[12px] text-[#5F5F5F]">Drag onto <span className="lg:max-2xl:hidden">the calendar</span><span className="hidden lg:max-2xl:inline">a day</span></span>
               </div>
               {drafts.length ? (
                 <div className="-mx-1 flex max-h-[380px] flex-col gap-1.5 overflow-y-auto px-1">
@@ -468,7 +468,7 @@ export default function SchedulePage() {
               )}
             </section>
             {!allClients && <WorkingPanel working={working} onTag={(t) => setTagFilter(t)} />}
-            <div aria-label="What the colours mean" className="flex shrink-0 flex-wrap gap-x-3.5 gap-y-1.5 px-1.5 text-[12.5px] text-[#555]">{(["SCHEDULED", "PUBLISHED", "FAILED", "DRAFT"] as const).map((k) => <span key={k} className="flex items-center gap-1.5"><i aria-hidden className="h-[7px] w-[7px] rounded-full" style={{ background: STATUS_BAR[k] }} />{k === "FAILED" ? "Not posted" : STATUS[k].label}</span>)}</div>
+            <div aria-label="What the colours mean" className="flex shrink-0 flex-wrap gap-x-3.5 gap-y-1.5 px-1.5 text-[12.5px] text-[#555]">{(["SCHEDULED", "PUBLISHED", "FAILED", "DRAFT"] as const).map((k) => <span key={k} className="flex items-center gap-1.5"><i aria-hidden className="h-[7px] w-[7px] rounded-full" style={{ background: STATUS_BAR[k] }} />{k === "FAILED" ? "Failed" : STATUS[k].label}</span>)}</div>
           </aside>
 
           <div className="flex min-w-0 flex-col gap-3">

@@ -144,3 +144,5 @@ Speed: `getAllUserMedia` takes `since` and stops paging once posts are older. Re
 - **Daily jobs must use `onceADay` (`lib/growth/once.ts`).** They used to remember the last run in memory, so each release ran them again and used up YouTube's free daily searches, which left Trends empty.
 
 - Create post on Schedule is black with a soft shadow (Diana's choice, 1 Jan 2027).
+- Calendar cards keep their picture, TRIAL tag, platform icons and client name beside the side panel (Diana loves this; check it at 1280 wide with the menu folded before changing any width).
+- A release retries the database three times (`scripts/migrate.sh`), because Aiven's free plan sometimes misses a connection.
