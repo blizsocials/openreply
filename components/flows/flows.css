@@ -220,3 +220,4 @@
 @media (max-width:1180px){.ib-head .ib-act:not(.done)>span{display:none}.ib-head .ib-act:not(.done){width:40px;padding:0;justify-content:center}}
 @media (max-width:767px){.ib-info .ib-marks{display:flex}.ib-head .ib-act.done>span{display:none}.ib-head .ib-act.done{width:42px;padding:0;justify-content:center}.ib-head{gap:5px}.ib-head .ib-give{display:none}.ib-next{margin:0 14px}.ib-box textarea{min-height:52px}.ib-saved .list .ib-ico,.ib-remind>button{min-height:44px}}
 .ib-info~.ib-toast{top:auto;bottom:22px}
+.ib-quiet{display:flex;gap:9px;align-items:flex-start;margin:12px 14px 2px;padding:11px 13px;border-radius:13px;background:#FFF9DB;font-size:calc(14px*var(--f));line-height:1.45;color:#333}.ib-quiet svg{flex:none;margin-top:3px}
