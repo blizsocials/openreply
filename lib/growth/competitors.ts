@@ -32,8 +32,11 @@ export function aboutThem(e: GraphError, username: string): boolean {
 
 /** The account that answered last, so a signed-out client is not asked first every time. */
 let lastGood = "";
+/** Set when Instagram says we have asked enough. Nothing is looked up until then. */
+let closedUntil = 0;
 
 export async function lookup(workspaceId: string, username: string, opts: { prefer?: string | null; posts?: number } = {}): Promise<Bd> {
+  if (closedUntil > Date.now()) throw new CouldNotAsk("Instagram asked us to slow down. It is tried again in a few hours.");
   const accounts = await prisma.instagramAccount.findMany({ where: { workspaceId, provider: "META" }, select: { id: true, instagramId: true, accessToken: true } });
   const user = await prisma.socialConnection.findFirst({ where: { workspaceId, platform: "meta_ads" }, orderBy: { updatedAt: "desc" } });
   const fields = `business_discovery.username(${username}){username,name,profile_picture_url,followers_count,media_count,biography,website,media.limit(${opts.posts ?? 30}){id,caption,like_count,comments_count,timestamp,media_type,media_product_type,permalink,media_url,thumbnail_url}}`;
@@ -49,6 +52,7 @@ export async function lookup(workspaceId: string, username: string, opts: { pref
       if (d?.business_discovery) { lastGood = a.id; return d.business_discovery; }
       if (d?.error && aboutThem(d.error, username)) throw new NotWatchable(`@${username} was not found, or it is a personal account. Only business and creator accounts can be watched.`);
       why = d?.error?.error_user_msg || d?.error?.message || why;
+      if (d?.error?.code === 4) closedUntil = Date.now() + 20 * 60_000;
       if (d?.error?.code === 4) throw new CouldNotAsk("Instagram asked us to slow down. It is tried again in a few hours.");
     }
   }
@@ -60,6 +64,10 @@ const mid = (l: number[]) => { const s = [...l].sort((a, b) => a - b); return s.
 export type Where = "ng" | "world";
 /** Where they are, from what they say about themselves. Only used until a person or the search has said. */
 export const guessWhere = (said: string): Where => (/nigeria|🇳🇬|\blagos\b|\babuja\b|\bibadan\b|port harcourt|\blekki\b|\bikeja\b|\bnaija\b|\+?234|\b0[789][01]\d{8}\b|\.ng\b|₦/i.test(said) ? "ng" : "world");
+/** "later:" means we could not ask, which says nothing about them. It carries where they are until the first answer comes. */
+const LATER = /^later(?:\[(ng|world)\])?: /;
+export const isLater = (e: string | null | undefined) => LATER.test(e ?? "");
+export const plainError = (e: string | null | undefined) => (e ?? "").replace(LATER, "");
 const KEEP_DAYS = 120, KEEP_POSTS = 120;
 
 /** Yesterday's posts and today's as one list, newest first, so a post stays known after it leaves their latest 30. */
@@ -79,7 +87,7 @@ export async function refreshCompetitor(id: string, where?: Where) {
     const olds = await prisma.competitorSnapshot.findMany({ where: { competitorId: id, date: { lt: today() } }, orderBy: { date: "desc" }, take: 8, select: { id: true, date: true, topPosts: true } });
     const before = [...olds].reverse().flatMap((s) => (s.topPosts as { recent?: BdMedia[] } | null)?.recent ?? []);
     const all = mergePosts(before, media);
-    const said = where ?? ((await prisma.competitorSnapshot.findFirst({ where: { competitorId: id }, orderBy: { date: "desc" }, select: { topPosts: true } }))?.topPosts as { where?: Where } | null)?.where;
+    const said = where ?? (LATER.exec(c.error ?? "")?.[1] as Where | undefined) ?? ((await prisma.competitorSnapshot.findFirst({ where: { competitorId: id }, orderBy: { date: "desc" }, select: { topPosts: true } }))?.topPosts as { where?: Where } | null)?.where;
     const top = [...media].sort((a, b) => (b.like_count ?? 0) + (b.comments_count ?? 0) * 3 - ((a.like_count ?? 0) + (a.comments_count ?? 0) * 3)).slice(0, 6);
     const day = { followers: bd.followers_count ?? 0, mediaCount: bd.media_count ?? 0, postsLast7: media.filter((m) => new Date(m.timestamp).getTime() >= weekAgo).length, avgLikes: avg("like_count"), avgComments: avg("comments_count"), topPosts: { recent: all, top, bio: bd.biography ?? "", site: bd.website ?? "", ...(said ? { where: said } : {}) } as object };
     await prisma.competitor.update({ where: { id }, data: { name: bd.name ?? "", avatarUrl: bd.profile_picture_url ?? null, followers: bd.followers_count ?? null, mediaCount: bd.media_count ?? null, lastPostAt: media[0] ? new Date(media[0].timestamp) : null, lastCheckedAt: new Date(), error: null } });
@@ -88,15 +96,17 @@ export async function refreshCompetitor(id: string, where?: Where) {
   } catch (e) {
     const gone = e instanceof NotWatchable;
     // Only a real answer waits a day. When we could not ask, it is tried again in about 3 hours.
-    await prisma.competitor.update({ where: { id }, data: { error: gone ? e.message.slice(0, 300) : `later: ${e instanceof Error ? e.message.slice(0, 260) : "no answer"}`, lastCheckedAt: gone ? new Date() : new Date(Date.now() - 17 * 3600_000) } });
+    await prisma.competitor.update({ where: { id }, data: { error: gone ? e.message.slice(0, 300) : `later${where ?? LATER.exec(c.error ?? "")?.[1] ? `[${where ?? LATER.exec(c.error ?? "")?.[1]}]` : ""}: ${e instanceof Error ? e.message.slice(0, 260) : "no answer"}`, lastCheckedAt: gone ? new Date() : new Date(Date.now() - 17 * 3600_000) } });
     return false;
   }
 }
 
 /** Daily: refresh every competitor, then flag big moves (new posting burst, viral post, follower jump). */
 export async function refreshAllCompetitors() {
-  const list = await prisma.competitor.findMany({ where: { OR: [{ lastCheckedAt: null }, { lastCheckedAt: { lt: new Date(Date.now() - 20 * 3600000) } }] }, take: 60 });
+  const list = await prisma.competitor.findMany({ where: { OR: [{ lastCheckedAt: null }, { lastCheckedAt: { lt: new Date(Date.now() - 20 * 3600000) } }] }, orderBy: { lastCheckedAt: { sort: "asc", nulls: "first" } }, take: 15 });
+  // A few each hour. Asking about everybody at once makes Instagram close the door for an hour, for our publishing too.
   for (const c of list) {
+    if (closedUntil > Date.now()) break;
     const prev = await prisma.competitorSnapshot.findFirst({ where: { competitorId: c.id, date: { lt: today() } }, orderBy: { date: "desc" }, select: { followers: true, date: true } });
     const ok = await refreshCompetitor(c.id);
     if (!ok || !prev) continue;

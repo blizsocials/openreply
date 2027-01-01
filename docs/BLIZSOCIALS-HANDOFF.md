@@ -178,3 +178,9 @@ Speed: `getAllUserMedia` takes `since` and stops paging once posts are older. Re
 - The look-back for an existing post starts at the post's `createdAt`, never `scheduledAt`, which moves on each Retry.
 - New platform: call `beforePublic()` right before the public call, and give a `look` if the platform can answer.
 - Tests: `send-once.test.ts`, `publish-never-twice.test.ts`.
+
+## Competitors and free AI (1 Jan 2027)
+- `lib/growth/ai.ts` moves between the free Gemini models; each has its own daily allowance (reset 9 am Lagos) and is rested once used up. Google Search grounding is not free on current models, so usernames come from the model and are always confirmed on Instagram.
+- Instagram lookups share one hourly limit with everything else the app does. `lookup` stops for 20 minutes after code 4; the daily refresh does 15 an hour. An account we could not ask about is kept (`later[ng]: ...`), never thrown away.
+- `where` (`ng`/`world`) lives in the newest snapshot's `topPosts`.
+- `POST /api/competitors {action:"check", usernames}` confirms names without watching them and without AI.

@@ -36,7 +36,7 @@ export default function Page() {
   const [now] = useState(() => Date.now());
   const closeOpen = useCallback(() => setOpen(null), []), closeOurs = useCallback(() => setOurs(null), []), closeFind = useCallback(() => setFinding(false), []);
   const mine = (data?.rivals ?? []).filter((r) => r.client === id), loose = (data?.rivals ?? []).filter((r) => !r.client), us = data?.us.find((u) => u.id === id);
-  const posts = mine.flatMap((r) => r.posts).filter((p) => kind === "all" || p.kind === kind).sort((a, b) => (b.times ?? 0) - (a.times ?? 0)).slice(0, 12), stale = mine.filter((r) => r.problem === "later");
+  const posts = mine.flatMap((r) => r.posts).filter((p) => kind === "all" || p.kind === kind).sort((a, b) => (b.times ?? 0) - (a.times ?? 0)).slice(0, 12), stale = mine.filter((r) => r.problem === "later" && r.seen), fresh = mine.filter((r) => !r.seen);
   const run = async (tag: string, job: () => Promise<void>) => { setBusy(tag); setSay(null); try { await job(); } catch (e) { setSay({ bad: true, text: err(e) }); } finally { setBusy(""); } };
   const add = (u: string) => run(`add:${u}`, async () => { await send("/api/competitors", { action: "add", username: u, client: id }); setName(""); reload(); });
   const again = () => run("again", async () => { const bad: string[] = []; for (const r of mine) await send("/api/competitors", { action: "refresh", id: r.id }).catch((e) => bad.push(err(e))); reload(); setSay(bad.length === mine.length && bad[0] ? { bad: true, text: bad[0] } : { text: "Checked. These are today's numbers." }); });
@@ -48,6 +48,7 @@ export default function Page() {
     {say && <Say say={say} onClose={() => setSay(null)} />}
     {error && !data && <Say say={{ bad: true, text: error }} />}
     {stale.length > 0 && <div className="flex flex-wrap items-center gap-3 rounded-xl bg-[#FFF8DC] px-4 py-3 text-[14px]"><span className="min-w-[240px] flex-1">{stale.length === mine.length ? "These numbers" : `The numbers for ${stale.map((r) => `@${r.username}`).join(", ")}`} are from {seenOn(stale[0].seen ?? "")}. Instagram could not be asked since. It is tried again every few hours.</span><Btn size="sm" busy={busy === "again" && "Checking"} disabled={!!busy} onClick={() => void again()}>Check now</Btn></div>}
+    {fresh.length > 0 && <p className="rounded-xl bg-[#F0F0F0] px-4 py-3 text-[14px]">{fresh.map((r) => `@${r.username}`).join(", ")} {fresh.length === 1 ? "is" : "are"} saved. Instagram is busy, so the numbers will come in by themselves in a few hours.</p>}
     {!data && !error && <div className="grid gap-4"><span className="h-[220px] animate-pulse rounded-[20px] bg-[#EDEDED]" /><div className="grid grid-cols-2 gap-3 md:grid-cols-4">{[0, 1, 2, 3].map((i) => <span key={i} className="aspect-[4/5] animate-pulse rounded-2xl bg-[#EDEDED]" />)}</div></div>}
 
     {data && !mine.length && <section className="rounded-[20px] border border-[#E6E6E6] bg-white px-6 py-14 text-center"><h2 className="text-[20px] font-semibold">Nobody watched for {label} yet</h2><p className="mx-auto mt-1.5 max-w-[50ch] text-[14.5px] leading-relaxed text-[#555]">Add one above, or let us suggest some. Every suggestion is checked on Instagram first, so you only see accounts that exist and are posting.</p></section>}
