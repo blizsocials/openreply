@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db/client";
 import { getBaseUrl } from "@/lib/env";
 import { createInstagramContext } from "@/lib/instagram/context";
 import { instagramGraphBase } from "@/lib/meta/client";
+import { metaFetch } from "@/lib/meta/facebook-login";
 import { driveVideoUrl } from "@/lib/schedule/drive-link";
 
 /**
@@ -49,9 +50,11 @@ export async function bringBack(workspaceId: string, accountId: string, mediaId:
   const url = new URL(`${instagramGraphBase()}/${mediaId}`);
   url.searchParams.set("fields", "id,caption,media_type,media_url,thumbnail_url,children{media_type,media_url}");
   url.searchParams.set("access_token", context.accessToken);
-  const r = await fetch(url, { signal: AbortSignal.timeout(25_000) });
-  const m = (await r.json().catch(() => ({}))) as Media & { error?: { message?: string } };
-  if (!r.ok) throw new Error(/access token|session/i.test(m.error?.message ?? "") ? "This client is signed out of Instagram. Reconnect them in Clients." : "Instagram could not find that post.");
+  // metaFetch, not fetch: most clients are signed in through Facebook, which needs a different address.
+  const r = await metaFetch(url.toString(), { signal: AbortSignal.timeout(25_000) });
+  const m = (await r.json().catch(() => ({}))) as Media & { error?: { message?: string; code?: number } };
+  if (!r.ok) console.warn("[Bring back]", m.error?.code, m.error?.message);
+  if (!r.ok) throw new Error(m.error?.code === 190 ? "This client is signed out of Instagram. Reconnect them in Clients." : "Instagram could not find that post.");
   const caption = m.caption ?? "";
   if (m.media_type === "VIDEO") {
     if (!m.media_url) throw new Error("Instagram will not hand this video back, usually because of the music on it. Add the original by hand.");

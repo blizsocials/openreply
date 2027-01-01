@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { easter, upcomingMoments } from "@/lib/growth/moments";
-import { readFeed } from "@/lib/growth/searches";
+import { readFeed, useful } from "@/lib/growth/searches";
 import { rankPosts } from "@/lib/schedule/best-posts";
 import { cells, filesFor, matchClient, readDate, readRows, readTime, toCsv } from "@/lib/schedule/sheet";
 import { dated, spread } from "@/lib/schedule/spread";
@@ -65,6 +65,7 @@ describe("spreading posts", () => {
   });
   it("spots words that date a post", () => {
     expect(dated("20% off this weekend only")).toBe(true);
+    expect(dated("Logo from ₦50,000")).toBe(true);
     expect(dated("Three ways to pack a fridge")).toBe(false);
   });
 });
@@ -86,6 +87,10 @@ describe("moments and searches", () => {
     expect(all.find((x) => x.name === "Eid-el-Fitr")).toMatchObject({ date: "2027-03-10", expected: true });
   });
   it("uses the Lagos day", () => expect(upcomingMoments(new Date("2027-02-13T23:30:00Z"), 1)[0].name).toBe("Valentine's Day"));
+  it("leaves out fixtures and puts the biggest first", () => {
+    const s = (term: string, traffic: number, headline = "") => ({ id: term, term, traffic, headline, url: "" });
+    expect(useful([s("wrexham vs bolton", 900), s("resumption date", 100), s("new year messages", 500), s("leeds", 200, "Leeds: Championship stats & head-to-head")]).map((x) => x.term)).toEqual(["new year messages", "resumption date"]);
+  });
   it("reads Google's feed", () => {
     expect(readFeed(`<rss><item><title>Super Eagles</title><ht:approx_traffic>20K+</ht:approx_traffic><ht:news_item><ht:news_item_title>Eagles &amp; Ghana draw</ht:news_item_title></ht:news_item></item></rss>`)).toEqual([{ id: "gt:super eagles", term: "Super Eagles", traffic: 20000, headline: "Eagles & Ghana draw", url: "https://www.google.com/search?q=Super%20Eagles&tbm=nws" }]);
   });

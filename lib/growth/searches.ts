@@ -14,8 +14,11 @@ export function readFeed(xml: string): Search[] {
   }).filter((s) => s.term);
 }
 
-export const nigeriaSearches = () => remember("searches:NG", 3600, async () => {
+/** On a match day the feed is mostly fixtures, which no client can post about. Biggest first. */
+export const useful = (list: Search[]) => list.filter((s) => !/\b(vs?\.?|versus)\s/i.test(s.term) && !/head-to-head|\b(championship|league) (stats|table)\b/i.test(s.headline)).sort((a, b) => b.traffic - a.traffic);
+
+export const nigeriaSearches = () => remember("searches:NG:2", 3600, async () => {
   const r = await fetch("https://trends.google.com/trending/rss?geo=NG", { headers: { "User-Agent": "Mozilla/5.0 (compatible; BlizsocialsAutomations/1.0)" }, signal: AbortSignal.timeout(12_000) });
   if (!r.ok) throw new Error(`Google answered ${r.status}`);
-  return readFeed(await r.text());
+  return useful(readFeed(await r.text()));
 });

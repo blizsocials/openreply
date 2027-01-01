@@ -29,5 +29,5 @@ export function spread(count: number, perWeek: number, best: BestSlot[], busy: n
   return out;
 }
 
-/** Words that tie a post to a moment, so it should be read before it goes out again. */
-export const dated = (caption: string) => /\b(today|tonight|tomorrow|this (week|weekend|month)|last (chance|day)|new year|christmas|valentine|easter|eid|ramadan|sallah|independence|happy new month|black friday|promo|discount|% ?off|sale ends|20(2[0-9])|(mon|tues|wednes|thurs|fri|satur|sun)day|jan(uary)?|feb(ruary)?|march|april|june|july|aug(ust)?|sept(ember)?|oct(ober)?|nov(ember)?|dec(ember)?) ?\b/i.test(caption);
+/** Words that tie a post to a moment or a price, so it should be read before it goes out again. */
+export const dated = (caption: string) => /₦|\b(today|tonight|tomorrow|this (week|weekend|month)|last (chance|day)|new year|christmas|valentine|easter|eid|ramadan|sallah|independence|happy new month|black friday|promo|discount|giveaway|packages?|prices?|naira|\d+k|% ?off|sale ends|20(2[0-9])|(mon|tues|wednes|thurs|fri|satur|sun)day|jan(uary)?|feb(ruary)?|march|april|june|july|aug(ust)?|sept(ember)?|oct(ober)?|nov(ember)?|dec(ember)?) ?\b/i.test(caption);
