@@ -73,6 +73,27 @@ export async function sendFacebookCommentPrivateReply(composite: string, comment
   return graph(`${pageId}/messages`, token, {}, "POST", { recipient: { comment_id: commentId }, message: { text } });
 }
 
+/** One automation message in Messenger, with up to 13 quick replies. `to` is a
+ * comment (the single private reply Meta allows per comment) or a person.
+ * Returns the person's Messenger id. */
+export async function sendFacebookAuto(composite: string, to: { commentId: string } | { personId: string }, out: { text: string; buttons?: { id: string; label: string }[]; link?: { url: string }; file?: { url: string } }): Promise<string | undefined> {
+  const { pageId, token } = pageCredentials(composite);
+  const recipient = "commentId" in to ? { comment_id: to.commentId } : { id: to.personId };
+  const text = [out.text, out.link?.url, out.file?.url].filter(Boolean).join("\n").slice(0, 2000);
+  const r = await graph<{ recipient_id?: string }>(`${pageId}/messages`, token, {}, "POST", {
+    recipient,
+    ...("commentId" in to ? {} : { messaging_type: "RESPONSE" }),
+    message: { text, ...(out.buttons?.length ? { quick_replies: out.buttons.slice(0, 13).map((b) => ({ content_type: "text", title: b.label.slice(0, 20), payload: b.id })) } : {}) },
+  });
+  return r.recipient_id;
+}
+
+/** Hides a comment from everyone but its author and their friends. */
+export async function hidePageComment(composite: string, commentId: string) {
+  const { token } = pageCredentials(composite);
+  return graph(commentId, token, {}, "POST", { is_hidden: true });
+}
+
 /** Merge our Page webhook fields with existing fields. Replacing the list would
  * silently remove leadgen and break the Academy leads workflow. */
 export async function subscribeFacebookPageFields(composite: string, fields: string[]) {
@@ -120,10 +141,10 @@ export async function listPageComments(composite: string) {
 /** Recent Page posts for scoping a comment keyword rule. */
 export async function listFacebookPageAutomationPosts(composite: string) {
   const { pageId, token } = pageCredentials(composite);
-  const result = await graph<{ data: Array<{ id: string; message?: string; created_time?: string; permalink_url?: string }> }>(
-    `${pageId}/posts`, token, { fields: "id,message,created_time,permalink_url", limit: "25" }
+  const result = await graph<{ data: Array<{ id: string; message?: string; created_time?: string; permalink_url?: string; full_picture?: string }> }>(
+    `${pageId}/posts`, token, { fields: "id,message,created_time,permalink_url,full_picture", limit: "25" }
   );
-  return result.data.map((post) => ({ id: post.id, label: post.message?.trim().slice(0, 80) || `Post ${post.id}`, createdAt: post.created_time ?? null, permalink: post.permalink_url ?? null }));
+  return result.data.map((post) => ({ id: post.id, label: post.message?.trim().slice(0, 80) || `Post ${post.id}`, createdAt: post.created_time ?? null, permalink: post.permalink_url ?? null, thumb: post.full_picture ?? null }));
 }
 
 export async function replyToPageComment(composite: string, commentId: string, text: string) {

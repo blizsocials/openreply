@@ -13,10 +13,8 @@ export async function everyMinute() {
   await processBroadcasts();
   await flushAcademyLeads();
   await processStudyQueue(); // one viral creator studied at a time
-  const { pollTelegram } = await import("@/lib/connect/telegram-inbox");
-  await pollTelegram().catch((e: unknown) => console.error("[Telegram inbox]", e instanceof Error ? e.message : e)); // new Telegram messages for the inbox
-  const { processTelegramAutomations } = await import("@/lib/connect/telegram-automations");
-  await processTelegramAutomations().catch((e: unknown) => console.error("[Telegram automations]", e instanceof Error ? e.message : e));
+  const { flowsMinute } = await import("@/lib/flows/tick");
+  await flowsMinute(); // Telegram inbox, nudges, reminders, YouTube, Threads and LinkedIn automations
 }
 
 export async function everyHour() {

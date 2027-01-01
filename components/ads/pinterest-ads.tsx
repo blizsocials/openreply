@@ -58,7 +58,7 @@ export default function PinterestAds() {
     } catch (e) { setError(e instanceof Error ? e.message : "Could not load Pinterest ads"); }
   }, [connectionId, accountId]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { queueMicrotask(() => void load()); }, [load]);
 
   async function run(action: string, fields: Record<string, unknown>, message: string) {
     if (!connectionId || !accountId) return;

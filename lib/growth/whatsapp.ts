@@ -65,7 +65,7 @@ export async function connectNumber(workspaceId: string, n: { wabaId: string; ph
 type WaValue = {
   metadata?: { phone_number_id?: string };
   contacts?: { wa_id: string; profile?: { name?: string } }[];
-  messages?: { id: string; from: string; timestamp: string; type: string; text?: { body: string }; button?: { text: string }; interactive?: { button_reply?: { title: string }; list_reply?: { title: string } }; image?: { caption?: string }; video?: { caption?: string }; document?: { filename?: string } }[];
+  messages?: { id: string; from: string; timestamp: string; type: string; text?: { body: string }; button?: { text: string }; interactive?: { button_reply?: { id?: string; title: string }; list_reply?: { id?: string; title: string } }; image?: { caption?: string }; video?: { caption?: string }; document?: { filename?: string } }[];
   statuses?: { id: string; status: string; errors?: { title?: string }[] }[];
 };
 
@@ -88,6 +88,7 @@ export async function handleWhatsAppWebhook(payload: { object?: string; entry?: 
           const stop = /^(stop|unsubscribe|opt out)$/i.test(text.trim());
           const contact = await upsertContact({ workspaceId: conn.workspaceId, instagramAccountId: conn.instagramAccountId, name, phone: `+${m.from}`, source: "whatsapp", tags: ["whatsapp chat"], activity: { kind: "whatsapp_in", summary: `WhatsApp: "${text.slice(0, 140)}"` } });
           if (stop) await prisma.contact.update({ where: { id: contact.id }, data: { whatsappOptIn: false } });
+          if (!stop) await runWhatsAppFlows(conn, { id: m.id, from: m.from, name, text, type: m.type, buttonId: m.interactive?.button_reply?.id ?? m.interactive?.list_reply?.id ?? null, at: new Date(Number(m.timestamp) * 1000) }).catch((e) => console.error("[WhatsApp automations]", e instanceof Error ? e.message : e));
         }
         for (const s of v.statuses ?? []) {
           await prisma.whatsAppMessage.updateMany({ where: { waMessageId: s.id }, data: { status: s.status, ...(s.errors?.[0]?.title ? { error: s.errors[0].title } : {}) } });
@@ -95,6 +96,62 @@ export async function handleWhatsAppWebhook(payload: { object?: string; entry?: 
       }
     }
   }
+}
+
+/* ---------- Automations ---------- */
+
+/**
+ * Answers a message with the client's live automation. Automatic replies are
+ * kept under the number's free monthly allowance: past the limit they stop and
+ * the team answers by hand, so an automation can never run up a bill.
+ */
+async function runWhatsAppFlows(c: { id: string; workspaceId: string; accessToken: string; externalId: string }, m: { id: string; from: string; name: string; text: string; type: string; buttonId: string | null; at: Date }) {
+  const { liveFlows } = await import("@/lib/flows/store");
+  const flows = await liveFlows("whatsapp", c.id);
+  if (!flows.length || Date.now() - m.at.getTime() > 6 * 3600_000) return;
+  const month = new Date(); month.setUTCDate(1); month.setUTCHours(0, 0, 0, 0);
+  const sent = await prisma.whatsAppMessage.count({ where: { workspaceId: c.workspaceId, connectionId: c.id, direction: "out", at: { gte: month } } });
+  const cap = Math.min(...flows.map((f) => f.config.perMonth));
+  if (sent >= cap) {
+    await prisma.$executeRaw`UPDATE growth.auto_flows SET last_error=${`Paused for this month: ${sent} messages already sent, and the limit is ${cap}. The team can still reply by hand.`} WHERE id = ANY(${flows.map((f) => f.id)})`;
+    return;
+  }
+  const { runEvent } = await import("@/lib/flows/run");
+  await runEvent("whatsapp", c.id, { id: m.id, kind: "message", text: m.text, person: m.from, name: m.name, buttonId: m.buttonId, at: m.at }, {
+    privateAllowed: true,
+    isNew: async () => (await prisma.whatsAppMessage.count({ where: { workspaceId: c.workspaceId, connectionId: c.id, waId: m.from, direction: "in", waMessageId: { not: m.id } } })) === 0,
+    personTalking: async () => !!(await prisma.whatsAppMessage.findFirst({ where: { workspaceId: c.workspaceId, connectionId: c.id, waId: m.from, direction: "out", type: "text", at: { gte: new Date(Date.now() - 12 * 3600_000) } }, select: { id: true } })),
+    sendPrivate: (out) => sendWhatsAppAuto(c, m.from, out),
+  }, flows);
+}
+
+/** Sends one automation message and keeps a copy in the chat, marked as automatic. */
+export async function sendWhatsAppAuto(c: { id: string; workspaceId: string; accessToken: string; externalId: string }, to: string, out: Parameters<typeof whatsAppBodies>[0]) {
+  const token = decryptToken(c.accessToken);
+  for (const { summary, ...payload } of whatsAppBodies(out)) {
+    const r = await graph<{ messages: { id: string }[] }>(token, `${c.externalId}/messages`, {}, { messaging_product: "whatsapp", to, ...payload });
+    await prisma.whatsAppMessage.create({ data: { workspaceId: c.workspaceId, connectionId: c.id, waId: to, direction: "out", type: "auto", text: summary, waMessageId: r.messages?.[0]?.id, status: "sent" } });
+  }
+}
+
+/** One automation message in WhatsApp's own shapes: up to 3 buttons, a list past that, a link button, or a file. */
+export function whatsAppBodies(out: { text: string; buttons?: { id: string; label: string }[]; link?: { url: string; label: string }; file?: { url: string; name: string } }): (Record<string, unknown> & { summary: string })[] {
+  const bodies: (Record<string, unknown> & { summary: string })[] = [];
+  const text = out.text.slice(0, 1024);
+  if (out.link) bodies.push({ type: "interactive", interactive: { type: "cta_url", body: { text }, action: { name: "cta_url", parameters: { display_text: out.link.label.slice(0, 20), url: out.link.url } } }, summary: `${out.text}\n${out.link.url}` });
+  if (out.buttons?.length) {
+    const body = { text: out.link ? "What would you like to do next?" : text };
+    bodies.push({
+      type: "interactive",
+      interactive: out.buttons.length <= 3
+        ? { type: "button", body, action: { buttons: out.buttons.map((b) => ({ type: "reply", reply: { id: b.id, title: b.label.slice(0, 20) } })) } }
+        : { type: "list", body, action: { button: "Choose", sections: [{ rows: out.buttons.slice(0, 10).map((b) => ({ id: b.id, title: b.label.slice(0, 24) })) }] } },
+      summary: `${out.link ? body.text : out.text}\n[${out.buttons.map((b) => b.label).join("] [")}]`,
+    });
+  }
+  if (!out.link && !out.buttons?.length) bodies.push({ type: "text", text: { body: out.text.slice(0, 4096), preview_url: true }, summary: out.text });
+  if (out.file) bodies.push({ type: "document", document: { link: out.file.url, filename: out.file.name }, summary: `[${out.file.name}]` });
+  return bodies;
 }
 
 /* ---------- Sending ---------- */

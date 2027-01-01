@@ -1,6 +1,6 @@
 # Blizsocials Automations: handoff for ChatGPT / Codex
 
-Last updated 28 Nov 2026 (Claude). Read this before changing anything.
+Last updated 1 Jan 2027 (Claude). Read this before changing anything.
 
 ## What this is
 An internal tool for Blizsocials Limited (Lagos social media agency, Creative Director: Diana Grace-Ese Ibhiabor) to run many clients' social accounts with staff logins: scheduling, unified inbox, comment-to-DM automations, client reports. Not sold to clients. Live at https://automations.blizsocials.com. Forked from OpenReply.
@@ -28,7 +28,12 @@ Approved design (follow it closely; Diana: "this is my vision"): https://claude.
 - Client reports: app/(dashboard)/reports/page.tsx. Instagram via /api/instagram/overview?since&until; Facebook via /api/facebook/report (lib/meta/facebook-inbox.ts getPageReport); YouTube via /api/youtube/report (lib/connect/youtube.ts getYoutubeReport). Other platform tabs say "switches on once approved".
 - Inbox: app/(dashboard)/inbox/page.tsx (tabs all/ig/fb/igc/fbc, My clients stored in localStorage bliz.myClients, InboxThreadState for assign/priority/notes).
 - Schedule: app/(dashboard)/schedule/page.tsx, components/content-calendar.tsx, components/feed-planner.tsx, lib/publishing/publish-due.ts (Instagram, Facebook, YouTube, TikTok branches).
-- Automations: app/(dashboard)/campaigns/page.tsx, components/campaign-builder.tsx ("Who can get the link?" Everyone / Followers only = requireFollow), lib/queue/dm-worker.ts (follow gate with rechecks).
+- Automations (rebuilt 1 Jan 2027): /campaigns is components/flows/home.tsx. Every platform has two setups on the same saved data, Easy and Detailed. Instagram state and saving: components/campaign-builder.tsx, its screens: components/flows/instagram-studio.tsx (the feed picker, post-picker.tsx, must stay). The other eight platforms: components/flows/flow-builder.tsx. Shared look: components/flows/flows.css and ui.tsx, scoped under .fx (unlayered CSS, so it beats Tailwind utilities on the same property).
+  - Engine: lib/flows. decide.ts is pure and is used by the worker AND by the "Pretend to be a customer" box, so the preview always matches. run.ts claims each message once. gates() in ready.ts says which platforms may send (env FACEBOOK_AUTOMATIONS_ENABLED, YOUTUBE_REPLIES_ENABLED, THREADS_REPLIES_ENABLED).
+  - Tables: growth.auto_flows, auto_sessions, auto_runs, auto_missed, auto_instagram (approval). Old facebook and telegram rule tables are kept but unused.
+  - Also: /campaigns/starters (lib/flows/starters.ts), /campaigns/review (approval), /campaigns/results, /campaigns/conversations (LinkedIn replies to send and hand-overs), /campaigns/instagram (the older list with links, clicks and CSV import).
+- Ads (rebuilt 1 Jan 2027): /ads is components/ads/home.tsx with a grouped menu (?tab=). Older tools live in components/ads/tools.tsx; newer ones (all clients, competitor ads, what we can pay, your ads, audiences, tracking) in studio-tools.tsx. /ads/new is ad-builder.tsx for five networks. Only Meta launches (lib/meta/create-ad.ts): campaign PAUSED with its ad set and ads active under it, then a person turns the campaign on. Other networks save a plan and copy its text. Tables: growth.ad_plans, ad_budgets, ad_rivals, ad_ideas.
+  - Meta's Ad Library API only returns commercial ads that reached the EU, so Nigerian competitors are opened in the public library by link and the team saves what they learn.
 - Clients: app/(dashboard)/clients/page.tsx + components/client-connections.tsx (grid), connect links, /api/connect/{youtube,tiktok}/start|callback.
 
 ## Accounts and IDs (no secrets here)

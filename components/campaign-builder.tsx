@@ -15,9 +15,11 @@
 import { useI18n } from "@/lib/i18n/provider";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import AccountSelect, { type AccountOption } from "@/components/account-select";
-import PostPicker from "@/components/post-picker";
-import CampaignPreview, { type PreviewTab } from "@/components/campaign-preview";
+import type { AccountOption } from "@/components/account-select";
+import InstagramStudio from "@/components/flows/instagram-studio";
+import { keepMode, savedMode, type Mode } from "@/components/flows/ui";
+import { STARTERS } from "@/lib/flows/starters";
+import type { PreviewTab } from "@/components/campaign-preview";
 import { readCache, writeCache } from "@/lib/client-cache";
 import {
   IMPORT_QUEUE_KEY,
@@ -63,74 +65,6 @@ interface CampaignBuilderProps {
   campaignId?: string;
 }
 
-function Section({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="space-y-3">
-      <h2 className="text-sm font-semibold text-foreground">{title}</h2>
-      {children}
-    </div>
-  );
-}
-
-function Radio({
-  checked,
-  onSelect,
-  children,
-}: {
-  checked: boolean;
-  onSelect: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onSelect}
-      className={`flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left text-sm transition-colors ${
-        checked ? "border-accent bg-accent/5" : "border-border hover:border-border-hover"
-      }`}
-    >
-      <span
-        className={`grid h-4 w-4 shrink-0 place-items-center rounded-full border ${
-          checked ? "border-accent" : "border-zinc-500"
-        }`}
-      >
-        {checked && <span className="h-2 w-2 rounded-full bg-accent" />}
-      </span>
-      <span className="flex-1 text-foreground">{children}</span>
-    </button>
-  );
-}
-
-function Toggle({
-  on,
-  onToggle,
-}: {
-  on: boolean;
-  onToggle: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onToggle}
-      className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${
-        on ? "bg-accent" : "bg-zinc-300"
-      }`}
-    >
-      <span
-        className={`absolute top-1 h-4 w-4 rounded-full bg-white transition-transform ${
-          on ? "left-6" : "left-1"
-        }`}
-      />
-    </button>
-  );
-}
-
 export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderProps) {
   const { t } = useI18n();
   const router = useRouter();
@@ -171,7 +105,6 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
   const [openingDmButtonLabel, setOpeningDmButtonLabel] = useState("");
 
   const [dmMessage, setDmMessage] = useState("");
-  const [linkOpen, setLinkOpen] = useState(false);
   const [trackedDestinationUrl, setTrackedDestinationUrl] = useState("");
   const [linkButtonLabel, setLinkButtonLabel] = useState("Open link");
   const [secondLinkOpen, setSecondLinkOpen] = useState(false);
@@ -186,6 +119,12 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
   const [followUpDelayMinutes, setFollowUpDelayMinutes] = useState(0);
 
   const [previewTab, setPreviewTab] = useState<PreviewTab>("dm");
+  const [setup, setSetup] = useState<Mode>("easy");
+  useEffect(() => { queueMicrotask(() => setSetup(savedMode())); }, []);
+  const [asking, setAsking] = useState(false);
+  const [note, setNote] = useState("");
+  // Words other live automations on this account already answer.
+  const [taken, setTaken] = useState<{ word: string; name: string; post: string | null }[]>([]);
 
   // CSV import queue. When present, each save advances to the next row instead
   // of returning to the campaigns list.
@@ -275,12 +214,11 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
         setOpeningDmEnabled(c.openingDmEnabled);
         setOpeningDmMessage(c.openingDmMessage ?? "");
         setOpeningDmButtonLabel(c.openingDmButtonLabel ?? "");
-        setDmMessage(c.dmMessage);
+        setDmMessage(c.dmMessage.replace(/\s*\{link\}\s*$/, ""));
         setLinkButtonLabel(c.linkButtonLabel ?? "Open link");
         setIsActive(c.isActive);
         const link = c.trackedLinks?.[0]?.destinationUrl ?? "";
         setTrackedDestinationUrl(link);
-        setLinkOpen(Boolean(link));
         const secondLink = c.trackedLinks?.[1];
         setSecondaryDestinationUrl(secondLink?.destinationUrl ?? "");
         setSecondaryButtonLabel(secondLink?.label ?? "Open link");
@@ -316,6 +254,7 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
           map[a.postId] = a.name;
         }
         setUsedPosts(map);
+        setTaken((payload.data as LoadedCampaign[]).filter((a) => a.isActive && a.instagramAccountId === selectedAccountId && a.id !== campaignId).flatMap((a) => a.keywords.map((word) => ({ word: word.toLowerCase(), name: a.name, post: a.matchAnyPost ? null : a.postId }))));
       })
       .catch(() => {});
     return () => {
@@ -334,7 +273,7 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
     setPostCaption("");
     setMatchMode("specific");
     setKeywordText((row.keywords ?? []).join(", "));
-    setDmMessage(row.dmMessage ?? "");
+    setDmMessage((row.dmMessage ?? "").replace(/\s*\{link\}\s*$/, ""));
     setPublicReplyEnabled(Boolean(row.publicReply));
     setPublicReplyMessages(row.publicReply ? [row.publicReply] : [""]);
     const hasOpening = Boolean(row.openingDmMessage);
@@ -345,7 +284,6 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
     );
     const link = row.trackedUrl ?? "";
     setTrackedDestinationUrl(link);
-    setLinkOpen(Boolean(link));
     setError(null);
   }
 
@@ -369,6 +307,26 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
   }, [mode]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
+  // Ready-made automations and the sentence on the Automations page open here.
+  /* eslint-disable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    if (mode !== "new") return;
+    const q = new URLSearchParams(window.location.search);
+    const s = STARTERS.find((x) => x.id === q.get("starter") && x.ig)?.ig;
+    const goal = q.get("goal") ?? "";
+    const g = { price: [["price", "how much", "last price"], "here is our price list.", "See prices"], link: [["link"], "here is the link you asked for.", "Open link"], guide: [["guide"], "here is the guide. Tell me how it helps.", "Open the guide"], questions: [["info"], "thank you for asking. Tell me what you need and I will help.", ""], person: [["help"], "thank you for reaching out. Someone from the team will reply here shortly.", ""] }[goal] as [string[], string, string] | undefined;
+    const mine = (x: string) => x.replaceAll("{first_name}", "{username}");
+    if (s) {
+      setName(STARTERS.find((x) => x.ig === s)?.name ?? "");
+      setKeywordText(s.keywords.join(", ")); setDmMessage(mine(s.message)); setPublicReplyEnabled(true); setPublicReplyMessages([mine(s.publicReply)]);
+      if (s.linkLabel) setLinkButtonLabel(s.linkLabel);
+    } else if (g) {
+      setKeywordText(g[0].join(", ")); setDmMessage(`Hi {username}, ${g[1]}`); setPublicReplyEnabled(true); setPublicReplyMessages(["Sent, {username}! Check your messages."]);
+      if (g[2]) setLinkButtonLabel(g[2]);
+    }
+  }, [mode]);
+  /* eslint-enable react-hooks/set-state-in-effect */
+
   const username =
     accounts.find((a) => a.id === selectedAccountId)?.username ?? "yourbrand";
 
@@ -384,12 +342,10 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
     setPostCaption(caption ?? "");
   }
 
-  function ensureLinkToken() {
-    setDmMessage((cur) => (cur.includes("{link}") ? cur : `${cur.trim()} {link}`.trim()));
-  }
-
-  async function handleSubmit(activeValue: boolean) {
+  async function handleSubmit(activeValue: boolean, review?: string) {
     setError(null);
+    setAsking(false);
+    setNote("");
 
     if (!selectedAccountId) return setError(t("Connect an Instagram account first."));
     if (triggerScope === "specific" && !postId)
@@ -413,7 +369,8 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
       keywords: matchMode === "any" ? [] : keywords,
       wholeWordMatch,
       dmTriggerEnabled,
-      dmMessage,
+      dmMessage: trackedDestinationUrl.trim() && !dmMessage.includes("{link}") ? `${dmMessage.trim()} {link}` : dmMessage,
+      ...(review !== undefined ? { review: true, builtBy: review } : {}),
       openingDmEnabled,
       openingDmMessage: openingDmEnabled ? openingDmMessage : null,
       openingDmButtonLabel: openingDmEnabled ? openingDmButtonLabel : null,
@@ -423,7 +380,7 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
         : [],
       trackedDestinationUrl: trackedDestinationUrl.trim() || "",
       linkButtonLabel: linkButtonLabel.trim() || "Open link",
-      secondaryDestinationUrl: secondaryDestinationUrl.trim() || "",
+      secondaryDestinationUrl: secondLinkOpen ? secondaryDestinationUrl.trim() : "",
       secondaryButtonLabel: secondaryButtonLabel.trim() || "Open link",
       requireFollow,
       followPromptMessage: requireFollow ? followPromptMessage.trim() : "",
@@ -538,505 +495,18 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
     router.refresh();
   }
 
-  if (loading) {
-    return <div className="panel h-64 rounded" />;
-  }
-
-  if (notFound) {
-    return (
-      <div className="panel rounded p-8 text-center">
-        <p className="text-sm text-muted">{t("Campaign not found.")}</p>
-        <button
-          onClick={() => router.push("/campaigns")}
-          className="mt-4 rounded border border-border px-4 py-2 text-sm text-muted hover:text-foreground"
-        >
-          {t("Back to campaigns")}
-        </button>
-      </div>
-    );
-  }
+  if (loading) return <div className="fx grid min-h-[60vh] place-items-center"><p role="status">Opening the builder…</p></div>;
+  if (notFound) return <div className="p-8 text-center"><p>{t("Campaign not found.")}</p><button onClick={() => router.push("/campaigns")} className="mt-4 font-semibold underline">Back to automations</button></div>;
 
   return (
-    <div className="space-y-6">
-      {importQueue && (
-        <div className="rounded border border-accent/30 bg-accent/5 px-4 py-3 text-sm">
-          <span className="font-medium text-foreground">
-            {t("Importing {current} of {total}.", { current: importTotal - importQueue.length + 1, total: importTotal })}
-          </span>{" "}
-          <span className="text-muted">
-            {t("Fields are prefilled from your CSV. Pick the reel, edit anything, and save to load the next one — or Skip if you don’t want this one.")}
-          </span>
-        </div>
-      )}
-
-      {/* Top bar */}
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-        <div className="flex min-w-0 items-center gap-3">
-          {mode === "edit" ? (
-            <>
-              <span className="truncate text-sm font-semibold text-foreground">
-                {name || t("Untitled campaign")}
-              </span>
-              <span
-                className={`rounded px-2 py-0.5 text-xs font-semibold ${
-                  isActive ? "bg-success/15 text-success" : "bg-zinc-500/15 text-muted"
-                }`}
-              >
-                {isActive ? t("LIVE") : t("PAUSED")}
-              </span>
-            </>
-          ) : (
-            <span className="text-sm text-muted">New automation. Nothing is sent until you press Go Live.</span>
-          )}
-        </div>
-        <div className="ml-auto flex items-center gap-2">
-          {importQueue && (
-            <button
-              type="button"
-              onClick={skipRow}
-              disabled={saving}
-              className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted hover:text-foreground disabled:opacity-50"
-            >
-              {importQueue.length > 1 ? t("Skip") : t("Skip & finish")}
-            </button>
-          )}
-          {mode === "edit" &&
-            (isActive ? (
-              <button
-                type="button"
-                onClick={() => handleSubmit(false)}
-                disabled={saving}
-                className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted hover:text-foreground disabled:opacity-50"
-              >
-                {t("Stop")}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => handleSubmit(true)}
-                disabled={saving}
-                className="rounded-lg border border-border px-4 py-2 text-sm font-medium text-muted hover:text-foreground disabled:opacity-50"
-              >
-                {t("Go Live")}
-              </button>
-            ))}
-          <button
-            type="button"
-            onClick={() => handleSubmit(mode === "new" ? true : isActive)}
-            disabled={saving}
-            className="rounded-lg bg-accent px-5 py-2 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-50"
-          >
-            {saving ? t("Saving…") : mode === "new" ? t("Go Live") : t("Save changes")}
-          </button>
-        </div>
-      </div>
-
-      {/* min-w-0 on the cells: a grid item defaults to min-width:auto, so a
-          long string widens the whole page instead of wrapping. */}
-      <div className="grid gap-6 lg:grid-cols-[300px_1fr] lg:gap-8">
-      {/* Left: controls */}
-      <div className="space-y-8 min-w-0">
-        {error && (
-          <div className="rounded border border-error/20 bg-error/10 p-3 text-sm text-error">
-            {error}
-          </div>
-        )}
-
-        <div className="space-y-3">
-          <label className="text-sm font-semibold text-foreground">
-            {t("Campaign name")}{" "}
-            <span className="font-normal text-muted">{t("(optional)")}</span>
-          </label>
-          <input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={t("e.g. YC referral")}
-            className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none"
-            maxLength={100}
-          />
-          {accounts.length > 1 && (
-            <div className="pt-2">
-              <AccountSelect
-                accounts={accounts}
-                value={selectedAccountId}
-                onChange={(id) => {
-                  setSelectedAccountId(id);
-                  setPostId(null);
-                  setPostUrl(null);
-                  setPostThumb(null);
-                }}
-                includeAll={false}
-                label={t("Instagram account")}
-              />
-            </div>
-          )}
-        </div>
-
-        <Section title={t("When someone comments on")}>
-          <Radio
-            checked={triggerScope === "specific"}
-            onSelect={() => setTriggerScope("specific")}
-          >
-            {t("a specific post or reel")}
-          </Radio>
-          {triggerScope === "specific" && (
-            <div className="rounded-lg border border-border p-2">
-              <PostPicker
-                selectedPostId={postId}
-                instagramAccountId={selectedAccountId}
-                usedPostIds={usedPosts}
-                onSelect={handlePostSelect}
-              />
-            </div>
-          )}
-          <Radio
-            checked={triggerScope === "any"}
-            onSelect={() => setTriggerScope("any")}
-          >
-            {t("any post or reel")}
-          </Radio>
-          <Radio
-            checked={triggerScope === "next"}
-            onSelect={() => setTriggerScope("next")}
-          >
-            {t("next post or reel")}
-          </Radio>
-        </Section>
-
-        <Section title={t("And this comment has")}>
-          <Radio
-            checked={matchMode === "specific"}
-            onSelect={() => setMatchMode("specific")}
-          >
-            {t("a specific word or words")}
-          </Radio>
-          {matchMode === "specific" && (
-            <div className="space-y-1">
-              <input
-                value={keywordText}
-                onChange={(e) => setKeywordText(e.target.value)}
-                placeholder={t("Enter a word or multiple")}
-                className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none"
-              />
-              <p className="text-xs text-muted">{t("Use commas to separate words")}</p>
-              <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2.5">
-                <span className="text-sm text-foreground">{t("Match part of a word")}</span>
-                <Toggle
-                  on={!wholeWordMatch}
-                  onToggle={() => setWholeWordMatch(!wholeWordMatch)}
-                />
-              </div>
-              {!wholeWordMatch && (
-                <p className="text-xs text-muted">
-                  {t("Also fires when a keyword is part of a longer word, e.g. “link” in “links”.")}
-                </p>
-              )}
-            </div>
-          )}
-          <Radio
-            checked={matchMode === "any"}
-            onSelect={() => setMatchMode("any")}
-          >
-            {t("any word")}
-          </Radio>
-          <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2.5">
-            <span className="text-sm text-foreground">
-              {t("also reply when someone DMs")}{" "}
-              {matchMode === "any" ? t("anything") : t("these words")}
-            </span>
-            <Toggle
-              on={dmTriggerEnabled}
-              onToggle={() => setDmTriggerEnabled(!dmTriggerEnabled)}
-            />
-          </div>
-          {dmTriggerEnabled && (
-            <p className="text-xs text-muted">
-              {matchMode === "any"
-                ? t("Every DM to this account gets the reply below — use with care.")
-                : t("A DM containing any of these words gets the same reply, no comment needed.")}
-            </p>
-          )}
-          <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2.5">
-            <span className="text-sm text-foreground">
-              {t("reply to their comments under the post")}
-            </span>
-            <Toggle
-              on={publicReplyEnabled}
-              onToggle={() => setPublicReplyEnabled(!publicReplyEnabled)}
-            />
-          </div>
-          {publicReplyEnabled && (
-            <div className="space-y-2">
-              {publicReplyMessages.map((msg, i) => (
-                <div key={i} className="flex items-center gap-2">
-                  <input
-                    value={msg}
-                    onChange={(e) =>
-                      setPublicReplyMessages((prev) =>
-                        prev.map((m, idx) => (idx === i ? e.target.value : m))
-                      )
-                    }
-                    placeholder={t("Sent you a DM! 📩")}
-                    maxLength={1000}
-                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none"
-                  />
-                  {publicReplyMessages.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPublicReplyMessages((prev) =>
-                          prev.filter((_, idx) => idx !== i)
-                        )
-                      }
-                      className="shrink-0 px-2 text-muted hover:text-error"
-                      aria-label={t("Remove reply")}
-                    >
-                      ✕
-                    </button>
-                  )}
-                </div>
-              ))}
-              {publicReplyMessages.length < 10 && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    setPublicReplyMessages((prev) => [...prev, ""])
-                  }
-                  className="text-xs font-medium text-accent hover:underline"
-                >
-                  {t("+ Add another reply")}
-                </button>
-              )}
-              <p className="text-xs text-muted">
-                {t("One is picked at random each time, so replies don't look identical.")}
-              </p>
-            </div>
-          )}
-        </Section>
-
-        <Section title={t("They will get")}>
-          <div className="rounded-lg border border-border p-3">
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-foreground">{t("an opening DM")}</span>
-              <Toggle
-                on={openingDmEnabled}
-                onToggle={() => setOpeningDmEnabled(!openingDmEnabled)}
-              />
-            </div>
-            {openingDmEnabled && (
-              <div className="mt-3 space-y-2">
-                <textarea
-                  value={openingDmMessage}
-                  onChange={(e) => setOpeningDmMessage(e.target.value)}
-                  placeholder={t("Hey there! I'm so happy you're here 😊")}
-                  rows={3}
-                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none resize-none"
-                  maxLength={1000}
-                />
-                <input
-                  value={openingDmButtonLabel}
-                  onChange={(e) => setOpeningDmButtonLabel(e.target.value)}
-                  placeholder={t("Send me the link")}
-                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none"
-                  maxLength={64}
-                />
-              </div>
-            )}
-          </div>
-          <div className="mt-3 rounded-lg border border-border p-3">
-            <p className="mb-2 text-sm font-semibold text-foreground">Who can get the link?</p>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {([[false, "Everyone", "Send the link straight away. Best for giveaways and price lists."], [true, "Followers only", "Ask them to follow first. The link is sent once Instagram confirms the follow."]] as const).map(([val, title, desc]) => (
-                <button
-                  key={title}
-                  type="button"
-                  onClick={() => setRequireFollow(val)}
-                  aria-pressed={requireFollow === val}
-                  className="rounded-xl border-2 p-3 text-left"
-                  style={requireFollow === val ? { borderColor: "#0E0E0E", background: "#FFFBE3" } : { borderColor: "#E8E6DF" }}
-                >
-                  <span className="block text-sm font-semibold">{title}</span>
-                  <span className="block text-xs text-muted">{desc}</span>
-                </button>
-              ))}
-            </div>
-            {requireFollow && (
-              <div className="mt-3 space-y-2">
-                <textarea
-                  value={followPromptMessage}
-                  onChange={(e) => setFollowPromptMessage(e.target.value)}
-                  placeholder="Quick one before I send your link: please follow this page so you don't miss what's next. Tap the button once you're following and it's yours 💛"
-                  rows={3}
-                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none resize-none"
-                  maxLength={1000}
-                />
-                <input
-                  value={followPromptButtonLabel}
-                  onChange={(e) => setFollowPromptButtonLabel(e.target.value)}
-                  placeholder="I'm following, send it"
-                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none"
-                  maxLength={20}
-                />
-                <p className="text-xs text-muted">
-                  {t("We send the link only after they tap the button and Instagram confirms the follow. If it can't be verified, we send it anyway.")}
-                </p>
-              </div>
-            )}
-          </div>
-        </Section>
-
-        <Section title={t("And then, they will get")}>
-          <div className="rounded-lg border border-border p-3 space-y-2">
-            <span className="text-sm text-foreground">{t("a DM with a link")}</span>
-            <textarea
-              value={dmMessage}
-              onChange={(e) => setDmMessage(e.target.value)}
-              placeholder={t("Write a message")}
-              rows={3}
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none resize-none"
-              maxLength={1000}
-            />
-            {linkOpen ? (
-              <div className="space-y-2">
-                <input
-                  value={trackedDestinationUrl}
-                  onChange={(e) => setTrackedDestinationUrl(e.target.value)}
-                  onBlur={ensureLinkToken}
-                  placeholder="https://yourlink.com/offer"
-                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none"
-                />
-                <input
-                  value={linkButtonLabel}
-                  onChange={(e) => setLinkButtonLabel(e.target.value)}
-                  placeholder={t("Button label (e.g. Open link)")}
-                  maxLength={20}
-                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none"
-                />
-                {secondLinkOpen ? (
-                  <div className="space-y-2 border-t border-border pt-2">
-                    <input
-                      value={secondaryDestinationUrl}
-                      onChange={(e) => setSecondaryDestinationUrl(e.target.value)}
-                      placeholder="https://yourlink.com/second"
-                      className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none"
-                    />
-                    <input
-                      value={secondaryButtonLabel}
-                      onChange={(e) => setSecondaryButtonLabel(e.target.value)}
-                      placeholder={t("Second button label")}
-                      maxLength={20}
-                      className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none"
-                    />
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setSecondLinkOpen(true)}
-                    className="w-full rounded-lg border border-border py-2 text-sm text-muted hover:text-foreground"
-                  >
-                    {t("+ Add A Second Link")}
-                  </button>
-                )}
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setLinkOpen(true)}
-                className="w-full rounded-lg border border-border py-2 text-sm text-muted hover:text-foreground"
-              >
-                {t("+ Add A Link")}
-              </button>
-            )}
-            <p className="text-xs text-muted">
-              {"{link}"} {t("inserts the tracked link;")} {"{username}"} {t("personalizes.")}
-            </p>
-          </div>
-          <div className="mt-3 rounded-lg border border-border p-3">
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-foreground">
-                {t("a follow-up thank-you message")}
-              </span>
-              <Toggle
-                on={followUpEnabled}
-                onToggle={() => setFollowUpEnabled(!followUpEnabled)}
-              />
-            </div>
-            {followUpEnabled && (
-              <div className="mt-3 space-y-2">
-                <textarea
-                  value={followUpMessage}
-                  onChange={(e) => setFollowUpMessage(e.target.value)}
-                  placeholder={t("Btw just wanted to say thanks for following me, I appreciate the support 🙌")}
-                  rows={3}
-                  className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none resize-none"
-                  maxLength={1000}
-                />
-                <div className="flex flex-wrap items-center gap-2 text-sm text-foreground">
-                  <span className="text-xs text-muted">{t("Send it")}</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={1440}
-                    value={followUpDelayMinutes}
-                    onChange={(e) =>
-                      setFollowUpDelayMinutes(
-                        Math.max(0, Math.min(1440, Math.floor(Number(e.target.value) || 0)))
-                      )
-                    }
-                    className="w-20 rounded-lg border border-border bg-surface px-2 py-1 text-sm text-foreground focus:border-accent/40 focus:outline-none"
-                  />
-                  <span className="text-xs text-muted">
-                    {t("minutes after the link")}
-                  </span>
-                </div>
-                <p className="text-xs text-muted">
-                  {followUpDelayMinutes > 0
-                    ? t("Sent {minutes} min after they tap through.", { minutes: followUpDelayMinutes })
-                    : t("Sent right after they tap through.")}
-                  {" {username}"} {t("personalizes it. Max 24 hours, to stay inside Instagram's messaging window.")}
-                </p>
-              </div>
-            )}
-          </div>
-        </Section>
-      </div>
-
-      {/* Right: preview */}
-      <div>
-        <p className="mb-4 text-sm text-muted">{t("Preview")}</p>
-        <div className="flex min-w-0 justify-center lg:sticky lg:top-6 lg:block">
-          <CampaignPreview
-            tab={previewTab}
-            onTabChange={setPreviewTab}
-            username={username}
-            avatarUrl={avatarUrl}
-            postThumb={postThumb}
-            caption={postCaption}
-            sampleComment={keywords[0] ?? ""}
-            dmTriggerEnabled={dmTriggerEnabled}
-            publicReplyEnabled={publicReplyEnabled}
-            publicReplyMessage={publicReplyMessages.find((m) => m.trim()) ?? ""}
-            openingDmEnabled={openingDmEnabled}
-            openingDmMessage={openingDmMessage}
-            openingDmButtonLabel={openingDmButtonLabel}
-            revealMessage={dmMessage}
-            hasLink={Boolean(trackedDestinationUrl.trim())}
-            linkButtonLabel={linkButtonLabel || "Open link"}
-            linkUrl={trackedDestinationUrl.trim() || undefined}
-            hasSecondLink={
-              secondLinkOpen && Boolean(secondaryDestinationUrl.trim())
-            }
-            secondLinkButtonLabel={secondaryButtonLabel || "Open link"}
-            requireFollow={requireFollow}
-            followPromptMessage={followPromptMessage}
-            followPromptButtonLabel={followPromptButtonLabel || "I'm following, send it"}
-            followUpEnabled={followUpEnabled}
-            followUpMessage={followUpMessage}
-            followUpDelayMinutes={followUpDelayMinutes}
-          />
-        </div>
-      </div>
-      </div>
-    </div>
+    <InstagramStudio
+      s={{ name, accountId: selectedAccountId, scope: triggerScope, postId, postUrl, postThumb, postCaption, anyWord: matchMode === "any", words: keywords, wholeWord: wholeWordMatch, fromDms: dmTriggerEnabled, publicOn: publicReplyEnabled, replies: publicReplyMessages, openingOn: openingDmEnabled, opening: openingDmMessage, openingButton: openingDmButtonLabel, message: dmMessage, link: trackedDestinationUrl, linkLabel: linkButtonLabel, secondOn: secondLinkOpen, second: secondaryDestinationUrl, secondLabel: secondaryButtonLabel, follow: requireFollow, followText: followPromptMessage, followButton: followPromptButtonLabel, laterOn: followUpEnabled, later: followUpMessage, laterMinutes: followUpDelayMinutes }}
+      set={{ name: setName, accountId: (id) => { setSelectedAccountId(id); setPostId(null); setPostUrl(null); setPostThumb(null); }, scope: setTriggerScope, anyWord: (v) => setMatchMode(v ? "any" : "specific"), words: (w) => setKeywordText(w.join(", ")), wholeWord: setWholeWordMatch, fromDms: setDmTriggerEnabled, publicOn: setPublicReplyEnabled, replies: setPublicReplyMessages, openingOn: setOpeningDmEnabled, opening: setOpeningDmMessage, openingButton: setOpeningDmButtonLabel, message: setDmMessage, link: setTrackedDestinationUrl, linkLabel: setLinkButtonLabel, secondOn: setSecondLinkOpen, second: setSecondaryDestinationUrl, secondLabel: setSecondaryButtonLabel, follow: setRequireFollow, followText: setFollowPromptMessage, followButton: setFollowPromptButtonLabel, laterOn: setFollowUpEnabled, later: setFollowUpMessage, laterMinutes: setFollowUpDelayMinutes }}
+      accounts={accounts} username={username} avatarUrl={avatarUrl} usedPosts={usedPosts} taken={taken} onPost={handlePostSelect}
+      mode={setup} onMode={(m) => { setSetup(m); keepMode(m); }} tab={previewTab} onTab={setPreviewTab}
+      editing={mode === "edit"} live={mode === "edit" && isActive} saving={saving} error={error} note={note} clearError={() => setError(null)}
+      importing={importQueue ? { now: importTotal - importQueue.length + 1, total: importTotal, last: importQueue.length <= 1, skip: skipRow } : null}
+      asking={asking} setAsking={setAsking} submit={handleSubmit} back={() => router.push("/campaigns")}
+    />
   );
 }

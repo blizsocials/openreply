@@ -74,24 +74,13 @@ export async function POST(request: NextRequest) {
     await handleLeadgen(payload as Parameters<typeof handleLeadgen>[0]).catch((e) => console.error("[Leadgen webhook]", e));
   }
 
-  // Capture only Page events with an active, workspace-owned rule. The worker
-  // does the matching and delivery outside the webhook request.
+  // Facebook automations answer straight away. Every send is claimed in the
+  // database first, so a repeated webhook never answers twice.
   if (obj === "page") {
     const events = parseFacebookAutomationEvents(payload as Parameters<typeof parseFacebookAutomationEvents>[0]);
-    try {
-      for (const event of events) {
-        await prisma.$executeRaw`
-          INSERT INTO growth.facebook_automation_events (workspace_id,page_id,kind,post_id,event_id,sender_id,message_text)
-          SELECT r.workspace_id, ${event.pageId}, ${event.kind}, ${event.postId}, ${event.eventId}, ${event.senderId}, ${event.text}
-          FROM growth.facebook_automation_rules r
-          WHERE r.page_id=${event.pageId} AND r.kind=${event.kind} AND r.active=true
-            AND (r.post_id IS NULL OR r.post_id=${event.postId})
-          ORDER BY r.created_at ASC LIMIT 1
-          ON CONFLICT (page_id,kind,event_id) DO NOTHING`;
-      }
-    } catch (error) {
-      console.error("[Facebook automation webhook] capture failed:", error);
-      return NextResponse.json({ success: false, error: "Page event capture failed" }, { status: 500 });
+    if (events.length) {
+      const { runFacebookEvents } = await import("@/lib/flows/facebook");
+      await runFacebookEvents(events).catch((e) => console.error("[Facebook automations]", e instanceof Error ? e.message : e));
     }
     return NextResponse.json({ success: true });
   }

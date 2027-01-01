@@ -119,13 +119,13 @@ export type LaunchRow = {
   cta: string;
 };
 
-const NO_ENHANCEMENTS = JSON.stringify({
+export const NO_ENHANCEMENTS = JSON.stringify({
   creative_features_spec: Object.fromEntries(
     ["image_touchups", "text_optimizations", "inline_comment", "image_templates", "video_auto_crop", "image_brightness_and_contrast", "enhance_cta", "adapt_to_placement", "image_uncrop", "description_automation", "add_text_overlay"].map((k) => [k, { enroll_status: "OPT_OUT" }])
   ),
 });
 
-async function waitForThumb(token: string, videoId: string): Promise<string> {
+export async function waitForThumb(token: string, videoId: string): Promise<string> {
   for (let i = 0; i < 12; i++) {
     const v = await call<{ picture?: string; status?: { video_status?: string } }>(token, videoId, { fields: "picture,status" });
     if (v.picture && v.status?.video_status === "ready") return v.picture;

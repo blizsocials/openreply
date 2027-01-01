@@ -10,7 +10,6 @@ import { closeStaleConnections } from "@/lib/db/janitor";
 import { runAdsMonitor } from "@/lib/meta/ads-tools";
 import { evaluateAdRules } from "@/lib/meta/ad-rules";
 import { runGrowthTick } from "@/lib/growth/tick";
-import { processFacebookAutomations } from "@/lib/meta/facebook-automation-worker";
 
 const worker = createDMWorker();
 const startedAt = new Date().toISOString();
@@ -166,19 +165,9 @@ async function growthTick() {
   }
 }
 const growthTimer = setInterval(() => void growthTick(), 60_000);
-let facebookBusy = false;
-async function facebookTick() {
-  if (facebookBusy) return;
-  facebookBusy = true;
-  try {
-    const sent = await processFacebookAutomations();
-    if (sent) console.log("[Facebook automations] sent:", sent);
-  } catch (error) {
-    console.error("[Facebook automations] tick failed:", error instanceof Error ? error.message : error);
-  } finally { facebookBusy = false; }
-}
-const facebookTimer = setInterval(() => void facebookTick(), 60_000);
-setTimeout(() => void facebookTick(), 20_000);
+// Telegram automations answer within seconds: asked every 4 seconds, but only
+// while at least one Telegram automation is on.
+const telegramTimer = setInterval(() => void import("@/lib/flows/telegram").then((m) => m.telegramFast()).catch((e) => console.error("[Telegram automations]", e instanceof Error ? e.message : e)), 4_000);
 const pollTimer = setInterval(() => void poll(), POLL_INTERVAL_MS);
 
 // Mercy, the AI sales agent for Instagram DMs: checks enabled accounts every minute.
@@ -204,7 +193,7 @@ async function shutdown(signal: string) {
   clearInterval(pollTimer);
   clearInterval(adsTimer);
   clearInterval(growthTimer);
-  clearInterval(facebookTimer);
+  clearInterval(telegramTimer);
   clearInterval(publishTimer);
   clearInterval(prepareTimer);
   clearInterval(uptimeTimer);

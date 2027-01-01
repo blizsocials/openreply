@@ -148,6 +148,37 @@ export async function postToThreads(connectionId: string, text: string, media: {
   return done.id;
 }
 
+/** Recent threads on the profile, for choosing which one an automation watches. */
+export async function threadsRecent(connectionId: string): Promise<{ id: string; text: string; at: string | null; thumb: string | null; permalink: string | null }[]> {
+  const token = await threadsAccessToken(connectionId);
+  const url = new URL(`${GRAPH}/v1.0/me/threads`);
+  url.searchParams.set("fields", "id,text,timestamp,permalink,media_url,thumbnail_url,media_type");
+  url.searchParams.set("limit", "25");
+  url.searchParams.set("access_token", token);
+  const r = await read<{ data?: { id: string; text?: string; timestamp?: string; permalink?: string; media_url?: string; thumbnail_url?: string; media_type?: string }[] }>(await fetch(url));
+  return (r.data ?? []).map((t) => ({ id: t.id, text: t.text ?? "", at: t.timestamp ?? null, thumb: t.thumbnail_url ?? (t.media_type === "IMAGE" ? t.media_url ?? null : null), permalink: t.permalink ?? null }));
+}
+
+/** Replies under one thread. Needs threads_read_replies. */
+export async function threadsReplies(token: string, threadId: string): Promise<{ id: string; text: string; username: string; at: Date }[]> {
+  const url = new URL(`${GRAPH}/v1.0/${threadId}/replies`);
+  url.searchParams.set("fields", "id,text,username,timestamp");
+  url.searchParams.set("access_token", token);
+  const r = await read<{ data?: { id: string; text?: string; username?: string; timestamp?: string }[] }>(await fetch(url));
+  return (r.data ?? []).filter((x) => x.text).map((x) => ({ id: x.id, text: x.text!, username: x.username ?? "", at: new Date(x.timestamp ?? Date.now()) }));
+}
+
+/** A public reply under someone's reply. Needs threads_manage_replies. */
+export async function replyOnThreads(token: string, replyToId: string, text: string): Promise<string> {
+  const c = await post<{ id: string }>("/me/threads", token, { media_type: "TEXT", text: text.slice(0, 500), reply_to_id: replyToId });
+  await waitUntilReady(c.id, token);
+  return (await post<{ id: string }>("/me/threads_publish", token, { creation_id: c.id })).id;
+}
+
+export async function hideThreadsReply(token: string, replyId: string) {
+  await post(`/${replyId}/manage_reply`, token, { hide: "true" });
+}
+
 /** The link to a published Threads post. */
 export async function threadsPermalink(connectionId: string, mediaId: string): Promise<string | null> {
   const token = await threadsAccessToken(connectionId);

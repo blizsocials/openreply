@@ -294,16 +294,12 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (!canManageWorkspace(context.role)) {
-    return NextResponse.json(
-      { success: false, error: "Only owners and admins can create campaigns" },
-      { status: 403 }
-    );
-  }
-
   const workspaceId = context.workspaceId;
 
   const body = await request.json();
+  // Team members build; an admin turns it on. Anyone can also ask for a check.
+  const forReview = !canManageWorkspace(context.role) || body?.review === true;
+  if (forReview && body) body.isActive = false;
   const parsed = createAutomationSchema.safeParse(body);
 
   if (!parsed.success) {
@@ -428,10 +424,19 @@ export async function POST(request: NextRequest) {
     },
   });
 
+  if (forReview) await askForReview(workspaceId, automation.id, body?.builtBy);
+
   return NextResponse.json(
-    { success: true, data: automation },
+    { success: true, data: automation, review: forReview },
     { status: 201 }
   );
+}
+
+/** Puts a campaign in the admin's "check before it goes live" list. */
+async function askForReview(workspaceId: string, automationId: string, builtBy: unknown) {
+  const who = typeof builtBy === "string" ? builtBy.trim().slice(0, 60) : "";
+  await prisma.$executeRaw`INSERT INTO growth.auto_instagram(automation_id,workspace_id,review,built_by) VALUES(${automationId},${workspaceId},'waiting',${who})
+    ON CONFLICT (automation_id) DO UPDATE SET review='waiting', note='', built_by=CASE WHEN EXCLUDED.built_by='' THEN growth.auto_instagram.built_by ELSE EXCLUDED.built_by END, updated_at=now()`;
 }
 
 export async function PATCH(request: NextRequest) {
@@ -443,14 +448,8 @@ export async function PATCH(request: NextRequest) {
     );
   }
 
-  if (!canManageWorkspace(context.role)) {
-    return NextResponse.json(
-      { success: false, error: "Only owners and admins can update campaigns" },
-      { status: 403 }
-    );
-  }
-
   const workspaceId = context.workspaceId;
+  const boss = canManageWorkspace(context.role);
 
   const automationId = request.nextUrl.searchParams.get("id");
   if (!automationId) {
@@ -484,6 +483,17 @@ export async function PATCH(request: NextRequest) {
       { status: 404 }
     );
   }
+
+  // A team member may change a draft, which then waits for an admin. A live
+  // one is never changed or switched on without an admin.
+  if (!boss && existing.isActive) {
+    return NextResponse.json(
+      { success: false, error: "This one is live. Ask an admin to change it." },
+      { status: 403 }
+    );
+  }
+  const forReview = !boss || body?.review === true;
+  if (forReview) parsed.data.isActive = false;
 
   const {
     trackedDestinationUrl,
@@ -562,7 +572,11 @@ export async function PATCH(request: NextRequest) {
     return campaign;
   });
 
-  return NextResponse.json({ success: true, data: updated });
+  if (forReview) await askForReview(workspaceId, automationId, body?.builtBy);
+  else if (parsed.data.isActive === true)
+    await prisma.$executeRaw`UPDATE growth.auto_instagram SET review='', note='', updated_at=now() WHERE automation_id=${automationId} AND review<>''`.catch(() => 0);
+
+  return NextResponse.json({ success: true, data: updated, review: forReview });
 }
 
 export async function DELETE(request: NextRequest) {

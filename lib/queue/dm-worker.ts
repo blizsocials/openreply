@@ -40,6 +40,7 @@ import {
   type InstagramContext,
 } from "@/lib/instagram/provider";
 import { matchKeywords } from "@/lib/utils/keyword-matcher";
+import { rememberMissed } from "@/lib/flows/store";
 import { reserveDMSlot, releaseDMSlot } from "@/lib/utils/rate-limiter";
 import {
   releaseWorkspaceDMReservation,
@@ -321,6 +322,7 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
     orderBy: { createdAt: "asc" },
   });
 
+  let anyMatch = false;
   for (const automation of automations) {
     // "Any word" campaigns fire on every comment; otherwise require a keyword hit.
     const matchResult = automation.matchAnyWord
@@ -334,6 +336,7 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
     if (!matchResult.matched) {
       continue;
     }
+    anyMatch = true;
 
     const existingLog = await prisma.dmLog.findUnique({
       where: {
@@ -797,6 +800,14 @@ async function processComment(job: Job<ProcessCommentJob>): Promise<void> {
       });
       throw sendError;
     }
+  }
+
+  // Nobody had words for this one. Keep it so the team can add them in one tap.
+  if (!anyMatch && automations.length && requeueAttempt === 0) {
+    const closest = automations.find((a) => !a.matchAnyPost) ?? automations[0];
+    try {
+      await rememberMissed({ workspaceId: closest.workspaceId, platform: "instagram", scopeId: closest.id, eventId: commentId, person: commenterName || commenterId, text: commentText });
+    } catch { /* never let a note stop a reply */ }
   }
 }
 

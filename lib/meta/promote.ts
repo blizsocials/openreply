@@ -99,7 +99,8 @@ export async function promotePosts(workspaceId: string, p: PromoteInput): Promis
   });
   const adsetBase: Record<string, string> = {
     campaign_id: campaign.id,
-    status: "PAUSED",
+    // The campaign is off, so nothing spends. One switch on the campaign starts everything.
+    status: "ACTIVE",
     billing_event: "IMPRESSIONS",
     optimization_goal: g.optimization,
     targeting,
@@ -128,7 +129,7 @@ export async function promotePosts(workspaceId: string, p: PromoteInput): Promis
           source_instagram_media_id: postId,
           ...(p.goal === "messages" ? { call_to_action: JSON.stringify({ type: "INSTAGRAM_MESSAGE", value: { app_destination: "INSTAGRAM_DIRECT" } }) } : {}),
         }, "POST");
-        const ad = await call<{ id: string }>(token, `${id}/ads`, { name: `${p.name}: post ${postId}`, adset_id: adset.id, creative: JSON.stringify({ creative_id: creative.id }), status: "PAUSED" }, "POST");
+        const ad = await call<{ id: string }>(token, `${id}/ads`, { name: `${p.name}: post ${postId}`, adset_id: adset.id, creative: JSON.stringify({ creative_id: creative.id }), status: "ACTIVE" }, "POST");
         ads.push({ postId, adId: ad.id });
       } catch (e) {
         ads.push({ postId, error: e instanceof Error ? e.message : "Meta refused this post" });
