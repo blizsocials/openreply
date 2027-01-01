@@ -67,6 +67,7 @@ export const guessWhere = (said: string): Where => (/nigeria|🇳🇬|\blagos\b|
 /** "later:" means we could not ask, which says nothing about them. It carries where they are until the first answer comes. */
 const LATER = /^later(?:\[(ng|world)\])?: /;
 export const isLater = (e: string | null | undefined) => LATER.test(e ?? "");
+export const laterWhere = (e: string | null | undefined) => LATER.exec(e ?? "")?.[1] as Where | undefined;
 export const plainError = (e: string | null | undefined) => (e ?? "").replace(LATER, "");
 const KEEP_DAYS = 120, KEEP_POSTS = 120;
 

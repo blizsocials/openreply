@@ -184,3 +184,9 @@ Speed: `getAllUserMedia` takes `since` and stops paging once posts are older. Re
 - Instagram lookups share one hourly limit with everything else the app does. `lookup` stops for 20 minutes after code 4; the daily refresh does 15 an hour. An account we could not ask about is kept (`later[ng]: ...`), never thrown away.
 - `where` (`ng`/`world`) lives in the newest snapshot's `topPosts`.
 - `POST /api/competitors {action:"check", usernames}` confirms names without watching them and without AI.
+
+## Hook bank (1 Jan 2027)
+- Hooks and scripts opens on the bank: Today's three, Ready (hand-written lines, `lib/studio/ready-lines.ts`, two per kind per brand), Videos that worked and Hot right now (`growth.hook_proofs` through `lib/studio/bank.ts`), Who to study, New every day (AI openings). Scripts: `lib/studio/ready-scripts.ts`. Nothing here waits for an AI.
+- Diana asked for this bank and was upset when it was merged away. Do not hide or remove it.
+- Stars and used lines: one `growth.hook_runs` row per client, `use_case='marks'`.
+- A new client has no hand-written lines until they are added to `ready-lines.ts` and `ready-scripts.ts`.

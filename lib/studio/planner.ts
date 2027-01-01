@@ -113,7 +113,8 @@ Reply with JSON only: {"name":string,"bigIdea":string,"message":string,"audience
 
 type Written = { n?: number; hook?: string; caption?: string; visual?: string; hashtags?: string[]; cta?: string; goal?: string; why?: string; sendTo?: string; hookType?: string; hooks?: string[] };
 function finish(p: StudioPost, w: Written): StudioPost {
-  const hook = cleanText(w.hook, 200).replace(/^["“]|["”]$/g, "");
+  // A line somebody picked from the bank is kept word for word.
+  const hook = p.written === false && p.hook ? p.hook : cleanText(w.hook, 200).replace(/^["“]|["”]$/g, "");
   return {
     ...p, written: true,
     hook, caption: withoutHook(cleanText(w.caption, 1500), hook), visual: cleanText(w.visual, 600), cta: cleanText(w.cta, 160), goal: cleanText(w.goal, 160),

@@ -1,3 +1,4 @@
+import { adaptProven, bankView, mark } from "@/lib/studio/bank";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db/client";
 import { aiReady, generate } from "@/lib/growth/ai";
@@ -101,6 +102,7 @@ export async function GET(req: NextRequest) {
       const [fed] = await prisma.$queryRaw<{ at: Date | null; n: number }[]>`SELECT max(created_at) AS at, count(*) FILTER (WHERE created_at >= now() - interval '7 days')::int AS n FROM growth.hook_proofs WHERE workspace_id=${ws}`;
       return ok({ items: bank.items.filter((o) => o.state !== "no"), refused: bank.items.filter((o) => o.state === "no").length, updatedAt: bank.updatedAt, drafts, niche: settings, fed: { at: fed?.at ?? null, week: fed?.n ?? 0 } });
     }
+    if (view === "bank") return ok(await bankView(ws, acc));
     if (view === "results") return ok(await resultsSummary(ws, acc.id));
     const [nameOf, known, [plan], link, ideas] = await Promise.all([
       namesOf(ws), brainOf(ws, acc.id), plansFor(ws, [month], acc.id),
@@ -173,6 +175,7 @@ export async function POST(req: NextRequest) {
         const [r] = await prisma.$queryRaw<{ n: number }[]>`UPDATE growth.plans SET posts = posts || ${JSON.stringify([post])}::jsonb WHERE id=${planId}::uuid AND workspace_id=${ws} AND instagram_account_id=${acc.id} AND jsonb_array_length(posts) < 60 RETURNING jsonb_array_length(posts) AS n`;
         if (!r) return bad("That plan is full or no longer here.");
         if (text(b.opening, 40)) await markOpening(ws, acc.id, text(b.opening, 40), "used").catch(() => null);
+        if (text(b.opening, 40).startsWith("r:")) await mark(ws, acc.id, "used", text(b.opening, 40), true).catch(() => null);
         return ok({ index: r.n - 1 });
       }
       case "remove": {
@@ -255,6 +258,11 @@ Reply with JSON only: {"summary": who they are and what they sell in 2 sentences
       case "mark":
         await markOpening(ws, acc.id, text(b.id, 40), b.state === "no" ? "no" : b.state === "used" ? "used" : "live", text(b.reason, 160));
         return ok({ saved: true });
+      case "star":
+        await mark(ws, acc.id, b.list === "used" ? "used" : "star", text(b.id, 60), b.on !== false);
+        return ok({ saved: true });
+      case "adapt":
+        return ok({ opening: await adaptProven(ws, acc, text(b.id, 60), (await brainOf(ws, acc.id))?.brain ?? {}) });
       case "proof":
         await addManualProof(ws, acc.id, { url: text(b.url, 600), creator: text(b.creator, 200), hookText: text(b.said, 600), views: Number(b.views) || 0, typicalViews: Number(b.usual) || 0, platform: /tiktok/i.test(text(b.url, 600)) ? "tiktok" : /instagram/i.test(text(b.url, 600)) ? "instagram" : /youtu/i.test(text(b.url, 600)) ? "youtube" : "manual" });
         return ok({ saved: true });

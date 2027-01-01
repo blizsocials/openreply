@@ -1,3 +1,4 @@
+import { watchBank } from "@/lib/studio/bank";
 import { refreshAllCompetitors } from "@/lib/growth/competitors";
 import { sendWeeklyPortalEmails } from "@/lib/growth/portal";
 import { processBroadcasts } from "@/lib/growth/whatsapp";
@@ -30,6 +31,7 @@ export async function everyHour() {
   await refreshResults().catch(note("refreshResults")); // each client's real post results, once a day
   await refreshTrendPitches().catch(note("refreshTrendPitches")); // trends that fit each client's brand, once a day
   await refreshMonthlyCampaigns().catch(() => 0); // next month's campaign ideas, one client an hour from the 20th
+  await watchBank().catch(note("watchBank")); // hears what a few more videos really say in their first seconds
   await refreshOpenings().catch(() => null); // a few new openings a day for every client
   await prepareMonths().catch(() => 0); // a private first draft of the month, one client an hour
 }

@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db/client";
 import { aiReady, generate } from "@/lib/growth/ai";
-import { guessWhere, isLater, lookup, plainError, refreshCompetitor, type Bd, type BdMedia, type Where } from "@/lib/growth/competitors";
+import { guessWhere, isLater, laterWhere, lookup, plainError, refreshCompetitor, type Bd, type BdMedia, type Where } from "@/lib/growth/competitors";
 import { bad, ok, withWorkspace } from "@/lib/growth/http";
 import { getSettings, HOOK_TYPES } from "@/lib/growth/production";
 import { median, postsOf, sideOf } from "@/lib/growth/rivals";
@@ -32,7 +32,7 @@ async function board(ws: string, only: string) {
   const rivals = list.map((c) => {
     const last = latest.find((l) => l.competitorId === c.id), history = numbers.filter((n) => n.competitorId === c.id), posts = last?.topPosts?.recent ?? [];
     return {
-      id: c.id, client: c.instagramAccountId, username: c.username, name: c.name, where: last?.topPosts?.where ?? guessWhere(`${c.name} ${last?.topPosts?.bio ?? ""} ${last?.topPosts?.site ?? ""}`), picture: c.avatarUrl, lastPost: c.lastPostAt, seen: last?.date ?? null,
+      id: c.id, client: c.instagramAccountId, username: c.username, name: c.name, where: last?.topPosts?.where ?? laterWhere(c.error) ?? guessWhere(`${c.name} ${last?.topPosts?.bio ?? ""} ${last?.topPosts?.site ?? ""}`), picture: c.avatarUrl, lastPost: c.lastPostAt, seen: last?.date ?? null,
       // "later:" means we could not ask, which says nothing about them.
       problem: c.error ? (isLater(c.error) ? "later" : "gone") : null, why: plainError(c.error),
       side: sideOf(posts, c.followers, history, now), trend: history.slice(-60).map((h) => h.followers),
