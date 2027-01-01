@@ -413,8 +413,9 @@ export default function SchedulePage() {
         </div>
 
         <PlanFaster pick={setTool} />
-        <button type="button" onClick={() => create()} title="Create a post (N)" className="hidden h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl bg-[#FFD701] px-5 text-[14px] font-semibold text-[#0E0E0E] transition hover:bg-[#F5CD00] lg:flex">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>Create post
+        {/* Black with a soft shadow on purpose: Diana chose this look. */}
+        <button type="button" onClick={() => create()} title="Create a post (N)" className="hidden h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl bg-[#0E0E0E] px-5 text-[14px] font-bold text-white shadow-[0_8px_20px_-10px_#000a] transition hover:-translate-y-px lg:flex" style={{ fontFamily: "var(--font-display)" }}>
+          <span aria-hidden className="text-[18px] leading-none text-[#FFD701]">+</span> Create post <kbd aria-hidden className="ml-1 rounded bg-white/15 px-1.5 text-[10.5px] font-semibold text-white/80">N</kbd>
         </button>
       </div>
 
