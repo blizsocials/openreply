@@ -91,3 +91,7 @@ New "Grow" menu: Contacts, Email, WhatsApp, Competitor watch, Client portal, AI 
 - `/clients` is `components/clients/home.tsx`, `/portal` ("What clients said") is `components/clients/portals.tsx`. Both open the same side panel, `panel.tsx`, which holds a client's accounts, connect link, Telegram bot and private page.
 - `GET /api/clients/health` asks Instagram and Facebook whether each saved sign-in still works. Other platforms count as signed out only when the pass has run out and cannot renew itself.
 - Keep "Connect an account yourself" and the "Review Test Client" block visible while platform reviews are open: reviewers use them.
+
+## Look (1 January 2027)
+
+Calm by default. One yellow action per area, black panels only for the single most important thing, weight 500 for labels and 600 to 700 for headings only, 1px borders, platform logos in one tile (`.cl-tile`), pale yellow for selected items. Client cards use the client's own three latest posts as the cover, kept for 30 minutes in the browser.

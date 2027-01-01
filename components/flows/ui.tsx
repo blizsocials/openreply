@@ -166,7 +166,7 @@ export function Threads({ links, watch, pulse = 0 }: { links: [string, string][]
     host.querySelectorAll("[id]").forEach((e) => o.observe(e));
     return () => o.disconnect();
   }, [key, watch]);
-  return <svg ref={ref} className="fx-th" aria-hidden><path d={d.path} fill="none" stroke="#FFD700" strokeWidth={3.5} />{pulse > 0 && <path key={pulse} d={d.path} className="fx-pulse" fill="none" stroke="#fff" strokeWidth={5} strokeLinecap="round" />}{d.dots.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={5} fill="#FFD700" />)}</svg>;
+  return <svg ref={ref} className="fx-th" aria-hidden><path d={d.path} fill="none" stroke="#FFD700" strokeWidth={2} />{pulse > 0 && <path key={pulse} d={d.path} className="fx-pulse" fill="none" stroke="#fff" strokeWidth={5} strokeLinecap="round" />}{d.dots.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={5} fill="#FFD700" />)}</svg>;
 }
 
 /** Asks for a name once, because the team shares one sign-in. */

@@ -2,7 +2,8 @@
 
 /** Clients: what needs fixing first, then everyone at a glance. Tap a client for the rest. */
 import { useEffect, useState } from "react";
-import { Dot, Face, LABEL, many, useClientList, type Connection } from "@/components/clients/data";
+import { ClientsTop } from "@/components/clients/top";
+import { Cover, Dot, Face, LABEL, many, useClientList, type Connection } from "@/components/clients/data";
 import { AddPanel, ClientPanel, MINE } from "@/components/clients/panel";
 import { api } from "@/components/flows/ui";
 import { PlatformIcon, type PlatformId } from "@/components/platform-icon";
@@ -27,29 +28,29 @@ export default function ClientsHome() {
 
   return (
     <div className="fx pb-10">
-      <div className="fx-row fx-wrap mb-5">
-        <div className="min-w-0 flex-1"><h1>Clients</h1><p className="fx-g mt-1">{!d.ready ? "Loading" : !d.checked ? `${d.clients.length} clients, checking their accounts` : broken.length ? `${d.clients.length} clients, ${broken.length} ${broken.length === 1 ? "needs" : "need"} you` : `${d.clients.length} clients, all signed in`}</p></div>
-        <button type="button" className="fx-btn" onClick={() => setOpen("new")}>Add a client</button>
-      </div>
+      <ClientsTop here="clients" about={!d.ready ? "Loading" : !d.checked ? `${d.clients.length} clients, checking their accounts` : broken.length ? `${d.clients.length} clients, ${broken.length} ${broken.length === 1 ? "needs" : "need"} you` : `${d.clients.length} clients, all signed in`} />
       {note && <p className="fx-card mb-4 p-4" role="status"><b>{note}</b></p>}
       {d.error && <p className="fx-card mb-4 p-4">{d.error}</p>}
-
-      {broken.length > 0 && <section className="fx-dark cl-fix mb-5" aria-label="Needs you">
-        {broken.map((c) => <div key={c.id}><Face c={c} size={44} /><span className="min-w-0 flex-1"><b>@{c.username} is signed out</b><span className="fx-s block">{c.broken.map((s) => LABEL[s.id]).join(" and ")} stopped working. Posts and replies are on hold.</span></span><button type="button" className="fx-btn sm" onClick={() => setOpen(c.id)}>Fix it</button></div>)}
-      </section>}
 
       <div className="cl-bar mb-4">
         <input className="fx-in" type="search" aria-label="Find a client" value={q} placeholder="Find a client" onChange={(e) => setQ(e.target.value)} />
         <span className="fx-pick cl-pick"><span>{only ? `Missing ${LABEL[only]}` : "Everyone"}</span><select aria-label="Show" value={only} onChange={(e) => setOnly(e.target.value)}><option value="">Everyone</option>{["youtube", "tiktok", "linkedin", "pinterest", "threads", "telegram", "facebook"].map((p) => <option key={p} value={p}>Missing {LABEL[p]}</option>)}</select></span>
+        <span className="flex-1" /><button type="button" className="fx-btn fx-desk" onClick={() => setOpen("new")}><Plus />Add a client</button><button type="button" className="fx-btn fx-fab" onClick={() => setOpen("new")}><Plus />Add a client</button>
       </div>
 
       <div className="cl-grid">
-        {!d.ready && Array.from({ length: 6 }, (_, i) => <div key={i} className="fx-card h-40 animate-pulse" />)}
-        {shown.map((c) => <button key={c.id} type="button" className={`cl-card${c.broken.length ? " out" : ""}`} onClick={() => setOpen(c.id)}>
-          <span className="top"><Face c={c} size={52} /><span className="min-w-0 flex-1"><b>{c.name || c.username}</b><span className="fx-s fx-g">@{c.username}</span></span></span>
-          <span className="dots">{c.spots.slice(0, 8).map((s) => <Dot key={s.id} s={s} />)}</span>
-          <span className="end"><span>{c.broken.length ? "Signed out" : `${c.on} of ${c.spots.length} connected${c.followers ? `, ${many(c.followers)} followers` : ""}`}</span><em>{c.broken.length ? "Fix it" : "Open"}</em></span>
-        </button>)}
+        {!d.ready && Array.from({ length: 6 }, (_, i) => <div key={i} className="fx-card h-64 animate-pulse" />)}
+        {shown.map((c) => { const bad = c.broken.length > 0, have = c.spots.filter((s) => s.state === "ok" || s.state === "out"), left = c.spots.filter((s) => s.state === "none").length; return (
+          <button key={c.id} type="button" className={`cl-card${bad ? " out" : ""}`} onClick={() => setOpen(c.id)}>
+            <Cover c={c} />
+            <span className="body">
+              <Face c={c} size={60} />
+              <span className="names"><b>{c.title}</b><span>@{c.username}</span></span>
+              {c.followers !== null && <span className="num"><b>{many(c.followers)}</b><span>followers</span></span>}
+            </span>
+            <span className="foot"><span className="has">{d.checked ? have.map((s) => <Dot key={s.id} s={s} size={15} />) : <span className="fx-s fx-g">Checking</span>}{d.checked && left > 0 && <span className="plus" title={`${left} more to connect`}>+{left}</span>}</span>{bad ? <span className="more">Sign in again</span> : <svg className="go" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12h14M13 6l6 6-6 6" /></svg>}</span>
+          </button>); })}
+        {d.ready && !q && !only && <button type="button" className="cl-new" onClick={() => setOpen("new")}><span><Plus /></span>Add a client</button>}
       </div>
       {d.ready && !shown.length && <p className="fx-card p-6">{d.clients.length ? "No client matches that." : "No clients yet. Press Add a client to bring in the first one."}</p>}
 
@@ -65,8 +66,10 @@ export default function ClientsHome() {
   );
 }
 
-function Loose({ x, clients, done }: { x: Connection; clients: { id: string; username: string }[]; done: () => void }) {
+const Plus = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>;
+
+function Loose({ x, clients, done }: { x: Connection; clients: { id: string; title: string }[]; done: () => void }) {
   const [err, setErr] = useState("");
   const give = (id: string) => { setErr(""); api("/api/connections/assign", { method: "PATCH", body: { connectionId: x.id, instagramAccountId: id } }).then(done).catch((e: Error) => setErr(e.message)); };
-  return <div className="fx-opt cl-loose"><PlatformIcon id={x.platform as PlatformId} size={22} /><div><b>{x.name || x.handle || LABEL[x.platform]}</b><p className="fx-s fx-g">{err || LABEL[x.platform]}</p></div><select className="fx-in" aria-label={`Who owns ${x.name}`} value="" onChange={(e) => e.target.value && give(e.target.value)}><option value="">Choose client</option>{clients.map((c) => <option key={c.id} value={c.id}>@{c.username}</option>)}</select></div>;
+  return <div className="fx-opt cl-loose"><span className="cl-tile"><PlatformIcon id={x.platform as PlatformId} size={18} /></span><div><b>{x.name || x.handle || LABEL[x.platform]}</b><p className="fx-s fx-g">{err || LABEL[x.platform]}</p></div><select className="fx-in" aria-label={`Who owns ${x.name}`} value="" onChange={(e) => e.target.value && give(e.target.value)}><option value="">Choose client</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}</select></div>;
 }

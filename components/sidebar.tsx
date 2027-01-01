@@ -186,7 +186,6 @@ export default function Sidebar({
                     >
                       <NavIcon name={section.icon as never} size={collapsed ? 19 : 17} />
                       <span className={rail}>{section.label}</span>
-                      {section.tabs.length > 1 && !collapsed && <span className={`ml-auto text-[10.5px] font-semibold ${isActive ? "text-[#0E0E0E]/60" : "text-white/35"}`}>{section.tabs.length}</span>}
                     </Link>
                   );
                 })}

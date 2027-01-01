@@ -3,7 +3,7 @@
 /** The side panel (a full sheet on phones): one client, or adding a new one. */
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Face, LABEL, many, type Client, type ConnectLink } from "@/components/clients/data";
+import { Cover, Face, LABEL, many, type Client, type ConnectLink } from "@/components/clients/data";
 import { PortalCard, type PortalLink } from "@/components/clients/portal-card";
 import { api, useLoad } from "@/components/flows/ui";
 import { PlatformIcon, type PlatformId } from "@/components/platform-icon";
@@ -41,7 +41,7 @@ export function ClientPanel({ c, links, reload, close }: { c: Client; links: Con
   const [bot, setBot] = useState(false);
   const [now] = useState(() => Date.now());
   const link = made ?? links.find((l) => l.instagramAccountId === c.id && Date.parse(l.expiresAt) > now) ?? null;
-  const name = c.name || c.username;
+  const name = c.title;
   const make = async () => { setBusy(true); setErr(""); try { const l = await api<ConnectLink>("/api/connect-links", { body: { clientName: name.slice(0, 80), instagramAccountId: c.id } }); setMade(l); return l; } catch (e) { setErr(e instanceof Error ? e.message : "Could not make the link"); return null; } finally { setBusy(false); } };
   const self = async (p: string) => { const l = link ?? (await make()); if (l) window.location.assign(`/api/connect/${p}/start?link=${l.url.split("/").pop()}`); };
   const go = (to: string) => { writeClient(c.id); router.push(to); };
@@ -49,15 +49,16 @@ export function ClientPanel({ c, links, reload, close }: { c: Client; links: Con
 
   return (
     <Sheet label={name} close={close}>
-      <div className="cl-who"><Face c={c} size={64} /><div className="min-w-0"><h2>{name}</h2><p className="fx-g">@{c.username}{c.followers ? `, ${many(c.followers)} followers` : ""}</p></div></div>
-      <div className="cl-go">{([["Results", "/dashboard"], ["Schedule", "/schedule"], ["Inbox", "/inbox"], ["Automate", "/campaigns"]] as const).map(([t, to]) => <button key={to} type="button" onClick={() => go(to)}>{t}</button>)}</div>
+      <div className="cl-hero"><Cover c={c} /></div>
+      <div className="cl-who has"><Face c={c} size={76} /><div className="min-w-0"><h2>{name}</h2><p className="fx-g">@{c.username}{c.followers ? `, ${many(c.followers)} followers` : ""}</p></div></div>
+      <div className="cl-go">{([["Results", "/dashboard", "M4 20V10M10 20V4M16 20v-7M21 20H3"], ["Schedule", "/schedule", "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"], ["Inbox", "/inbox", "M4 13l3-8h10l3 8v6H4zM4 13h5l1 2h4l1-2h5"], ["Automate", "/campaigns", "M13 3L5 14h6l-1 7 8-11h-6z"]] as const).map(([t, to, d]) => <button key={to} type="button" onClick={() => go(to)}><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={d} /></svg>{t}</button>)}</div>
 
       {meta && <div className="cl-warn"><b>Instagram has signed this client out</b><p className="fx-s mt-1">Sign in with the Facebook profile that manages their Page, and tick this client on the permission screen.</p><a className="fx-btn k sm mt-3" href="/api/facebook/connect">Sign in again</a></div>}
 
       <section><h3>Accounts</h3>
         {c.spots.map((s) => <div key={s.id}>
-          <div className="cl-acc"><PlatformIcon id={s.id} size={22} color={s.state === "none" ? "#9A9A9A" : undefined} /><span className="min-w-0 flex-1"><b>{LABEL[s.id]}</b>{s.who && s.state !== "none" && <span className="fx-s fx-g block truncate">{s.who}</span>}</span>
-            {s.state === "ok" ? <span className="ok">Connected</span> : s.state === "unknown" ? <span className="fx-g fx-s">Checking</span> : s.id === "telegram" ? <button type="button" className="fx-chip o" aria-expanded={bot} onClick={() => setBot(!bot)}>Add</button> : s.id === "instagram" || s.id === "facebook" ? <a className="fx-chip o" href="/api/facebook/connect">{s.state === "out" ? "Sign in" : "Add"}</a> : <button type="button" className="fx-chip o" disabled={busy} onClick={() => void self(s.id)}>{s.state === "out" ? "Sign in" : "Add"}</button>}</div>
+          <div className="cl-acc"><span className={`cl-tile${s.state === "none" ? " no" : ""}`}><PlatformIcon id={s.id} size={18} color={s.state === "none" ? "#8C8C8C" : undefined} /></span><span className="min-w-0 flex-1"><b>{LABEL[s.id]}</b>{s.who && s.state !== "none" && <span className="fx-s fx-g block truncate">{s.who}</span>}</span>
+            {s.state === "ok" ? <span className="ok"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 12.500l4.500 4.500L19 7.500" /></svg>Connected</span> : s.state === "unknown" ? <span className="fx-g fx-s">Checking</span> : s.id === "telegram" ? <button type="button" className="fx-chip o" aria-expanded={bot} onClick={() => setBot(!bot)}>Add</button> : s.id === "instagram" || s.id === "facebook" ? <a className="fx-chip o" href="/api/facebook/connect">{s.state === "out" ? "Sign in" : "Add"}</a> : <button type="button" className="fx-chip o" disabled={busy} onClick={() => void self(s.id)}>{s.state === "out" ? "Sign in" : "Add"}</button>}</div>
           {s.id === "telegram" && bot && s.state === "none" && <Telegram id={c.id} name={name} done={() => { setBot(false); reload(); }} />}
         </div>)}
         {err && <p className="fx-bad mt-3" role="alert">{err}</p>}

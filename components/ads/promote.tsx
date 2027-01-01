@@ -115,9 +115,8 @@ export function Promote({ account, accountName, currency, manage }: { account: s
               {n > 1 && <><p className="fx-l">Set money aside for one post</p>{ids.map((id) => { const p = posts.data!.find((x) => x.id === id); return <label key={id} className="mb-2 flex items-center gap-3">{p?.thumb ? <img src={p.thumb} alt="" className="h-10 w-10 flex-none rounded-lg object-cover" /> : null}<span className="fx-s min-w-0 flex-1 truncate">{p?.caption || "No caption"}</span><input type="number" min={0} className="fx-in" style={{ width: 110 }} placeholder={sign} value={picked[id] ?? ""} onChange={(e) => setPicked((x) => ({ ...x, [id]: e.target.value ? Number(e.target.value) : null }))} /></label>; })}</>}
               <label><span className="fx-l">Campaign name</span><input className="fx-in" value={name} placeholder="We fill this in for you" onChange={(e) => setName(e.target.value)} /></label>
             </details>
-            <div className="fx-end"><div className="fx-sum"><span className="fx-s fx-g">{nice(start)} to {nice(end)}</span><b>{money ? `${total ? "" : "About "}${cash(all, cur)}` : "No budget yet"}</b></div>
-            <p className="fx-s mb-3">Paid by the <b>{accountName ?? "chosen"}</b> ad account. Change it at the top if that is the wrong client.</p>
-            {err && <p className="fx-bad" role="alert">{err}</p>}
+            <div className="fx-end"><div className="fx-sum"><span className="fx-s fx-g">{nice(start)} to {nice(end)}<br />Paid by <b style={{ font: "inherit", fontWeight: 500, color: "#000" }}>{accountName ?? "this ad account"}</b></span><b>{money ? `${total ? "" : "About "}${cash(all, cur)}` : "No budget yet"}</b></div>
+                        {err && <p className="fx-bad" role="alert">{err}</p>}
             <button type="button" className="fx-btn w-full" disabled={busy || !!wrong} onClick={create}>{busy ? "Creating…" : "Create it, switched off"}</button>
             <p className="fx-s fx-g mt-2 text-center">{wrong || "You check it, then turn it on."}</p></div>
           </div>

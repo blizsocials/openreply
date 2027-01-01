@@ -42,7 +42,7 @@ const plainTitles: Record<string, string> = {
   "/competitors": "Competitor watch",
   "/growth-studio": "Growth Studio",
   "/production": "Production Suite",
-  "/portal": "Client portal",
+  "/portal": "What clients said",
   "/mercy": "Mercy",
   "/reports/monthly": "Monthly client results",
   "/assistant": "AI assistant",

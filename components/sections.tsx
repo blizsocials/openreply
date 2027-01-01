@@ -55,7 +55,8 @@ export function sectionOf(pathname: string): Section | null {
 export function SectionTabs() {
   const pathname = usePathname();
   const section = sectionOf(pathname);
-  if (!section || section.tabs.length < 2) return null;
+  // Clients carries its own two-page switch beside its title.
+  if (!section || section.tabs.length < 2 || section.icon === "clients") return null;
   return (
     <nav aria-label={`${section.label} pages`} className="-mx-4 mb-5 overflow-x-auto px-4 print:hidden lg:mx-0 lg:px-0">
       <ul className="flex min-w-max gap-1 border-b border-border">
