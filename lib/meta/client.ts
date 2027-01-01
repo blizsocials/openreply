@@ -711,11 +711,14 @@ export async function getConversationMessages(
   };
   const basic = "id,created_time,from,to,message";
   // Some conversations refuse the picture fields. The words matter most, so ask again without them.
-  const data = await read(`${basic},attachments,shares,story`).catch((e) => {
-    if (e instanceof TokenExpiredError) throw e;
-    return read(basic);
-  });
-  return data.messages?.data ?? [];
+  let data: { messages?: { data: InstagramMessage[] } } | undefined;
+  for (const extra of [",attachments,shares{link},story", ",attachments,shares{link}", ",attachments", ""]) {
+    try { data = await read(basic + extra); break; } catch (e) {
+      // Only a refused field (100) or "too much asked" (1) is worth asking again about.
+      if (!extra || !(e instanceof MetaApiError) || ![1, 100].includes(e.code)) throw e;
+    }
+  }
+  return data?.messages?.data ?? [];
 }
 
 export async function getUserInfo(accessToken: string): Promise<InstagramUser> {
