@@ -126,7 +126,7 @@ Speed: `getAllUserMedia` takes `since` and stops paging once posts are older. Re
 
 - **The app runs in Frankfurt (`regions: ["fra1"]` in vercel.json). Do not move it back to Washington.** The Aiven database is in Amsterdam (DigitalOcean ams). Each question took 180 ms from Washington and takes 17 ms from Frankfurt; Schedule went from about 8 seconds to about 1. If the database ever moves, move the region with it. `/api/health` reports `checks.database.distance` (region, firstMs, pingMs).
 - `app/(dashboard)/loading.tsx` answers a menu tap at once.
-- Schedule has one line above the calendar: Scheduled, Published, Drafts (opens the side panel), Needs attention, Next up, then clients with nothing planned in the next 7 days (all clients) or the best free time (one client). Diana wants this information always in view; do not remove it.
+- Schedule has Diana's original side panel (30 Dec design), always open on computers: four counts, Next up with its picture, Drafts, What's working (one client), colour key. She asked for it back on 1 Jan 2027; do not remove, fold or replace it.
 
 ## Hot, Warm, Cold in every inbox (1 Jan 2027)
 
@@ -143,4 +143,4 @@ Speed: `getAllUserMedia` takes `since` and stops paging once posts are older. Re
 - Trends = days coming up (`lib/growth/moments.ts`, add the Islamic dates for each new year), trends that fit a client, and Google's public search feed for Nigeria (`lib/growth/searches.ts`, no key).
 - **Daily jobs must use `onceADay` (`lib/growth/once.ts`).** They used to remember the last run in memory, so each release ran them again and used up YouTube's free daily searches, which left Trends empty.
 
-- Schedule, Diana's choices (1 Jan 2027): Create post is black with a soft shadow. Next up and Drafts can sit beside the calendar: tap Drafts in the strip. Closed at first on laptops, because it takes a quarter of each day's width and every post's picture; the choice is remembered per browser.
+- Create post on Schedule is black with a soft shadow (Diana's choice, 1 Jan 2027).

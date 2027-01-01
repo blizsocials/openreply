@@ -49,9 +49,6 @@ export default function SchedulePage() {
   const [links, setLinks] = useState<ClientLink[]>([]);
   const [clientKey, setClientKey] = useState("");
   const [allClients, setAllClients] = useState(false);
-  /** Next up and drafts beside the calendar. On a laptop it costs every post its picture, so it starts closed there; whatever this person chooses is remembered. */
-  const [sideOpen, setSideOpen] = useState(() => { try { const kept = window.localStorage.getItem("bliz.schedule.side"); return kept ? kept === "open" : window.innerWidth >= 1560; } catch { return false; } });
-  const showSide = (on: boolean) => { setSideOpen(on); try { window.localStorage.setItem("bliz.schedule.side", on ? "open" : "hidden"); } catch { /* this visit only */ } };
   /** "Who is this post for?", asked only while all clients are showing. */
   const [asking, setAsking] = useState<{ at?: Date; quiet?: boolean } | null>(null);
   const [posts, setPosts] = useState<Post[] | null>(null);
@@ -346,7 +343,6 @@ export default function SchedulePage() {
   // The next good hour for this client that nothing is planned near.
   const nextBest = allClients ? null : best.flatMap((b) => [0, 7].map((add) => { const t = addDays(now, ((b.weekday - now.getDay() + 7) % 7) + add); t.setHours(b.hour, 0, 0, 0); return t; })).filter((t) => t.getTime() > now.getTime() + 15 * 60_000 && !clientPosts.some((p) => p.status === "SCHEDULED" && Math.abs(new Date(p.scheduledAt).getTime() - t.getTime()) < 90 * 60_000)).sort((a, b) => a.getTime() - b.getTime())[0] ?? null;
   const dayWord = (d: Date) => (sameDay(d, now) ? "Today" : sameDay(d, addDays(now, 1)) ? "Tomorrow" : d.toLocaleDateString("en-NG", { weekday: "short", day: "numeric" }));
-  const side = sideOpen;
   const composerClient = composer?.post || composer?.copy ? clients.find((c) => belongs((composer.post ?? composer.copy)!, c)) ?? client : client;
 
   const tabs: Array<{ id: View; label: string; count?: number }> = [
@@ -426,45 +422,28 @@ export default function SchedulePage() {
           <div className="h-[520px] animate-pulse rounded-[18px] bg-[#EDEDED]" />
         </div>
       ) : view === "calendar" ? (<>
-        {/* The week in one line. Each part opens what it counts, and its dot is the colour used on the calendar. */}
-        <div className="-mb-1 hidden overflow-hidden rounded-2xl border border-border bg-white lg:flex" aria-label="This week at a glance">
-          {([
-            ["Scheduled", count("SCHEDULED"), "#E0B400", () => setView("queue")], ["Published", count("PUBLISHED"), "#1F7A3A", () => setView("queue")],
-            ["Drafts", drafts.length, "#9A9A9A", () => showSide(!sideOpen)], ["Needs attention", failed.length, "#B42318", () => setView("queue")],
-          ] as const).map(([t, n, c, go]) => (
-            <button key={t} type="button" onClick={go} aria-pressed={t === "Drafts" ? side : undefined} className={`flex h-[54px] shrink-0 items-center gap-2 border-r border-border px-4 hover:bg-surface-hover ${t === "Needs attention" && n ? "bg-[#FFF1EF]" : t === "Drafts" && side ? "bg-[#FFF9DB]" : ""}`}>
-              <b className={`text-[19px] font-semibold ${!n ? "text-[#9A9A9A]" : t === "Needs attention" ? "text-[#B42318]" : ""}`}>{n}</b><span className="flex items-center gap-1.5 text-[13px] text-[#555]"><i aria-hidden className="h-[7px] w-[7px] rounded-full" style={{ background: c }} />{t}</span>
-            </button>
-          ))}
-          {side ? <span className="flex-1" /> : <button type="button" disabled={!nextUp} onClick={() => nextUp && onOpen(nextUp)} className="min-w-0 flex-1 px-4 text-left enabled:hover:bg-surface-hover">
-            <span className="block truncate text-[12.5px] text-[#666]">{nextUp ? `Next up, ${dayWord(new Date(nextUp.scheduledAt)).toLowerCase() === "today" ? "today" : dayWord(new Date(nextUp.scheduledAt))} ${timeLabel(new Date(nextUp.scheduledAt))}` : "Next up"}</span>
-            <span className="block truncate text-[13.5px] font-medium">{nextUp ? firstLine(nextUp.caption) : "Nothing is scheduled"}</span>
-          </button>}
-          {allClients ? (
-            <button type="button" disabled={!quietClients.length} onClick={() => setAsking({ quiet: true })} className={`min-w-0 max-w-[250px] shrink-0 border-l border-border px-4 text-left ${quietClients.length ? "bg-[#FFF9DB] hover:bg-[#FFF3B8]" : ""}`}>
-              <span className="block text-[12.5px] text-[#666]">Next 7 days</span>
-              <span className="block truncate text-[13.5px] font-medium">{quietClients.length ? `${quietClients.length} ${quietClients.length === 1 ? "client has" : "clients have"} nothing planned` : "Every client has a post"}</span>
-            </button>
-          ) : nextBest && (
-            <button type="button" onClick={() => create(nextBest)} className="shrink-0 border-l border-border bg-[#FFF9DB] px-4 text-left hover:bg-[#FFF3B8]">
-              <span className="block text-[12.5px] text-[#666]">Best free time</span>
-              <span className="block text-[13.5px] font-medium">{dayWord(nextBest)}, {timeLabel(nextBest)}</span>
-            </button>
-          )}
-        </div>
-        <div className={`grid gap-4 ${side ? "lg:grid-cols-[236px_minmax(0,1fr)]" : ""}`}>
+        <div className="grid gap-4 lg:grid-cols-[242px_minmax(0,1fr)]">
           {/* Side (computers): only when there is something in it, so the calendar gets the room. */}
-          {side && <aside aria-label="Next up and drafts" className="hidden flex-col gap-3 lg:flex">
-            {nextUp && <button type="button" onClick={() => onOpen(nextUp)} className="flex items-center gap-3 rounded-[18px] bg-[#0E0E0E] p-3 text-left text-white shadow-[0_8px_20px_-12px_#000a] transition hover:-translate-y-px">
-              <PostThumb post={nextUp} size={42} />
-              <span className="min-w-0 flex-1"><span className="block truncate text-[12.5px] font-medium text-[#FFD701]">Next up, {sameDay(new Date(nextUp.scheduledAt), now) ? "today" : dayWord(new Date(nextUp.scheduledAt)).replace("Tomorrow", "tomorrow")} {timeLabel(new Date(nextUp.scheduledAt)).replace(":00", "")}</span><span className="block truncate text-[13.5px] font-medium">{firstLine(nextUp.caption)}</span>{allClients && <span className="block truncate text-[12.5px] text-white/65">{whoOf(nextUp)}</span>}</span>
-            </button>}
-            <section className="flex min-h-0 flex-col rounded-[18px] bg-white p-3 ring-1 ring-[#E6E6E6]">
+          <aside aria-label="This week" className="hidden flex-col gap-3 lg:-m-1 lg:flex lg:max-h-[calc(100dvh-98px)] lg:overflow-y-auto lg:p-1 lg:[scrollbar-width:none]">
+            <div className="grid shrink-0 grid-cols-2 gap-2">
+              {([["Scheduled this week", count("SCHEDULED")], ["Published this week", count("PUBLISHED")], ["Drafts", drafts.length], ["Need attention", failed.length]] as const).map(([label, n]) => { const warn = label === "Need attention" && n > 0; return (
+                <button key={label} type="button" disabled={label === "Drafts" || (label === "Need attention" && !n)} onClick={() => setView("queue")} className={`flex flex-col justify-start rounded-2xl p-3 text-left ring-1 transition enabled:hover:ring-[#0E0E0E] ${warn ? "bg-[#FDECEA] ring-[#F3C2BC]" : "bg-white ring-[#E6E6E6]"}`}>
+                  <b className="block text-[22px] leading-none" style={{ fontFamily: "var(--font-display)", color: warn ? "#B42318" : undefined }}>{n}</b>
+                  <span className="mt-1 block text-[12px] font-semibold leading-tight text-[#5F5F5F]">{label}</span>
+                </button>
+              ); })}
+            </div>
+            {nextUp && (
+              <button type="button" onClick={() => onOpen(nextUp)} className="flex shrink-0 items-center gap-2.5 rounded-2xl bg-[#0E0E0E] p-3 text-left text-white">
+                <PostThumb post={nextUp} size={44} />
+                <span className="min-w-0"><span className="block truncate text-[12px] font-semibold text-[#FFD701]">Next up, {sameDay(new Date(nextUp.scheduledAt), now) ? "today" : dayWord(new Date(nextUp.scheduledAt)).replace("Tomorrow", "tomorrow")} {timeLabel(new Date(nextUp.scheduledAt)).replace(":00", "")}</span><span className="block truncate text-[13px] font-semibold">{firstLine(nextUp.caption)}</span></span>
+              </button>
+            )}
+            <section className="flex shrink-0 flex-col rounded-[18px] bg-white p-3 ring-1 ring-[#E6E6E6]">
               <div className="mb-2 flex items-baseline justify-between px-1">
                 <h2 className="text-[14px] font-semibold" style={{ fontFamily: "var(--font-display)" }}>Drafts</h2>
-                <button type="button" onClick={() => { showSide(false); say("Hidden. Tap Drafts to bring it back."); }} className="-my-1.5 h-8 rounded-lg px-1.5 text-[12.5px] font-medium text-[#555] hover:bg-[#F2F2F2]">Hide</button>
+                <span className="text-[12px] text-[#5F5F5F]">Drag onto the calendar</span>
               </div>
-              {drafts.length > 0 && <p className="-mt-1.5 mb-2 px-1 text-[12.5px] text-[#5F5F5F]">Drag one onto a day</p>}
               {drafts.length ? (
                 <div className="-mx-1 flex max-h-[380px] flex-col gap-1.5 overflow-y-auto px-1">
                   {drafts.map((d) => (
@@ -488,9 +467,9 @@ export default function SchedulePage() {
                 <p className="px-1 pb-1 text-[12px] leading-relaxed text-[#5F5F5F]">Posts you start save here as drafts until they are scheduled.</p>
               )}
             </section>
-            <div aria-label="What the colours mean" className="flex flex-wrap gap-x-3.5 gap-y-1.5 px-1.5 text-[12.5px] text-[#555]">{(["SCHEDULED", "PUBLISHED", "FAILED", "DRAFT"] as const).map((k) => <span key={k} className="flex items-center gap-1.5"><i aria-hidden className="h-[7px] w-[7px] rounded-full" style={{ background: STATUS_BAR[k] }} />{k === "FAILED" ? "Not posted" : STATUS[k].label}</span>)}</div>
             {!allClients && <WorkingPanel working={working} onTag={(t) => setTagFilter(t)} />}
-          </aside>}
+            <div aria-label="What the colours mean" className="flex shrink-0 flex-wrap gap-x-3.5 gap-y-1.5 px-1.5 text-[12.5px] text-[#555]">{(["SCHEDULED", "PUBLISHED", "FAILED", "DRAFT"] as const).map((k) => <span key={k} className="flex items-center gap-1.5"><i aria-hidden className="h-[7px] w-[7px] rounded-full" style={{ background: STATUS_BAR[k] }} />{k === "FAILED" ? "Not posted" : STATUS[k].label}</span>)}</div>
+          </aside>
 
           <div className="flex min-w-0 flex-col gap-3">
             {phone ? (
@@ -513,7 +492,9 @@ export default function SchedulePage() {
                 <button type="button" aria-label="Next" onClick={() => step(1)} className="flex h-10 w-10 items-center justify-center rounded-full text-[18px] hover:bg-[#F5F5F5]">›</button>
               </div>
               <h2 className="shrink-0 text-[16px] font-semibold sm:text-[18px]" style={{ fontFamily: "var(--font-display)" }}>{rangeLabel}</h2>
-              <div className={`flex shrink-0 rounded-xl bg-[#EBEBEB] p-[3px] ml-auto`}>
+              {allClients ? quietClients.length > 0 && <button type="button" onClick={() => setAsking({ quiet: true })} title="Nothing planned in the next 7 days" className="ml-auto h-10 min-w-0 truncate rounded-xl bg-[#FFF4C7] px-3.5 text-[13.5px] font-medium hover:bg-[#FFEC9E]">{quietClients.length} {quietClients.length === 1 ? "client has" : "clients have"} nothing planned</button>
+                : nextBest && <button type="button" onClick={() => create(nextBest)} title="Start a post at this client's best free time" className="ml-auto h-10 min-w-0 truncate rounded-xl bg-[#FFF4C7] px-3.5 text-[13.5px] font-medium hover:bg-[#FFEC9E]">Best free time: {dayWord(nextBest)}, {timeLabel(nextBest).replace(":00", "")}</button>}
+              <div className={`flex shrink-0 rounded-xl bg-[#EBEBEB] p-[3px] ${(allClients ? quietClients.length : nextBest) ? "" : "ml-auto"}`}>
                 {(["week", "month"] as const).map((m) => {
                   const on = mode === m;
                   return (
@@ -550,11 +531,11 @@ export default function SchedulePage() {
                 {!phoneMonth && !allClients && <WorkingPanel working={working} onTag={(t) => setTagFilter(t)} />}
               </>
             ) : mode === "week" ? (
-              <div className={`flex min-h-[380px] flex-col ${allTags.length > 0 ? "h-[calc(100dvh-284px)]" : "h-[calc(100dvh-238px)]"}`}>
+              <div className={`flex min-h-[380px] flex-col ${allTags.length > 0 ? "h-[calc(100dvh-218px)]" : "h-[calc(100dvh-172px)]"}`}>
               <WeekView whoOf={allClients ? whoOf : undefined} weekStart={weekStart} posts={planned} channelOf={channelOf} best={allClients ? [] : best} onOpen={onOpen} onCreate={onCreate} onMove={(p, at) => void patchTime(p, at)} onDropDraft={(id, at) => void scheduleDraft(id, at)} />
               </div>
             ) : (
-              <div className={`flex min-h-[380px] flex-col ${allTags.length > 0 ? "h-[calc(100dvh-284px)]" : "h-[calc(100dvh-238px)]"}`}>
+              <div className={`flex min-h-[380px] flex-col ${allTags.length > 0 ? "h-[calc(100dvh-218px)]" : "h-[calc(100dvh-172px)]"}`}>
                 <MonthView whoOf={allClients ? whoOf : undefined} month={cursor} posts={planned} channelOf={channelOf} onOpen={onOpen} onCreate={onCreate} onMove={(p, at) => void patchTime(p, at)} onDropDraft={(id, at) => void scheduleDraft(id, at)} />
               </div>
             )}
