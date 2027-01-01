@@ -27,6 +27,16 @@ export type Contact = { id: string; name: string; phone: string | null; email: s
 export const savedLead = (board: boolean | null) => board ? "Lead saved, and sent to Client Relations." : board === false ? "Lead saved in Contacts. Client Relations did not accept it, so tell Loveth." : "Lead saved in Contacts.";
 export const LABELS = ["Lead", "Order", "Question", "Complaint", "Collab"];
 
+/** How close somebody is to buying. Kept with the chat's labels, one at a time, so the whole team sees it. */
+export const HEATS = [["Hot", "Ready to buy, answer first"], ["Warm", "Interested, still asking"], ["Cold", "Just looking"]] as const;
+export type Heat = (typeof HEATS)[number][0];
+const isHeat = (l: string): l is Heat => HEATS.some(([h]) => h === l);
+export const heatOf = (st?: State) => st?.labels?.find(isHeat) ?? null;
+export const otherLabels = (labels: string[] = []) => labels.filter((l) => !isHeat(l));
+export const withHeat = (labels: string[] = [], heat: Heat | null) => [...(heat ? [heat] : []), ...otherLabels(labels)];
+/** Order among people waiting: Priority, then whoever is about to run out of time, then Hot, Warm, unrated and Cold. */
+export const rank = (st?: State, hoursLeft = 24) => (st?.priority ? 0 : hoursLeft < 4 && heatOf(st) !== "Cold" ? 1 : { Hot: 2, Warm: 3, Cold: 5 }[heatOf(st) as string] ?? 4);
+
 export const bare = (name: string) => name.replace(/^@/, "");
 /** A friendly first name when we have one, otherwise nothing, so nobody is greeted as "tolu.beauty_99". */
 export const firstName = (t: Thread, c?: Contact | null) => {

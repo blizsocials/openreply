@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, useLoad } from "@/components/flows/ui";
 import { Ico, Lines, Nobody, Places, short, Who } from "@/components/inbox/parts";
 import { About, Lead, type Known } from "@/components/inbox/side";
-import { firstName, LABELS, savedLead, type Msg, type State, type Thread as Shared } from "@/components/inbox/types";
+import { HEATS, rank, firstName, LABELS, savedLead, type Msg, type State, type Thread as Shared } from "@/components/inbox/types";
 import { Actions, Composer, NextUp, Tags, useWork } from "@/components/inbox/work";
 
 type LiComment = { urn: string; actor: string; actorName: string | null; text: string; at: number; fromPage: boolean; parent: string | null };
@@ -39,7 +39,7 @@ export default function SocialInbox() {
   const msgs = data?.telegram.messages ?? [];
   const chats = [...new Set(msgs.map((m) => `${m.connection_id}:${m.chat_id}`))].map((key) => { const all = msgs.filter((m) => `${m.connection_id}:${m.chat_id}` === key).sort((a, b) => a.sent_at.localeCompare(b.sent_at)); const last = all[all.length - 1]; return { key: `tg:${key}`, all, last, name: last.chat_title || all.find((m) => m.direction === "in")?.from_name || "Private chat", wait: needs(`tg:${key}`, last.sent_at, last.direction === "in") }; }).filter((c) => shows(c.key) && has(`${c.name} ${c.last.text}`)).sort((a, b) => b.last.sent_at.localeCompare(a.last.sent_at));
   const post = posts.find((x) => x.key === open), chat = chats.find((c) => c.key === open);
-  const split = <T extends { wait: boolean; key: string }>(l: T[]) => { const star = (x: T) => (work.states[x.key]?.priority ? 0 : 1), later = (x: T) => !x.wait && work.snoozed(x.key, now); return ([["Answer these", l.filter((x) => x.wait).sort((a, b) => star(a) - star(b))], ["Coming back later", l.filter(later)], ["Earlier", l.filter((x) => !x.wait && !later(x))]] as const).filter((g) => g[1].length); };
+  const split = <T extends { wait: boolean; key: string }>(l: T[]) => { const star = (x: T) => rank(work.states[x.key]), later = (x: T) => !x.wait && work.snoozed(x.key, now); return ([["Answer these", l.filter((x) => x.wait).sort((a, b) => star(a) - star(b))], ["Coming back later", l.filter(later)], ["Earlier", l.filter((x) => !x.wait && !later(x))]] as const).filter((g) => g[1].length); };
   const line: { key: string; wait: boolean; name: string; preview: string }[] = tab === "linkedin" ? split(posts).flatMap((g) => g[1]).map((x) => ({ key: x.key, wait: x.wait, name: x.pg.page, preview: x.p.caption || "Post with no text" })) : split(chats).flatMap((g) => g[1]).map((c) => ({ key: c.key, wait: c.wait, name: c.name, preview: c.last.text }));
   const next = line.find((x) => x.wait && x.key !== open);
   const moveOn = (say: string) => { setToast(say); setOpen(next?.key ?? ""); };
@@ -62,7 +62,7 @@ export default function SocialInbox() {
       <aside className="ib-list">
         <header><div className="ib-title"><h1>Inbox</h1><Places here="/social-inbox" /></div>
           <div className="fx-seg ib-seg">{([["linkedin", "LinkedIn", posts], ["telegram", "Telegram", chats]] as const).map(([id, t, l]) => { const n = l.filter((x) => x.wait).length; return <button key={id} type="button" aria-pressed={tab === id} onClick={() => { setTab(id); setOpen(""); }}>{t}{n > 0 && <em>{n}</em>}</button>; })}</div>
-          <div className="ib-find"><input ref={finder} className="fx-in" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" aria-label="Search" /><span className={`fx-pick ib-show${filter === "all" ? "" : " on"}`}><span>{SHOW[filter] ?? filter.slice(6)}</span><select aria-label="Show" value={filter} onChange={(e) => setFilter(e.target.value as Filter)}><option value="all">All</option><option value="mine">Given to me</option><option value="priority">Priority</option><option value="follow">Follow up</option>{LABELS.map((l) => <option key={l} value={`label:${l}`}>{l}</option>)}</select></span></div></header>
+          <div className="ib-find"><input ref={finder} className="fx-in" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" aria-label="Search" /><span className={`fx-pick ib-show${filter === "all" ? "" : " on"}`}><span>{SHOW[filter] ?? filter.slice(6)}</span><select aria-label="Show" value={filter} onChange={(e) => setFilter(e.target.value as Filter)}><option value="all">All</option><option value="mine">Given to me</option><option value="priority">Priority</option><option value="follow">Follow up</option><optgroup label="Leads">{HEATS.map(([h]) => <option key={h} value={`label:${h}`}>{h}</option>)}</optgroup>{LABELS.map((l) => <option key={l} value={`label:${l}`}>{l}</option>)}</select></span></div></header>
         <div className="ib-rows">
           {(error || troubles.length > 0) && <p className="ib-err">{error || troubles.map((t) => <span key={t} className="block">{t}</span>)}</p>}
           {loading && !data && <div role="status" aria-label="Loading">{[0, 1, 2, 3].map((i) => <div key={i} className="ib-wait"><i /><span><i /><i /></span></div>)}</div>}
@@ -91,7 +91,7 @@ function Side({ panel, setPanel, t, messages, client, work, now, say }: { panel:
   const lead = !!known?.contact?.tags.includes("lead");
   return <><div className="ib-shade" onClick={() => setPanel("")} /><aside className="ib-info" aria-label={panel === "lead" ? "Save as a lead" : `About ${t.name}`} onKeyDown={(e) => e.key === "Escape" && setPanel("")}>
     <button type="button" className="ib-ico x" aria-label="Close" onClick={() => setPanel("")}><Ico n="x" /></button>
-    {panel === "lead" ? <Lead key={known ? "k" : ""} t={t} messages={messages} known={known} close={() => setPanel(lead ? "about" : "")} onSaved={(c, labels, board) => { setKnown((x) => ({ contact: c, activity: x?.activity ?? [] })); work.local(t.key, { labels, leadId: c.id }); setPanel("about"); say(savedLead(board)); }} />
+    {panel === "lead" ? <Lead key={known ? "k" : ""} t={t} st={work.states[t.key]} messages={messages} known={known} close={() => setPanel(lead ? "about" : "")} onSaved={(c, labels, board) => { setKnown((x) => ({ contact: c, activity: x?.activity ?? [] })); work.local(t.key, { labels, leadId: c.id }); setPanel("about"); say(savedLead(board)); }} />
       : <About t={t} st={work.states[t.key]} known={known} client={client} now={now} team={work.team} me={work.me} onLead={() => setPanel("lead")} save={(p) => void work.save(t.key, p)} />}
   </aside></>;
 }

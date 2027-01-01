@@ -127,3 +127,10 @@ Speed: `getAllUserMedia` takes `since` and stops paging once posts are older. Re
 - **The app runs in Frankfurt (`regions: ["fra1"]` in vercel.json). Do not move it back to Washington.** The Aiven database is in Amsterdam (DigitalOcean ams). Each question took 180 ms from Washington and takes 17 ms from Frankfurt; Schedule went from about 8 seconds to about 1. If the database ever moves, move the region with it. `/api/health` reports `checks.database.distance` (region, firstMs, pingMs).
 - `app/(dashboard)/loading.tsx` answers a menu tap at once.
 - Schedule has one line above the calendar: Scheduled, Published, Drafts (opens the side panel), Needs attention, Next up, then clients with nothing planned in the next 7 days (all clients) or the best free time (one client). Diana wants this information always in view; do not remove it.
+
+## Hot, Warm, Cold in every inbox (1 Jan 2027)
+
+- Stored as one of the chat's labels (no new database column). Helpers in `components/inbox/types.ts` (`heatOf`, `withHeat`, `rank`) and `lib/growth/heat.ts` (Contacts tags "hot lead", "warm lead", "cold lead"). Change it at the top of a chat, in the details panel or in the lead form; a saved lead's rating follows into Contacts.
+- Waiting order: Priority, under 4 hours left, Hot, Warm, unrated, Cold.
+- Client Relations has no rating field, so a new Blizsocials lead arrives there with "Hot lead: ..." at the start of the message.
+- Schedule: Trends always shows; with all clients open, choose the client inside it.

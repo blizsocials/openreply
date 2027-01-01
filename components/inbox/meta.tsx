@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AccountOption } from "@/components/account-select";
 import { Ico, Lines, Nobody, Places, short, Who } from "@/components/inbox/parts";
 import { About, Lead, type Known } from "@/components/inbox/side";
-import { bare, firstName, LABELS, savedLead, type Msg, type Source, type Thread } from "@/components/inbox/types";
+import { HEATS, rank, bare, firstName, LABELS, savedLead, type Msg, type Source, type Thread } from "@/components/inbox/types";
 import { Actions, Composer, NextUp, Tags, useWork } from "@/components/inbox/work";
 import { onClientChange, readClient, writeClient } from "@/lib/client-selection";
 
@@ -156,8 +156,9 @@ export default function MetaInbox() {
     const s = states[t.key];
     return filter === "all" || (filter === "priority" ? !!s?.priority : filter === "follow" ? !!s?.followUp : filter === "mine" ? !!me && s?.assigneeId === me : filter === "waiting" ? waited(t) : filter === "ig" || filter === "fb" ? t.platform === filter : !!s?.labels?.includes(filter.slice(6)));
   });
+  const order24 = (t: Thread) => rank(states[t.key], t.kind === "dm" ? hoursOn(t) : 24);
   // Soonest to run out comes first, so nobody is lost to the 24-hour rule.
-  const due = shown.filter((t) => !back(t) && toAnswer(t)).sort((a, b) => Number(!!states[b.key]?.priority) - Number(!!states[a.key]?.priority) || (side === "dm" ? (a.time ?? "").localeCompare(b.time ?? "") : (b.time ?? "").localeCompare(a.time ?? "")));
+  const due = shown.filter((t) => !back(t) && toAnswer(t)).sort((a, b) => order24(a) - order24(b) || (side === "dm" ? (a.time ?? "").localeCompare(b.time ?? "") : (b.time ?? "").localeCompare(a.time ?? "")));
   const groups = ([["Back for you", shown.filter(back)], ["Answer these", due], ["Coming back later", shown.filter(snoozed)], [side === "dm" ? "Earlier" : "Answered", shown.filter((t) => !back(t) && !snoozed(t) && !toAnswer(t))]] as const).filter((g) => g[1].length);
   const order = groups.flatMap((g) => g[1]);
   const open24 = (k: "dm" | "comment") => everything.filter((t) => t.kind === k && (back(t) || toAnswer(t))).length;
@@ -250,7 +251,7 @@ export default function MetaInbox() {
           </div>
           <div className="fx-seg ib-seg">{([["dm", "Messages"], ["comment", "Comments"]] as const).map(([id, t]) => <button key={id} type="button" aria-pressed={side === id} onClick={() => { setSide(id); shut(); }}>{t}{open24(id) > 0 && <em>{open24(id)}</em>}</button>)}</div>
           <div className="ib-find"><input ref={finder} className="fx-in" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search" aria-label="Search people, messages or notes" />
-            <span className={`fx-pick ib-show${filter === "all" ? "" : " on"}`}><span>{({ all: "All", waiting: "Waiting", priority: "Priority", follow: "Follow up", mine: "Mine", ig: "Instagram", fb: "Facebook" } as Record<string, string>)[filter] ?? filter.slice(6)}</span><select aria-label="Show" value={filter} onChange={(e) => setFilter(e.target.value as Filter)}><option value="all">All</option><option value="waiting">Waiting over 2 hours</option><option value="mine">Given to me</option><option value="priority">Priority</option><option value="follow">Follow up</option>{LABELS.map((l) => <option key={l} value={`label:${l}`}>{l}</option>)}<option value="ig">Only Instagram</option><option value="fb">Only Facebook</option></select></span></div>
+            <span className={`fx-pick ib-show${filter === "all" ? "" : " on"}`}><span>{({ all: "All", waiting: "Waiting", priority: "Priority", follow: "Follow up", mine: "Mine", ig: "Instagram", fb: "Facebook" } as Record<string, string>)[filter] ?? filter.slice(6)}</span><select aria-label="Show" value={filter} onChange={(e) => setFilter(e.target.value as Filter)}><option value="all">All</option><option value="waiting">Waiting over 2 hours</option><option value="mine">Given to me</option><option value="priority">Priority</option><option value="follow">Follow up</option><optgroup label="Leads">{HEATS.map(([h]) => <option key={h} value={`label:${h}`}>{h}</option>)}</optgroup>{LABELS.map((l) => <option key={l} value={`label:${l}`}>{l}</option>)}<option value="ig">Only Instagram</option><option value="fb">Only Facebook</option></select></span></div>
         </header>
         <div className="ib-rows">
           {working && !shown.length && <div role="status" aria-label="Loading, Instagram can take a minute">{[0, 1, 2, 3, 4].map((i) => <div key={i} className="ib-wait"><i /><span><i /><i /></span></div>)}<p className="fx-s fx-g px-5 pt-2">Instagram can take a minute</p></div>}
@@ -299,7 +300,7 @@ export default function MetaInbox() {
 
           {panel && <><div className="ib-shade" onClick={() => setPanel("")} /><aside className="ib-info" aria-label={panel === "lead" ? "Save as a lead" : `About ${handle}`}>
             <button type="button" className="ib-ico x" aria-label="Close" onClick={() => setPanel("")}><Ico n="x" /></button>
-            {panel === "lead" ? <Lead key={`${active.key}${known ? "k" : ""}${messages.length ? "m" : ""}`} t={active} messages={messages} known={known} close={() => setPanel(isLead ? "about" : "")} onSaved={(c, labels, board) => { setKnown((k) => ({ contact: c, activity: k?.activity ?? [] })); local(active.key, { labels, leadId: c.id }); setPanel("about"); setToast(savedLead(board)); }} />
+            {panel === "lead" ? <Lead key={`${active.key}${known ? "k" : ""}${messages.length ? "m" : ""}`} t={active} st={st} messages={messages} known={known} close={() => setPanel(isLead ? "about" : "")} onSaved={(c, labels, board) => { setKnown((k) => ({ contact: c, activity: k?.activity ?? [] })); local(active.key, { labels, leadId: c.id }); setPanel("about"); setToast(savedLead(board)); }} />
               : <About key={active.key} t={active} st={st} known={known} client={nameOf(active.account)} now={now} team={team} me={me} onLead={() => setPanel("lead")} save={(p) => void save(active.key, p)} />}
           </aside></>}
         </>}

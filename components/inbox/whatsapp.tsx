@@ -10,7 +10,7 @@ import { api, Box, ClientSelect, Ghost, Stat, useClients, useLoad, when, Yellow 
 import { Ico, Lines, Nobody, Places, short, Who } from "@/components/inbox/parts";
 import { useLoad as useFresh } from "@/components/flows/ui";
 import { About, Lead, type Known } from "@/components/inbox/side";
-import { firstName, LABELS, savedLead, type Msg, type Thread as Shared } from "@/components/inbox/types";
+import { HEATS, rank, firstName, LABELS, savedLead, type Msg, type Thread as Shared } from "@/components/inbox/types";
 import { Actions, Composer, NextUp, Tags, useWork } from "@/components/inbox/work";
 
 type Num = { id: string; name: string; handle: string | null; clientName: string; instagramAccountId: string | null; externalId: string };
@@ -51,7 +51,7 @@ export default function WhatsAppInbox() {
   const inTime = (t: Thread) => !!t.lastInAt && now - Date.parse(t.lastInAt) < DAY;
   const back = (t: Thread) => work.back(keyOf(t), now);
   const toAnswer = (t: Thread) => t.unreadIn && inTime(t) && !work.done(keyOf(t), t.at) && !work.snoozed(keyOf(t), now);
-  const need = (t: Thread) => back(t) || toAnswer(t), star = (t: Thread) => (work.states[keyOf(t)]?.priority ? 0 : 1);
+  const need = (t: Thread) => back(t) || toAnswer(t), star = (t: Thread) => rank(work.states[keyOf(t)], (DAY - (now - Date.parse(lastIn(t)))) / 3_600_000);
   const shows = (t: Thread) => { const s = work.states[keyOf(t)]; return filter === "all" || (filter === "priority" ? !!s?.priority : filter === "follow" ? !!s?.followUp : filter === "mine" ? !!work.me && s?.assigneeId === work.me : !!s?.labels?.includes(filter.slice(6))); };
   const list = (chats.data ?? []).filter((t) => shows(t) && `${t.name} ${t.waId} ${t.last}`.toLowerCase().includes(q.trim().toLowerCase()));
   // Whoever runs out of time first comes first, after anyone marked Priority.
@@ -80,7 +80,7 @@ export default function WhatsAppInbox() {
     {numbers && numbers.length > 0 && <div className="ib-pickrow"><span className="fx-pick ib-client"><span>{chosen?.name}{chosen?.handle ? `, ${chosen.handle}` : ""}</span><select aria-label="WhatsApp number" value={active} onChange={(e) => { setNum(e.target.value); setOpen(""); }}>{numbers.map((n) => <option key={n.id} value={n.id}>{n.name}, {n.handle}</option>)}</select></span></div>}
     <div className="fx-seg ib-seg">{TABS.map(([id, t]) => <button key={id} type="button" aria-pressed={tab === id} onClick={() => { setTab(id); setOpen(""); }}>{t}{id === "chats" && waiting > 0 && <em>{waiting}</em>}</button>)}</div>
     {tab === "chats" && <div className="ib-find"><input ref={finder} className="fx-in" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" aria-label="Search chats" />
-      <span className={`fx-pick ib-show${filter === "all" ? "" : " on"}`}><span>{SHOW[filter] ?? filter.slice(6)}</span><select aria-label="Show" value={filter} onChange={(e) => setFilter(e.target.value as Filter)}><option value="all">All</option><option value="mine">Given to me</option><option value="priority">Priority</option><option value="follow">Follow up</option>{LABELS.map((l) => <option key={l} value={`label:${l}`}>{l}</option>)}</select></span></div>}
+      <span className={`fx-pick ib-show${filter === "all" ? "" : " on"}`}><span>{SHOW[filter] ?? filter.slice(6)}</span><select aria-label="Show" value={filter} onChange={(e) => setFilter(e.target.value as Filter)}><option value="all">All</option><option value="mine">Given to me</option><option value="priority">Priority</option><option value="follow">Follow up</option><optgroup label="Leads">{HEATS.map(([h]) => <option key={h} value={`label:${h}`}>{h}</option>)}</optgroup>{LABELS.map((l) => <option key={l} value={`label:${l}`}>{l}</option>)}</select></span></div>}
   </header>;
 
   return (
@@ -137,7 +137,7 @@ function Chat({ t, k, connectionId, num, now, work, draft, setDraft, next, nextN
       : <Composer draft={draft} setDraft={setDraft} where="WhatsApp" to={name} person={firstName(thread, known?.contact)} left={data ? left : null} client={client} clientName={clientName} saved={work.saved} setSaved={work.setSaved} ai={{ account: client || null, channel: "WhatsApp", kind: "dm", last: lastIn?.text ?? t.last, history: messages.map((m) => ({ fromMe: m.fromMe, text: m.text })) }} onSend={send} />}
     {panel && <><div className="ib-shade" onClick={() => setPanel("")} /><aside className="ib-info" aria-label={panel === "lead" ? "Save as a lead" : `About ${name}`} onKeyDown={(e) => e.key === "Escape" && setPanel("")}>
       <button type="button" className="ib-ico x" aria-label="Close" onClick={() => setPanel("")}><Ico n="x" /></button>
-      {panel === "lead" ? <Lead key={`${known ? "k" : ""}${data ? "m" : ""}`} t={thread} messages={messages} known={known} close={() => setPanel(isLead ? "about" : "")} onSaved={(c, labels, board) => { setKnown((x) => ({ contact: c, activity: x?.activity ?? [] })); work.local(k, { labels, leadId: c.id }); setPanel("about"); say(savedLead(board)); }} />
+      {panel === "lead" ? <Lead key={`${known ? "k" : ""}${data ? "m" : ""}`} t={thread} st={st} messages={messages} known={known} close={() => setPanel(isLead ? "about" : "")} onSaved={(c, labels, board) => { setKnown((x) => ({ contact: c, activity: x?.activity ?? [] })); work.local(k, { labels, leadId: c.id }); setPanel("about"); say(savedLead(board)); }} />
         : <About t={thread} st={st} known={known} client={clientName} now={now} team={work.team} me={work.me} onLead={() => setPanel("lead")} save={(p) => void work.save(k, p)} />}
     </aside></>}
   </>;

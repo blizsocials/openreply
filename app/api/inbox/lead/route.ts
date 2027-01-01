@@ -3,6 +3,7 @@ import { z } from "zod";
 import { sendLeadToAcademy } from "@/lib/academy/intake";
 import { prisma } from "@/lib/db/client";
 import { normEmail, normPhone } from "@/lib/growth/contacts";
+import { heatTags } from "@/lib/growth/heat";
 import { bad, ok, withWorkspace } from "@/lib/growth/http";
 
 export const dynamic = "force-dynamic";
@@ -52,7 +53,7 @@ export async function GET(req: NextRequest) {
 
 const body = z.object({
   key: z.string().min(3).max(300), client: z.string().max(60), platform: z.enum(["ig", "fb", "wa", "tg", "li"]), kind: z.enum(["dm", "comment"]), contactId: z.string().max(80).nullish(), username: z.string().max(120).nullish(),
-  name: z.string().trim().max(120), phone: z.string().trim().max(40), email: z.string().trim().max(160), wants: z.string().trim().max(600), hot: z.boolean(),
+  name: z.string().trim().max(120), phone: z.string().trim().max(40), email: z.string().trim().max(160), wants: z.string().trim().max(600), heat: z.enum(["Hot", "Warm", "Cold"]).default("Warm"),
 });
 
 export async function POST(req: NextRequest) {
@@ -78,15 +79,15 @@ export async function POST(req: NextRequest) {
     const data = {
       name: b.name || old?.name || b.username || (wa?.phone ?? ""), phone: phone ?? old?.phone ?? wa?.phone ?? null, email: email ?? old?.email ?? null,
       instagramId: old?.instagramId ?? who.instagramId ?? null, facebookId: old?.facebookId ?? who.facebookId ?? null, instagramUsername: who.username ?? old?.instagramUsername ?? null,
-      tags: [...new Set([...(old?.tags ?? []).filter((t) => t !== "hot lead"), "lead", ...(b.hot ? ["hot lead"] : [])])],
+      tags: heatTags([...new Set([...(old?.tags ?? []), "lead"])], b.heat),
       notes: b.wants && !(old?.notes ?? "").includes(b.wants) ? [b.wants, old?.notes].filter(Boolean).join("\n\n") : old?.notes ?? "", lastActivityAt: new Date(),
     };
     const contact = old ? await prisma.contact.update({ where: { id: old.id }, data }) : await prisma.contact.create({ data: { ...data, workspaceId: ws, instagramAccountId: client, source: b.kind === "comment" ? `${where.toLowerCase()} comment` : `${where.toLowerCase()} message` } });
     await prisma.contactActivity.create({ data: { workspaceId: ws, contactId: contact.id, kind: "lead", summary: `${old?.tags.includes("lead") ? "Lead updated" : "Saved as a lead"} from ${where} ${b.kind === "comment" ? "comments" : "messages"}${b.wants ? `: ${b.wants.slice(0, 200)}` : ""}` } });
-    const labels = [...new Set([...(state?.labels ?? []), "Lead"])].slice(0, 6);
-    await prisma.inboxThreadState.upsert({ where: { workspaceId_key: { workspaceId: ws, key: b.key } }, create: { workspaceId: ws, key: b.key, leadId: contact.id, labels: ["Lead"] }, update: { leadId: contact.id, labels } });
+    const labels = [...new Set([b.heat, ...(state?.labels ?? []).filter((l) => !["Hot", "Warm", "Cold"].includes(l)), "Lead"])].slice(0, 8);
+    await prisma.inboxThreadState.upsert({ where: { workspaceId_key: { workspaceId: ws, key: b.key } }, create: { workspaceId: ws, key: b.key, leadId: contact.id, labels }, update: { leadId: contact.id, labels } });
     // Blizsocials' own leads also go to the Client Relations board, the same way Mercy sends hers.
-    const board = acct?.username.toLowerCase() === "blizsocials" ? await sendLeadToAcademy({ channel: wa ? "whatsapp" : b.platform === "ig" ? "instagram" : "other", name: contact.name || null, phone: contact.phone, email: contact.email, handle: who.username ? `@${who.username}` : null, message: b.wants || null, source: `${where} inbox`, ref: b.key }).catch(() => false) : null;
+    const board = acct?.username.toLowerCase() === "blizsocials" ? await sendLeadToAcademy({ channel: wa ? "whatsapp" : b.platform === "ig" ? "instagram" : "other", name: contact.name || null, phone: contact.phone, email: contact.email, handle: who.username ? `@${who.username}` : null, message: [`${b.heat} lead`, b.wants].filter(Boolean).join(": "), source: `${where} inbox`, ref: b.key }).catch(() => false) : null;
     return ok({ contact, labels, board });
   });
 }

@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Ico, Who } from "@/components/inbox/parts";
 import { SavedReplies } from "@/components/inbox/saved";
-import { reminders, type Saved, type State } from "@/components/inbox/types";
+import { HEATS, heatOf, otherLabels, reminders, withHeat, type Heat, type Saved, type State } from "@/components/inbox/types";
 
 const EMOJIS = ["🙏", "❤️", "😊", "😂", "🔥", "👏", "🎉", "✨", "👍", "🤗", "💛", "📩"];
 export type Mate = { id: string; name: string };
@@ -34,9 +34,11 @@ export function useWork(say: (t: string) => void) {
 
 export function Actions({ st, team, me, isLead, now, stops, save, onLead, onDone, onRemind }: { st?: State; team: Mate[]; me: string; isLead?: boolean; now: number; /** "Instagram stops replies in 5 hours", when that matters. */ stops: string; save: (p: Partial<State>) => void; /** Left out where a lead belongs to one comment, not the whole post. */ onLead?: () => void; onDone: () => void; onRemind: (iso: string, when: string) => void }) {
   const [open, setOpen] = useState(false);
+  const heat = heatOf(st);
   const go = (iso: string, when: string) => { setOpen(false); onRemind(iso, when); };
   return <>
     <span className={`fx-pick soft ib-give${st?.assigneeId ? " on" : ""}`}><Ico n="person" size={16} /><span>{team.find((m) => m.id === st?.assigneeId)?.name.split(" ")[0] ?? "Give to"}</span><select aria-label="Give this to" value={st?.assigneeId ?? ""} onChange={(e) => save({ assigneeId: e.target.value || null })}><option value="">Nobody</option>{team.map((m) => <option key={m.id} value={m.id}>{m.id === me ? `${m.name} (me)` : m.name}</option>)}</select></span>
+    {onLead && <span className={`fx-pick soft ib-heat ${heat?.toLowerCase() ?? ""}`}><i aria-hidden /><span>{heat ?? "Rate"}</span><select aria-label="How ready are they to buy" title="How ready are they to buy" value={heat ?? ""} onChange={(e) => save({ labels: withHeat(st?.labels, (e.target.value || null) as Heat | null) })}><option value="">Not rated</option>{HEATS.map(([h, t]) => <option key={h} value={h}>{h}: {t.toLowerCase()}</option>)}</select></span>}
     {onLead && <button type="button" className={`ib-act${isLead ? " on" : ""}`} onClick={onLead} title={isLead ? "Saved as a lead" : "Save as a lead"}><Ico n={isLead ? "check" : "lead"} size={17} /><span>{isLead ? "Lead" : "Save lead"}</span></button>}
     <span className="relative"><button type="button" className={`ib-ico${st?.remindAt ? " on" : ""}`} aria-label="Remind me later" title="Remind me later" aria-expanded={open} onClick={() => setOpen(!open)}><Ico n="clock" /></button>
       {open && <><div className="fixed inset-0 z-20" onClick={() => setOpen(false)} /><div className="ib-pop ib-remind right-0 top-full mt-2" onKeyDown={(e) => e.key === "Escape" && setOpen(false)}><b>Bring this back</b>{reminders(now).map(([t, iso, when]) => <button key={t} type="button" onClick={() => go(iso, when)}><span>{t}</span><span className="fx-s fx-g">{when}</span></button>)}<label className="top">Another time<input type="datetime-local" onChange={(e) => { const ms = Date.parse(`${e.target.value}:00+01:00`); if (ms > Date.now()) go(new Date(ms).toISOString(), "then"); }} /></label>{stops && <p className="fx-s fx-g">{stops}, so answer before then if you can.</p>}{st?.remindAt && <button type="button" onClick={() => { save({ remindAt: null }); setOpen(false); }}>Cancel the reminder</button>}</div></>}</span>
@@ -47,7 +49,8 @@ export function Actions({ st, team, me, isLead, now, stops, save, onLead, onDone
 /** The small line under a chat in the list: what is urgent, whose it is, and the team's marks. */
 export function Tags({ st, left, who = "", snoozed, team }: { st?: State; /** Hours left, only when it is getting close. */ left: number | null; who?: string; snoozed: boolean; team: Mate[] }) {
   if (left === null && !who && !snoozed && !st?.priority && !st?.followUp && !st?.assigneeId && !st?.labels?.length) return null;
-  return <span className="c">{left !== null && <span className="hot"><Ico n="clock" size={12} />{left < 1 ? "Under an hour left" : `${Math.round(left)}h left`}</span>}{who && <span className="for">{who}</span>}{snoozed && <span>{new Date(st!.remindAt!).toLocaleString("en-GB", { timeZone: "Africa/Lagos", weekday: "short", hour: "numeric", minute: "2-digit", hour12: true })}</span>}{st?.priority && <span>Priority</span>}{st?.followUp && <span>Follow up</span>}{st?.labels?.map((l) => <span key={l}>{l}</span>)}{st?.assigneeId && <span><Ico n="person" size={12} />{team.find((m) => m.id === st.assigneeId)?.name.split(" ")[0] ?? "Given"}</span>}</span>;
+  const heat = heatOf(st);
+  return <span className="c">{heat && <span className={`heat ${heat.toLowerCase()}`}>{heat}</span>}{left !== null && <span className="hot"><Ico n="clock" size={12} />{left < 1 ? "Under an hour left" : `${Math.round(left)}h left`}</span>}{who && <span className="for">{who}</span>}{snoozed && <span>{new Date(st!.remindAt!).toLocaleString("en-GB", { timeZone: "Africa/Lagos", weekday: "short", hour: "numeric", minute: "2-digit", hour12: true })}</span>}{st?.priority && <span>Priority</span>}{st?.followUp && <span>Follow up</span>}{otherLabels(st?.labels).map((l) => <span key={l}>{l}</span>)}{st?.assigneeId && <span><Ico n="person" size={12} />{team.find((m) => m.id === st.assigneeId)?.name.split(" ")[0] ?? "Given"}</span>}</span>;
 }
 
 export const NextUp = ({ name, preview, onClick }: { name: string; preview: string; onClick: () => void }) => <button type="button" className="ib-next" onClick={onClick}><span className="fx-s">Next</span><Who name={name} size={28} /><b>{name}</b><span className="fx-s min-w-0 flex-1 truncate">{preview}</span><Ico n="send" size={17} /></button>;

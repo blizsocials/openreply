@@ -201,7 +201,7 @@ function ContactDrawer({ id, clientName, onClose }: { id: string; clientName: (i
                 {c.tags.map((t) => <button key={t} type="button" onClick={() => save({ tags: c.tags.filter((x) => x !== t) })} className="rounded-full bg-[#FFF8CC] px-2 py-0.5 text-xs" title="Remove">{t} ×</button>)}
                 <input value={tagInput} onChange={(e) => setTagInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && tagInput.trim()) { save({ tags: [...c.tags, tagInput.trim()] }); setTagInput(""); } }} placeholder="Add tag, press Enter" className="h-7 rounded border border-border px-2 text-xs" />
               </div>
-              <div className="mt-1 flex flex-wrap gap-1">{["hot lead", "customer", "follow up", "VIP"].filter((t) => !c.tags.includes(t)).map((t) => <button key={t} type="button" onClick={() => save({ tags: [...c.tags, t] })} className="rounded-full border border-dashed border-border px-2 py-0.5 text-[11px] text-muted">+ {t}</button>)}</div>
+              <div className="mt-1 flex flex-wrap gap-1">{["hot lead", "warm lead", "cold lead", "customer", "follow up", "VIP"].filter((t) => !c.tags.includes(t)).map((t) => <button key={t} type="button" onClick={() => save({ tags: [...c.tags, t] })} className="rounded-full border border-dashed border-border px-2 py-0.5 text-[11px] text-muted">+ {t}</button>)}</div>
             </div>
             <div>
               <p className="text-xs font-semibold uppercase text-muted">Team notes</p>
