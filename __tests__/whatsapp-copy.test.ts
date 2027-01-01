@@ -9,7 +9,7 @@ vi.mock("@/lib/db/client", () => ({ prisma: {
   whatsAppMessage: { findMany: async () => db.rows, createMany: async ({ data }: { data: { waMessageId: string }[] }) => { db.rows.push(...data); return { count: data.length }; } },
 } }));
 vi.mock("@/lib/growth/contacts", () => ({ upsertContact: db.contact }));
-import { copyCaller, copyRows, isLead, readRow } from "@/lib/growth/whatsapp-copy";
+import { COPY_CLIENT, copyCaller, copyRows, isLead, readRow } from "@/lib/growth/whatsapp-copy";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -36,6 +36,10 @@ describe("copying Mercy's WhatsApp chats", () => {
     await copyRows([row("Are you there, I am still waiting", 5)]);
     expect(db.sent).toHaveLength(1);
     expect(db.sent[0]).toMatchObject({ channel: "whatsapp", phone: "+2348031110003" });
+  });
+  it("accepts the linked script", async () => {
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ aud: COPY_CLIENT, email: "blizsocials@gmail.com", email_verified: "true" })));
+    expect((await copyCaller("x")).ok).toBe(true);
   });
   it("refuses anyone who is not the Blizsocials script", async () => {
     expect((await copyCaller("")).ok).toBe(false);

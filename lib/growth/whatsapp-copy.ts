@@ -12,7 +12,7 @@ import { upsertContact } from "@/lib/growth/contacts";
 export const COPY_NUMBER = "2348102572652";
 const OWNER = "blizsocials@gmail.com";
 /** The script's own Google client id. Not a secret: it pins who may call. */
-export const COPY_CLIENT = "";
+export const COPY_CLIENT: string = "772669892731-8gs48pi2b5tkqv6kdos2r7cr330jn3i4.apps.googleusercontent.com";
 
 export type CopyRow = { at: string; name: string; from: string; text: string };
 
