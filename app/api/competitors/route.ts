@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db/client";
 import { aiReady, generate } from "@/lib/growth/ai";
-import { lookup, refreshCompetitor, type BdMedia } from "@/lib/growth/competitors";
+import { guessWhere, lookup, refreshCompetitor, type Bd, type BdMedia, type Where } from "@/lib/growth/competitors";
 import { bad, ok, withWorkspace } from "@/lib/growth/http";
 import { getSettings, HOOK_TYPES } from "@/lib/growth/production";
 import { median, postsOf, sideOf } from "@/lib/growth/rivals";
@@ -13,7 +13,9 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 90;
 
 const handle = (v: unknown) => String(v ?? "").trim().replace(/^https?:\/\/(www\.)?instagram\.com\//i, "").replace(/^@/, "").replace(/[/?].*$/, "").toLowerCase();
-type Kept = { recent?: BdMedia[]; bio?: string; site?: string } | null;
+type Kept = { recent?: BdMedia[]; bio?: string; site?: string; where?: Where } | null;
+
+const seen = (bd: Bd) => { const media = bd.media?.data ?? []; return { username: bd.username, name: bd.name ?? "", picture: bd.profile_picture_url ?? null, followers: bd.followers_count ?? 0, likes: Math.round(median(media.map((m) => m.like_count ?? 0))), bio: (bd.biography ?? "").slice(0, 160), lastPost: media[0]?.timestamp ?? null, where: guessWhere(`${bd.name ?? ""} ${bd.biography ?? ""} ${bd.website ?? ""}`) }; };
 
 /** Everything the page needs in one answer: each client beside the accounts watched for them. */
 async function board(ws: string, only: string) {
@@ -30,7 +32,7 @@ async function board(ws: string, only: string) {
   const rivals = list.map((c) => {
     const last = latest.find((l) => l.competitorId === c.id), history = numbers.filter((n) => n.competitorId === c.id), posts = last?.topPosts?.recent ?? [];
     return {
-      id: c.id, client: c.instagramAccountId, username: c.username, name: c.name, picture: c.avatarUrl, lastPost: c.lastPostAt, seen: last?.date ?? null,
+      id: c.id, client: c.instagramAccountId, username: c.username, name: c.name, where: last?.topPosts?.where ?? guessWhere(`${c.name} ${last?.topPosts?.bio ?? ""} ${last?.topPosts?.site ?? ""}`), picture: c.avatarUrl, lastPost: c.lastPostAt, seen: last?.date ?? null,
       // "later:" means we could not ask, which says nothing about them.
       problem: c.error ? (c.error.startsWith("later:") ? "later" : "gone") : null, why: c.error?.replace(/^later: /, "") ?? "",
       side: sideOf(posts, c.followers, history, now), trend: history.slice(-60).map((h) => h.followers),
@@ -87,13 +89,19 @@ export async function POST(req: NextRequest) {
       if (!/^[a-z0-9._]{1,30}$/.test(username)) return bad("Type their Instagram name, like @chowdeck.");
       const existing = await prisma.competitor.findFirst({ where: { workspaceId: ws, instagramAccountId: client, username } });
       const c = existing ?? (await prisma.competitor.create({ data: { workspaceId: ws, instagramAccountId: client, username } }));
-      await refreshCompetitor(c.id);
+      await refreshCompetitor(c.id, b.where === "ng" || b.where === "world" ? b.where : undefined);
       const fresh = await prisma.competitor.findUnique({ where: { id: c.id } });
       if (fresh?.error && !fresh.followers && !existing) {
         await prisma.competitor.delete({ where: { id: c.id } });
         return bad(fresh.error.startsWith("later:") ? "We could not ask Instagram just now. Try again in a minute." : fresh.error);
       }
       return ok({ id: c.id });
+    }
+
+    // Who these names really are, without watching them. No AI.
+    if (action === "check") {
+      const names = [...new Set((Array.isArray(b.usernames) ? b.usernames : []).map(handle))].filter((u) => /^[a-z0-9._]{1,30}$/.test(u)).slice(0, 12);
+      return ok(await Promise.all(names.map(async (u) => { try { const bd = await lookup(ws, u, { prefer: client, posts: 12 }); return { ...seen(bd), asked: u }; } catch (e) { return { asked: u, problem: e instanceof Error ? e.message : "No answer" }; } })));
     }
 
     if (!client) return bad("Choose a client first.");
@@ -104,20 +112,18 @@ export async function POST(req: NextRequest) {
     if (action === "find") {
       // The AI only suggests names. Nobody is shown until Instagram confirms the account exists and is active.
       const have = new Set((await prisma.competitor.findMany({ where: { workspaceId: ws, instagramAccountId: client }, select: { username: true } })).map((c) => c.username));
-      const prompt = `Find the businesses on Instagram that compete with this one for the same customers: ${about}
-Same kind of work first, in the same city, then elsewhere in Nigeria, then one or two of the best in the world at it. Leave out celebrities, news pages, directories and the business itself. An account from a different trade is a wrong answer, however good it is.
-Reply with JSON only: {"accounts":[{"name":string,"usernames":[string],"why": one short plain sentence}]} with 12 businesses, closest first. usernames: their exact Instagram username if you can find it, otherwise up to 3 that they most likely use.`;
-      type Named = { name?: string; usernames?: string[]; username?: string; why?: string };
-      const read = (t: string): Named[] => { try { return (JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)) as { accounts?: Named[] }).accounts ?? []; } catch { return []; } };
-      // Looking it up on Google gives real usernames. When that is not available, what the AI already knows still helps.
-      let named = read(await generate(prompt, { web: true, fast: true, temperature: 0.3, timeoutMs: 22_000, deadlineMs: 24_000 }).catch(() => ""));
-      if (!named.length) named = read(await generate(prompt, { json: true, temperature: 0.4, timeoutMs: 20_000, deadlineMs: 22_000 }));
-      if (!named.length) return bad("The answer came back unreadable. Try again.");
+      const prompt = `Name businesses or creators on Instagram that do the same work as this one, for the same kind of customer: ${about}
+Six in Nigeria (same city first) and six outside Nigeria that are the best in the world at it. Leave out celebrities, news pages, directories and the business itself. An account from a different trade is a wrong answer, however good it is.
+Reply with JSON only: {"accounts":[{"name":string,"usernames":[string],"where":"ng" or "world","why": one short plain sentence}]}. usernames: the exact Instagram username if you know it, otherwise up to 3 that they most likely use.`;
+      type Named = { name?: string; usernames?: string[]; username?: string; where?: string; why?: string };
+      let named: Named[] = [];
+      const raw = await generate(prompt, { json: true, fast: true, temperature: 0.4, timeoutMs: 20_000, deadlineMs: 45_000 });
+      try { named = (JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)) as { accounts?: Named[] }).accounts ?? []; } catch { return bad("The answer came back unreadable. Try again."); }
       const tries = [...new Map(named.flatMap((n) => [...(Array.isArray(n.usernames) ? n.usernames : []), n.username].filter(Boolean).slice(0, 3).map((u) => [handle(u), n] as const))).entries()].filter(([u]) => /^[a-z0-9._]{2,30}$/.test(u) && u !== acc.username.toLowerCase() && !have.has(u)).slice(0, 30);
       const exist = (await Promise.all(tries.map(async ([u, n]) => {
-        const bd = await lookup(ws, u, { prefer: client, posts: 12 }).catch(() => null), media = bd?.media?.data ?? [];
-        if (!bd || (bd.followers_count ?? 0) < 200 || !media[0] || Date.now() - Date.parse(media[0].timestamp) > 60 * 86_400_000) return null;
-        return { username: bd.username, name: bd.name ?? "", picture: bd.profile_picture_url ?? null, followers: bd.followers_count ?? 0, likes: Math.round(median(media.map((m) => m.like_count ?? 0))), bio: (bd.biography ?? "").slice(0, 160), why: cleanText(n.why, 160) };
+        const bd = await lookup(ws, u, { prefer: client, posts: 12 }).catch(() => null), x = bd && seen(bd);
+        if (!x || x.followers < 200 || !x.lastPost || Date.now() - Date.parse(x.lastPost) > 60 * 86_400_000) return null;
+        return { ...x, where: x.where === "ng" || n.where === "ng" ? ("ng" as const) : ("world" as const), why: cleanText(n.why, 160) };
       }))).filter((x) => x !== null);
       // A guessed username can belong to somebody else entirely, so each real bio is read before anybody is suggested.
       let real = exist;
@@ -131,7 +137,7 @@ Reply with JSON only: {"keep":[{"username":string,"why":string}]} where why is o
           if (Array.isArray(kept.keep)) real = kept.keep.flatMap((k) => { const x = exist.find((e) => e.username.toLowerCase() === handle(k.username)); return x ? [{ ...x, why: cleanText(k.why, 160) || x.why }] : []; });
         } catch { /* the list stands as Instagram confirmed it */ }
       }
-      return ok({ found: real.slice(0, 8), checked: tries.length });
+      return ok({ found: [...real.filter((x) => x.where === "ng").slice(0, 5), ...real.filter((x) => x.where === "world").slice(0, 5)], checked: tries.length });
     }
 
     if (action === "read") {

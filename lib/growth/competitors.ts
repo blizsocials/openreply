@@ -57,6 +57,9 @@ export async function lookup(workspaceId: string, username: string, opts: { pref
 
 export const today = () => new Date(Date.now() + 3600000).toISOString().slice(0, 10);
 const mid = (l: number[]) => { const s = [...l].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : 0; };
+export type Where = "ng" | "world";
+/** Where they are, from what they say about themselves. Only used until a person or the search has said. */
+export const guessWhere = (said: string): Where => (/nigeria|🇳🇬|\blagos\b|\babuja\b|\bibadan\b|port harcourt|\blekki\b|\bikeja\b|\bnaija\b|\+?234|\b0[789][01]\d{8}\b|\.ng\b|₦/i.test(said) ? "ng" : "world");
 const KEEP_DAYS = 120, KEEP_POSTS = 120;
 
 /** Yesterday's posts and today's as one list, newest first, so a post stays known after it leaves their latest 30. */
@@ -66,7 +69,7 @@ export function mergePosts(before: BdMedia[], now: BdMedia[], at = Date.now()): 
   return [...by.values()].filter((p) => at - Date.parse(p.timestamp) < KEEP_DAYS * 86_400_000).sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp)).slice(0, KEEP_POSTS);
 }
 
-export async function refreshCompetitor(id: string) {
+export async function refreshCompetitor(id: string, where?: Where) {
   const c = await prisma.competitor.findUnique({ where: { id } });
   if (!c) return null;
   try {
@@ -76,8 +79,9 @@ export async function refreshCompetitor(id: string) {
     const olds = await prisma.competitorSnapshot.findMany({ where: { competitorId: id, date: { lt: today() } }, orderBy: { date: "desc" }, take: 8, select: { id: true, date: true, topPosts: true } });
     const before = [...olds].reverse().flatMap((s) => (s.topPosts as { recent?: BdMedia[] } | null)?.recent ?? []);
     const all = mergePosts(before, media);
+    const said = where ?? ((await prisma.competitorSnapshot.findFirst({ where: { competitorId: id }, orderBy: { date: "desc" }, select: { topPosts: true } }))?.topPosts as { where?: Where } | null)?.where;
     const top = [...media].sort((a, b) => (b.like_count ?? 0) + (b.comments_count ?? 0) * 3 - ((a.like_count ?? 0) + (a.comments_count ?? 0) * 3)).slice(0, 6);
-    const day = { followers: bd.followers_count ?? 0, mediaCount: bd.media_count ?? 0, postsLast7: media.filter((m) => new Date(m.timestamp).getTime() >= weekAgo).length, avgLikes: avg("like_count"), avgComments: avg("comments_count"), topPosts: { recent: all, top, bio: bd.biography ?? "", site: bd.website ?? "" } as object };
+    const day = { followers: bd.followers_count ?? 0, mediaCount: bd.media_count ?? 0, postsLast7: media.filter((m) => new Date(m.timestamp).getTime() >= weekAgo).length, avgLikes: avg("like_count"), avgComments: avg("comments_count"), topPosts: { recent: all, top, bio: bd.biography ?? "", site: bd.website ?? "", ...(said ? { where: said } : {}) } as object };
     await prisma.competitor.update({ where: { id }, data: { name: bd.name ?? "", avatarUrl: bd.profile_picture_url ?? null, followers: bd.followers_count ?? null, mediaCount: bd.media_count ?? null, lastPostAt: media[0] ? new Date(media[0].timestamp) : null, lastCheckedAt: new Date(), error: null } });
     await prisma.competitorSnapshot.upsert({ where: { competitorId_date: { competitorId: id, date: today() } }, update: day, create: { competitorId: id, date: today(), ...day } });
     return true;

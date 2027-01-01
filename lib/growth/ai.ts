@@ -12,45 +12,71 @@ export const aiReady = () => !!process.env.GEMINI_API_KEY;
 const HOUSE_STYLE = `You write for Blizsocials, a social media agency in Lagos, Nigeria, run by its Creative Director, Diana.
 Rules: warm, human, never corporate or robotic. No em dashes or en dashes. Nigerian English is fine where natural. Never invent facts, prices, quotes or results. Keep it concise.`;
 
-export async function generate(prompt: string, opts: { temperature?: number; json?: boolean; fast?: boolean; bulk?: boolean; web?: boolean; timeoutMs?: number; deadlineMs?: number } = {}) {
-  // deadlineMs caps all attempts together, so a request never outlives the server limit.
-  // web lets Gemini look things up on Google. It cannot be combined with JSON mode, so the caller reads the JSON out of the text.
-  const started = Date.now();
+/**
+ * Every free model has its own small allowance for the day, so when one is
+ * used up the next one answers. The first of each list is what we prefer:
+ * the better writers for work people read, the lighter ones for everything else.
+ */
+const LITE = "gemini-flash-lite-latest";
+const LIGHT = [LITE, "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
+const STRONG = () => [...new Set([MODEL(), "gemini-3.8-flash", "gemini-3.6-flash"])];
+export function modelsFor(o: { fast?: boolean; bulk?: boolean }): string[] {
+  const [a, b, c] = LIGHT, s = STRONG();
+  return o.bulk ? [a, b, c] : o.fast ? [a, b, c, ...s] : [s[0], s[1], a, ...s.slice(2), b, c];
+}
+/** Models that said no, and until when there is no point asking again. */
+const resting = new Map<string, number>();
+/** Google starts a new day at midnight in California. */
+export function nextAllowance(now = new Date()): number {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(now).map((x) => [x.type, Number(x.value)]));
+  return now.getTime() + 86_400_000 - (((p.hour % 24) * 60 + p.minute) * 60 + p.second) * 1000;
+}
+const at = (t: number) => new Date(t).toLocaleTimeString("en-GB", { hour: "numeric", hour12: true, timeZone: "Africa/Lagos" });
+
+export async function generate(prompt: string, opts: { temperature?: number; json?: boolean; fast?: boolean; bulk?: boolean; timeoutMs?: number; deadlineMs?: number } = {}) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("The AI assistant needs a free Gemini key. Create one at aistudio.google.com/apikey and add it in Vercel as GEMINI_API_KEY.");
-  // Busy or rate-limited: try again, then fall back to the lighter free model.
-  // Overloaded ("high demand") answers are common on the free tier: wait a little longer between tries.
-  // The free tier gives the main model very few requests a day (20 in Dec 2026);
-  // bulk jobs (scoring, templating, analysis) use only the lighter model so the
-  // main model stays available for the writing people actually see.
-  const LITE = "gemini-flash-lite-latest";
-  const models = opts.bulk ? [LITE, LITE, LITE] : opts.fast ? [LITE, LITE, MODEL()] : [MODEL(), LITE, MODEL(), LITE];
-  let r: Response | null = null;
-  for (const [i, m] of models.entries()) {
-    if (i) await new Promise((res) => setTimeout(res, 1500 * i));
-    if (opts.deadlineMs && Date.now() - started > opts.deadlineMs - 5000) break;
-    try { r = await call(m); } catch (e) { if (i === models.length - 1) throw new Error("The AI took too long to answer. Try again."); continue; }
-    if (![429, 500, 502, 503, 504].includes(r.status)) break;
+  // deadlineMs caps all attempts together, so a request never outlives the server limit.
+  const started = Date.now(), deadline = opts.deadlineMs ?? 52_000, left = () => deadline - (Date.now() - started);
+  const all = modelsFor(opts), awake = all.filter((m) => (resting.get(m) ?? 0) < Date.now());
+  let slow = false, spent = 0, refused = "";
+  // Twice round: what was busy a moment ago often answers the second time.
+  for (const [i, model] of [...(awake.length ? awake : all), ...awake].entries()) {
+    if (left() < 4000) break;
+    if ((resting.get(model) ?? 0) > Date.now() && awake.length) continue;
+    if (i && i >= awake.length) await new Promise((r) => setTimeout(r, Math.min(2500, Math.max(0, left() - 4000))));
+    let r: Response;
+    try { r = await call(model); } catch { slow = true; continue; }
+    const d = (await r.json().catch(() => ({}))) as { error?: { message?: string; details?: unknown }; candidates?: { content?: { parts?: { text?: string }[] } }[] };
+    if (r.ok) {
+      const text = d.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
+      if (!text.trim()) continue;
+      // Ranges read as "2 to 3"; any other long dash becomes a comma that sits where a comma should.
+      return text.replace(/(\d)\s*[\u2013\u2014]\s*(?=\d)/g, "$1 to ").replace(/\s*[\u2013\u2014]\s*/g, ", ").trim();
+    }
+    if (r.status === 429) { const day = /per ?day/i.test(JSON.stringify(d.error ?? {})); if (day) spent++; resting.set(model, day ? nextAllowance() : Date.now() + 20_000); continue; }
+    // A model that is retired or not open to us is skipped for the day.
+    if (r.status === 404 || r.status === 403) { resting.set(model, nextAllowance()); refused = d.error?.message ?? ""; continue; }
+    if (r.status >= 500) continue;
+    throw new Error(d.error?.message ?? `AI request failed (${r.status})`);
   }
-  if (!r) throw new Error("The AI is busy right now. Try again in a minute.");
-  const d = await r!.json().catch(() => ({}));
-  if (!r!.ok) throw new Error(d.error?.message ?? `AI request failed (${r!.status})`);
-  const text: string = d.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
-  // Ranges read as "2 to 3"; any other long dash becomes a comma that sits where a comma should.
-  return text.replace(/(\d)\s*[\u2013\u2014]\s*(?=\d)/g, "$1 to ").replace(/\s*[\u2013\u2014]\s*/g, ", ").trim();
+  if (spent && all.every((m) => (resting.get(m) ?? 0) > Date.now() + 60_000)) throw new Error(`Today's free AI allowance is used up. It starts again at ${at(nextAllowance())}.`);
+  if (refused && !slow && !spent) throw new Error(refused);
+  throw new Error(slow ? "The AI took too long to answer. Try again." : "The AI is busy right now. Try again in a minute.");
 
   function call(model: string) {
-  return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": key as string },
-    ...(opts.timeoutMs || opts.deadlineMs ? { signal: AbortSignal.timeout(Math.max(3000, Math.min(opts.timeoutMs ?? 1e9, opts.deadlineMs ? opts.deadlineMs - (Date.now() - started) : 1e9))) } : {}),
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: HOUSE_STYLE }] },
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      ...(opts.web ? { tools: [{ google_search: {} }] } : {}),
-      generationConfig: { temperature: opts.temperature ?? 0.8, ...(opts.json && !opts.web ? { responseMimeType: "application/json" } : {}) },
-    }),
-  });
+    // No single model may use up the time the others need.
+    const wait = Math.max(3000, Math.min(opts.timeoutMs ?? 30_000, left(), Math.max(12_000, left() * 0.6)));
+    return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key as string },
+      signal: AbortSignal.timeout(wait),
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: HOUSE_STYLE }] },
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: { temperature: opts.temperature ?? 0.8, ...(opts.json ? { responseMimeType: "application/json" } : {}) },
+      }),
+    });
   }
 }
 
@@ -63,7 +89,7 @@ export async function generateFromYoutube(videoUrl: string, prompt: string, opts
   if (!key) throw new Error("Hook Lab needs the free Gemini key (GEMINI_API_KEY in Vercel).");
   let last = "";
   // Reading a video's opening is bulk work: the lighter model first.
-  for (const model of ["gemini-flash-lite-latest", "gemini-flash-lite-latest", MODEL()]) {
+  for (const model of [...LIGHT, MODEL()]) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": key },
@@ -77,7 +103,7 @@ export async function generateFromYoutube(videoUrl: string, prompt: string, opts
     const d = await r.json().catch(() => ({}));
     if (r.ok) return (d.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "").trim();
     last = d.error?.message ?? `Video check failed (${r.status})`;
-    if (![429, 500, 502, 503, 504].includes(r.status)) break;
+    if (![403, 404, 429, 500, 502, 503, 504].includes(r.status)) break;
   }
   throw new Error(last);
 }
