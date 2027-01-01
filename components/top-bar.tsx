@@ -67,7 +67,7 @@ const plainTitles: Record<string, string> = {
 
 const pageTitles: Record<string, StaticMessageKey> = {
   "/dashboard": "Dashboard",
-  "/overview": "Results",
+  "/overview": "Overview",
   "/inbox": "Inbox",
   "/campaigns/import": "Import campaigns",
   "/campaigns": "Campaigns",
