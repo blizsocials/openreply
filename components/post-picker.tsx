@@ -78,20 +78,41 @@ export default function PostPicker({
     }
     /* eslint-enable react-hooks/set-state-in-effect */
 
+    // The newest posts first, because the whole library can take many seconds on a busy account.
+    let full = false;
+    let quickOk = false;
+    if (!cached.data) {
+      const quick = new URLSearchParams(params);
+      quick.delete("all");
+      quick.set("limit", "24");
+      fetch(`/api/instagram/posts?${quick}`)
+        .then((r) => r.json())
+        .then((data) => {
+          if (cancelled || full || !data.success) return;
+          quickOk = true;
+          setError(null);
+          setPosts(data.data);
+          setLoading(false);
+        })
+        .catch(() => undefined);
+    }
+
     fetch(`/api/instagram/posts${params.size ? `?${params}` : ""}`)
       .then((r) => r.json())
       .then((data) => {
         if (cancelled) return;
         if (data.success) {
+          full = true;
+          setError(null);
           setPosts(data.data);
           setLimitations(data.limitations ?? []);
           writeCache(cacheKey, data.data);
-        } else if (!cached.data) {
+        } else if (!cached.data && !quickOk) {
           setError(data.error ?? "Failed to load posts");
         }
       })
       .catch(() => {
-        if (!cancelled && !cached.data) setError("Failed to load posts");
+        if (!cancelled && !cached.data && !quickOk) setError("Failed to load posts");
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -116,7 +137,7 @@ export default function PostPicker({
     return (
       <div className="text-center py-8">
         <p className="text-sm font-semibold">We cannot see this account’s posts</p>
-        <p className="text-sm text-muted mt-1">It usually needs signing in again. Use “Add or refresh clients” in the side menu, or pick another account at the top.</p>
+        <p className="text-sm text-muted mt-1">{error === "signin" ? "Instagram has signed it out. Use “Add or refresh clients” in the side menu, or pick another account at the top." : "Instagram did not answer. Refresh the page to try again, or pick another account at the top."}</p>
       </div>
     );
   }

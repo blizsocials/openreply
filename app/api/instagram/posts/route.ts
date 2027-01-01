@@ -1,3 +1,4 @@
+import { TokenExpiredError } from "@/lib/meta/client";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentWorkspaceId } from "@/lib/auth";
 import { getWorkspaceInstagramAccount } from "@/lib/instagram-accounts";
@@ -37,7 +38,13 @@ export async function GET(request: NextRequest) {
     const loadAll = request.nextUrl.searchParams.get("all") === "true";
     let posts;
     if (loadAll) {
-      posts = await getAllUserMedia({ context: accessToken, max: 300 });
+      try {
+        posts = await getAllUserMedia({ context: accessToken, max: 300 });
+      } catch (err) {
+        // A very large library can fail part way. The recent posts are what people usually want.
+        if (err instanceof TokenExpiredError) throw err;
+        posts = await getUserMedia({ context: accessToken, limit: 25 });
+      }
     } else {
       const limitParam = request.nextUrl.searchParams.get("limit");
       const parsedLimit = limitParam ? Number.parseInt(limitParam, 10) : 25;
@@ -59,7 +66,10 @@ export async function GET(request: NextRequest) {
   } catch (err) {
     console.error("[Instagram Posts] Error:", err);
     return NextResponse.json(
-      { success: false, error: "Failed to fetch Instagram posts" },
+      {
+        success: false,
+        error: err instanceof TokenExpiredError ? "signin" : "Failed to fetch Instagram posts",
+      },
       { status: 500 }
     );
   }

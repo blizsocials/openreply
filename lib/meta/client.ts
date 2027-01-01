@@ -681,8 +681,8 @@ export async function getUserInfo(accessToken: string): Promise<InstagramUser> {
 const MEDIA_FIELDS =
   "id,caption,media_type,media_product_type,media_url,thumbnail_url,timestamp,permalink,like_count,comments_count";
 
-// Instagram caps a single media page at 100 items.
-const MEDIA_PAGE_SIZE = 100;
+// Instagram allows 100 a page, but busy accounts fail with "reduce the amount of data" at that size.
+const MEDIA_PAGE_SIZE = 50;
 
 export async function getUserMedia(
   accessToken: string,

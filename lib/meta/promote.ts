@@ -16,11 +16,11 @@ export async function listPromotablePosts(workspaceId: string, instagramId: stri
   type Raw = { id: string; caption?: string; media_type?: string; media_product_type?: string; thumbnail_url?: string; media_url?: string; permalink?: string; timestamp?: string; boost_eligibility_info?: { eligible_to_boost?: boolean; boost_ineligible_reason?: string } };
   let rows: Raw[];
   try {
-    rows = await all<Raw>(token, `${instagramId}/media`, { fields: `${base},boost_eligibility_info` }, 60);
+    rows = await all<Raw>(token, `${instagramId}/media`, { fields: `${base},boost_eligibility_info`, limit: "32" }, 32);
   } catch {
-    rows = await all<Raw>(token, `${instagramId}/media`, { fields: base }, 60);
+    rows = await all<Raw>(token, `${instagramId}/media`, { fields: base, limit: "32" }, 32);
   }
-  return rows.slice(0, 60).map((r) => ({
+  return rows.slice(0, 32).map((r) => ({
     id: r.id,
     caption: (r.caption ?? "").slice(0, 140),
     type: r.media_product_type === "REELS" ? "Reel" : r.media_type === "CAROUSEL_ALBUM" ? "Carousel" : r.media_type === "VIDEO" ? "Video" : "Image",

@@ -85,3 +85,9 @@ New "Grow" menu: Contacts, Email, WhatsApp, Competitor watch, Client portal, AI 
 - The Ads menu is Today, Clients, then the Results, Create and Manage dropdowns. On phones they open as a sheet from the bottom. This replaced the side list.
 - "Promote a post" is `components/ads/promote.tsx`. Campaigns are created switched off.
 - The Instagram builder opens on the client picked in the side menu, then the last account used, then one that already has a live automation.
+
+## Clients (rebuilt 1 January 2027)
+
+- `/clients` is `components/clients/home.tsx`, `/portal` ("What clients said") is `components/clients/portals.tsx`. Both open the same side panel, `panel.tsx`, which holds a client's accounts, connect link, Telegram bot and private page.
+- `GET /api/clients/health` asks Instagram and Facebook whether each saved sign-in still works. Other platforms count as signed out only when the pass has run out and cannot renew itself.
+- Keep "Connect an account yourself" and the "Review Test Client" block visible while platform reviews are open: reviewers use them.

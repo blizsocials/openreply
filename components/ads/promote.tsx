@@ -14,9 +14,8 @@ const iso = (t: number) => new Date(t + 3600000).toISOString().slice(0, 10);
 const nice = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 const GOALS = [["messages", "Messages"], ["profile", "Profile visits"], ["engagement", "Likes"], ["reach", "More views"]] as const;
 const PLACES = [["NG", "Nigeria"], ["GH", "Ghana"], ["GB", "United Kingdom"], ["US", "United States"], ["CA", "Canada"], ["KE", "Kenya"], ["ZA", "South Africa"], ["AE", "UAE"]] as const;
-const KIND: Record<string, string> = { VIDEO: "Video", REELS: "Reel", IMAGE: "Picture", CAROUSEL_ALBUM: "Carousel", FEED: "Picture" };
 
-export function Promote({ account, currency, manage }: { account: string; currency?: string; manage: () => void }) {
+export function Promote({ account, accountName, currency, manage }: { account: string; accountName?: string; currency?: string; manage: () => void }) {
   const cur = currency ?? "NGN", sign = cur === "NGN" ? "₦" : cur;
   const pages = useLoad<Page[]>("/api/ads/pages");
   const list = (pages.data ?? []).filter((p) => p.instagramId);
@@ -91,7 +90,7 @@ export function Promote({ account, currency, manage }: { account: string; curren
             {posts.data.map((p) => { const on = p.id in picked, no = p.eligible === false; return (
               <button key={p.id} type="button" className="fx-bp" aria-pressed={on} disabled={no} onClick={() => tap(p.id)} aria-label={`${on ? "Remove" : "Pick"}: ${p.caption.slice(0, 80) || "post with no caption"}`}>
                 <span className="pic">{p.thumb ? <img src={p.thumb} alt="" loading="lazy" /> : null}<i aria-hidden>{on ? <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#000" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.500l4.500 4.500L19 7.500" /></svg> : null}</i></span>
-                <span className="cap"><b>{p.caption || "No caption"}</b><span className="fx-s fx-g">{no ? `Instagram does not allow this one${p.reason ? `: ${p.reason}` : ""}` : `${KIND[p.type] ?? "Post"}, ${nice(p.timestamp.slice(0, 10))}`}</span></span>
+                <span className="cap"><b>{p.caption || "No caption"}</b><span className="fx-s fx-g">{no ? `Instagram does not allow this one${p.reason ? `: ${p.reason}` : ""}` : `${p.type === "Image" ? "Picture" : p.type}, ${nice(p.timestamp.slice(0, 10))}`}</span></span>
               </button>); })}
             {!posts.data.length && <p className="fx-g">@{pg.instagram} has no posts yet.</p>}
           </div>
@@ -117,6 +116,7 @@ export function Promote({ account, currency, manage }: { account: string; curren
               <label><span className="fx-l">Campaign name</span><input className="fx-in" value={name} placeholder="We fill this in for you" onChange={(e) => setName(e.target.value)} /></label>
             </details>
             <div className="fx-end"><div className="fx-sum"><span className="fx-s fx-g">{nice(start)} to {nice(end)}</span><b>{money ? `${total ? "" : "About "}${cash(all, cur)}` : "No budget yet"}</b></div>
+            <p className="fx-s mb-3">Paid by the <b>{accountName ?? "chosen"}</b> ad account. Change it at the top if that is the wrong client.</p>
             {err && <p className="fx-bad" role="alert">{err}</p>}
             <button type="button" className="fx-btn w-full" disabled={busy || !!wrong} onClick={create}>{busy ? "Creating…" : "Create it, switched off"}</button>
             <p className="fx-s fx-g mt-2 text-center">{wrong || "You check it, then turn it on."}</p></div>

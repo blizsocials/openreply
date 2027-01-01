@@ -43,7 +43,7 @@ export default function DashboardShell({
   const path = usePathname();
   // Builders use the whole screen. Automations and Ads pages are wide, on grey.
   const builder = /^\/campaigns\/(new|flow|review|[^/]+\/edit)$/.test(path) || path === "/ads/new";
-  const wide = /^\/(campaigns|ads)(\/|$)/.test(path);
+  const wide = /^\/(campaigns|ads|clients|portal)(\/|$)/.test(path);
 
   return (
     // h-dvh, not h-screen: on mobile browsers the URL bar eats into 100vh, which

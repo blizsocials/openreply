@@ -75,7 +75,7 @@ export default function AdsHome() {
             : tab === "rivals" ? <Rivals account={acct?.id ?? ""} client={acct?.name ?? "this client"} />
             : tab === "numbers" ? <Numbers account={acct?.id ?? ""} currency={cur ?? "NGN"} />
             : tab === "plans" ? <Plans />
-            : tab === "promote" ? <Promote key={acct!.id} account={acct!.id} currency={cur} manage={() => go("manage")} />
+            : tab === "promote" ? <Promote key={acct!.id} account={acct!.id} accountName={acct!.name} currency={cur} manage={() => go("manage")} />
             : tab === "launch" ? <Launch account={acct!.id} />
             : tab === "audiences" ? <Audiences key={acct!.id} account={acct!.id} />
             : tab === "manage" ? <Manage account={acct!.id} currency={cur} />

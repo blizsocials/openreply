@@ -36,7 +36,7 @@ export const SECTION_GROUPS: Array<{ title: string; sections: Section[] }> = [
   {
     title: "Manage",
     sections: [
-      { label: "Clients", icon: "clients", tabs: [{ href: "/clients", label: "Clients and connections" }, { href: "/portal", label: "Client portals" }] },
+      { label: "Clients", icon: "clients", tabs: [{ href: "/clients", label: "Clients" }, { href: "/portal", label: "What clients said" }] },
       { label: "Settings", icon: "settings", tabs: [{ href: "/settings", label: "Settings" }, { href: "/diagnostics", label: "Diagnostics" }] },
     ],
   },
