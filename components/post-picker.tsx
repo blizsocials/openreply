@@ -115,8 +115,8 @@ export default function PostPicker({
   if (error) {
     return (
       <div className="text-center py-8">
-        <p className="text-sm text-muted">{error === "Failed to load posts" ? t("Failed to load posts") : error}</p>
-        <p className="text-xs text-zinc-500 mt-1">{t("Connect your Instagram account first")}</p>
+        <p className="text-sm font-semibold">We cannot see this account’s posts</p>
+        <p className="text-sm text-muted mt-1">It usually needs signing in again. Use “Add or refresh clients” in the side menu, or pick another account at the top.</p>
       </div>
     );
   }

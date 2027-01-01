@@ -6,8 +6,9 @@ import Link from "next/link";
 import AdRules from "@/components/ads/ad-rules";
 import PinterestAds from "@/components/ads/pinterest-ads";
 import { ACCOUNT_KEY, cash, ICON } from "@/components/ads/ad-builder";
+import { Promote } from "@/components/ads/promote";
 import { Audiences, Clients, Numbers, Plans, Rivals, Tracking } from "@/components/ads/studio-tools";
-import { AcademyWorkflows, Alerts, Changes, Hygiene, Launch, Manage, Overview, Promote, Scores } from "@/components/ads/tools";
+import { AcademyWorkflows, Alerts, Changes, Hygiene, Launch, Manage, Overview, Scores } from "@/components/ads/tools";
 import { api, Logo, Switch, useLoad } from "@/components/flows/ui";
 import { NETWORK_NAMES, NETWORKS } from "@/lib/ads/plan";
 import type { AdAccount } from "@/lib/meta/ads";
@@ -33,7 +34,7 @@ const MENU: { title: string; list: Entry[] }[] = [
 const ALL: Entry[] = [{ id: "today", label: "Ads", about: "" }, { id: "clients", label: "All clients", about: "This month, against what each client agreed to spend" }, ...MENU.flatMap((m) => m.list)];
 /** These work without a Facebook ad account. */
 const FREE: Tab[] = ["plans", "numbers", "pinterest", "workflows", "rivals"];
-const OLD: Tab[] = ["overview", "manage", "promote", "launch", "scores", "rules", "alerts", "hygiene", "changes", "pinterest", "workflows"];
+const OLD: Tab[] = ["overview", "manage", "launch", "scores", "rules", "alerts", "hygiene", "changes", "pinterest", "workflows"];
 
 export default function AdsHome() {
   const [tab, setTab] = useState<Tab>("today");
@@ -74,7 +75,7 @@ export default function AdsHome() {
             : tab === "rivals" ? <Rivals account={acct?.id ?? ""} client={acct?.name ?? "this client"} />
             : tab === "numbers" ? <Numbers account={acct?.id ?? ""} currency={cur ?? "NGN"} />
             : tab === "plans" ? <Plans />
-            : tab === "promote" ? <Promote account={acct!.id} currency={cur} />
+            : tab === "promote" ? <Promote key={acct!.id} account={acct!.id} currency={cur} manage={() => go("manage")} />
             : tab === "launch" ? <Launch account={acct!.id} />
             : tab === "audiences" ? <Audiences key={acct!.id} account={acct!.id} />
             : tab === "manage" ? <Manage account={acct!.id} currency={cur} />

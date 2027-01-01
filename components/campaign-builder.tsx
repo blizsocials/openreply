@@ -15,6 +15,7 @@
 import { useI18n } from "@/lib/i18n/provider";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { readClient } from "@/lib/client-selection";
 import type { AccountOption } from "@/components/account-select";
 import InstagramStudio from "@/components/flows/instagram-studio";
 import { keepMode, savedMode, type Mode } from "@/components/flows/ui";
@@ -172,13 +173,16 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
   useEffect(() => {
     fetch("/api/dashboard/stats")
       .then((r) => r.json())
-      .then((payload) => {
+      .then(async (payload) => {
         if (!payload.success) return;
         const next: AccountOption[] = payload.data.instagramAccounts ?? [];
         setAccounts(next);
-        setSelectedAccountId(
-          (prev) => prev || payload.data.selectedInstagramAccountId || next[0]?.id || ""
-        );
+        const real = (id?: string | null) => (id && next.some((a) => a.id === id) ? id : "");
+        // The client chosen in the side menu, then the account used last, then one that already has automations.
+        let start = real(readClient());
+        try { start ||= real(window.localStorage.getItem("bliz.igAccount")); } catch { /* not remembered */ }
+        if (!start && next.length > 1) start = real(await fetch("/api/automations").then((r) => r.json()).then((p) => p.data?.find((a: { isActive: boolean }) => a.isActive)?.instagramAccountId).catch(() => ""));
+        setSelectedAccountId((prev) => prev || start || payload.data.selectedInstagramAccountId || next[0]?.id || "");
       })
       .catch(() => setAccounts([]));
   }, []);
@@ -501,7 +505,7 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
   return (
     <InstagramStudio
       s={{ name, accountId: selectedAccountId, scope: triggerScope, postId, postUrl, postThumb, postCaption, anyWord: matchMode === "any", words: keywords, wholeWord: wholeWordMatch, fromDms: dmTriggerEnabled, publicOn: publicReplyEnabled, replies: publicReplyMessages, openingOn: openingDmEnabled, opening: openingDmMessage, openingButton: openingDmButtonLabel, message: dmMessage, link: trackedDestinationUrl, linkLabel: linkButtonLabel, secondOn: secondLinkOpen, second: secondaryDestinationUrl, secondLabel: secondaryButtonLabel, follow: requireFollow, followText: followPromptMessage, followButton: followPromptButtonLabel, laterOn: followUpEnabled, later: followUpMessage, laterMinutes: followUpDelayMinutes }}
-      set={{ name: setName, accountId: (id) => { setSelectedAccountId(id); setPostId(null); setPostUrl(null); setPostThumb(null); }, scope: setTriggerScope, anyWord: (v) => setMatchMode(v ? "any" : "specific"), words: (w) => setKeywordText(w.join(", ")), wholeWord: setWholeWordMatch, fromDms: setDmTriggerEnabled, publicOn: setPublicReplyEnabled, replies: setPublicReplyMessages, openingOn: setOpeningDmEnabled, opening: setOpeningDmMessage, openingButton: setOpeningDmButtonLabel, message: setDmMessage, link: setTrackedDestinationUrl, linkLabel: setLinkButtonLabel, secondOn: setSecondLinkOpen, second: setSecondaryDestinationUrl, secondLabel: setSecondaryButtonLabel, follow: setRequireFollow, followText: setFollowPromptMessage, followButton: setFollowPromptButtonLabel, laterOn: setFollowUpEnabled, later: setFollowUpMessage, laterMinutes: setFollowUpDelayMinutes }}
+      set={{ name: setName, accountId: (id) => { setSelectedAccountId(id); try { window.localStorage.setItem("bliz.igAccount", id); } catch { /* not remembered */ } setPostId(null); setPostUrl(null); setPostThumb(null); }, scope: setTriggerScope, anyWord: (v) => setMatchMode(v ? "any" : "specific"), words: (w) => setKeywordText(w.join(", ")), wholeWord: setWholeWordMatch, fromDms: setDmTriggerEnabled, publicOn: setPublicReplyEnabled, replies: setPublicReplyMessages, openingOn: setOpeningDmEnabled, opening: setOpeningDmMessage, openingButton: setOpeningDmButtonLabel, message: setDmMessage, link: setTrackedDestinationUrl, linkLabel: setLinkButtonLabel, secondOn: setSecondLinkOpen, second: setSecondaryDestinationUrl, secondLabel: setSecondaryButtonLabel, follow: setRequireFollow, followText: setFollowPromptMessage, followButton: setFollowPromptButtonLabel, laterOn: setFollowUpEnabled, later: setFollowUpMessage, laterMinutes: setFollowUpDelayMinutes }}
       accounts={accounts} username={username} avatarUrl={avatarUrl} usedPosts={usedPosts} taken={taken} onPost={handlePostSelect}
       mode={setup} onMode={(m) => { setSetup(m); keepMode(m); }} tab={previewTab} onTab={setPreviewTab}
       editing={mode === "edit"} live={mode === "edit" && isActive} saving={saving} error={error} note={note} clearError={() => setError(null)}

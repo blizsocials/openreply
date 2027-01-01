@@ -77,3 +77,11 @@ Setup order once Google works: 1) create e2-micro (US region), install Node, Red
 
 ## Growth suite (7 Dec 2026)
 New "Grow" menu: Contacts, Email, WhatsApp, Competitor watch, Client portal, AI assistant. Code in `lib/growth/*` and matching `app/(dashboard)` pages; public pages `/join/<client>`, `/portal/<token>`, `/e/*` (email tracking). Rule: free or cheapest (Brevo free SMTP, Gemini free tier, Meta Cloud API direct, Instagram Business Discovery). Full write-up in the project doc `claude/blizsocials-growth-suite.md`. Webhook route also handles `whatsapp_business_account` and Page `leadgen`. Real webhooks only arrive once the Meta app is published.
+
+## Sizing and Ads layout (1 January 2027)
+
+- Diana's laptop is 1280x720 in CSS pixels (about 1280x620 inside the browser). Check every screen at 1280x620, 1024x640, 390x760 and 1900x1000, with scrollbars showing.
+- All sizes come from `--k` (boxes and spacing) and `--f` (type) in `components/flows/flows.css`. Write new sizes as `calc(Npx*var(--k))` or `calc(Npx*var(--f))`, never as plain large pixels.
+- The Ads menu is Today, Clients, then the Results, Create and Manage dropdowns. On phones they open as a sheet from the bottom. This replaced the side list.
+- "Promote a post" is `components/ads/promote.tsx`. Campaigns are created switched off.
+- The Instagram builder opens on the client picked in the side menu, then the last account used, then one that already has a live automation.

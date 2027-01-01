@@ -68,7 +68,7 @@ export default function DashboardShell({
         {/* overflow-x-hidden: enabling vertical scrolling makes the browser
             allow horizontal scrolling too, which lets a wide child drag the
             whole page sideways on a phone. */}
-        <main className="relative flex-1 overflow-y-auto overflow-x-hidden" style={wide ? { background: "#F2F2F2" } : undefined}>
+        <main className={`relative flex-1 overflow-y-auto overflow-x-hidden${builder ? " min-[960px]:overflow-hidden" : ""}`} style={wide ? { background: "#F2F2F2" } : undefined}>
           {builder ? children : (
             <div className={`mx-auto px-4 pb-24 pt-5 sm:pt-6 lg:px-8 lg:pb-8 ${wide ? "max-w-[1720px]" : collapsed ? "max-w-[1560px]" : "max-w-7xl"}`}>
               <SectionTabs />

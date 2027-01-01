@@ -167,3 +167,8 @@ html:has(.bliz-shell), html:has(.bliz-shell) body { height: 100%; overflow: hidd
     print-color-adjust: exact;
   }
 }
+
+/* Quiet scrollbars, so Windows does not stack thick grey bars beside each other. */
+.bliz-shell, .bliz-shell * { scrollbar-width: thin; scrollbar-color: #C9C9C9 transparent; }
+.bliz-shell nav { scrollbar-width: none; }
+.bliz-shell .fx-stage, .bliz-shell .fx-ezp.dark { scrollbar-color: #4A4A4A transparent; }
