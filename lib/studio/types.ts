@@ -214,6 +214,9 @@ export function editorNotes(p: StudioPost, facts: string, others: string[] = [])
   return notes;
 }
 
+/** A story about a real job needs a real job behind it. Said to the team, never to the AI. */
+export const needsProof = (p: StudioPost) => /customer story|before and after/i.test(p.pillar ?? "");
+
 /** Shares of a plan by what each post is for, as whole percentages. */
 export function mixOf(posts: StudioPost[]): { id: Stage; name: string; count: number; pct: number }[] {
   const known = posts.filter((p) => p.stage);

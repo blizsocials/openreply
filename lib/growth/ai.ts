@@ -12,8 +12,9 @@ export const aiReady = () => !!process.env.GEMINI_API_KEY;
 const HOUSE_STYLE = `You write for Blizsocials, a social media agency in Lagos, Nigeria, run by its Creative Director, Diana.
 Rules: warm, human, never corporate or robotic. No em dashes or en dashes. Nigerian English is fine where natural. Never invent facts, prices, quotes or results. Keep it concise.`;
 
-export async function generate(prompt: string, opts: { temperature?: number; json?: boolean; fast?: boolean; bulk?: boolean; timeoutMs?: number; deadlineMs?: number } = {}) {
+export async function generate(prompt: string, opts: { temperature?: number; json?: boolean; fast?: boolean; bulk?: boolean; web?: boolean; timeoutMs?: number; deadlineMs?: number } = {}) {
   // deadlineMs caps all attempts together, so a request never outlives the server limit.
+  // web lets Gemini look things up on Google. It cannot be combined with JSON mode, so the caller reads the JSON out of the text.
   const started = Date.now();
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("The AI assistant needs a free Gemini key. Create one at aistudio.google.com/apikey and add it in Vercel as GEMINI_API_KEY.");
@@ -46,7 +47,8 @@ export async function generate(prompt: string, opts: { temperature?: number; jso
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: HOUSE_STYLE }] },
       contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: { temperature: opts.temperature ?? 0.8, ...(opts.json ? { responseMimeType: "application/json" } : {}) },
+      ...(opts.web ? { tools: [{ google_search: {} }] } : {}),
+      generationConfig: { temperature: opts.temperature ?? 0.8, ...(opts.json && !opts.web ? { responseMimeType: "application/json" } : {}) },
     }),
   });
   }

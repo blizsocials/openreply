@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { editorNotes, lagosToday, STAGES, withoutHook, type Live, type StudioPost } from "@/lib/studio/types";
+import { editorNotes, lagosToday, needsProof, STAGES, withoutHook, type Live, type StudioPost } from "@/lib/studio/types";
 import { Beats, scriptText } from "./beats";
 import { Btn, clock, copyText, day, field, Grow, Icon, short, Spin } from "./kit";
 
@@ -25,7 +25,7 @@ export function PostPanel({ post, index, live, feedback, facts, locked, busy, on
   const save = async (ch: Partial<StudioPost>) => { setSaved("saving"); const ok = await onSave(index, ch); setSaved(ok ? "saved" : ""); if (timer.current) clearTimeout(timer.current); timer.current = setTimeout(() => setSaved(""), 1800); };
   const done = (k: "hook" | "caption" | "visual") => { if (d[k].trim() !== (k === "caption" ? withoutHook(post.caption ?? "", post.hook ?? "") : post[k] ?? "").trim() && (k !== "hook" || d[k].trim())) void save({ [k]: d[k] }); };
   const copy = async (k: string, t: string) => { if (await copyText(t)) { setCopied(k); setTimeout(() => setCopied(""), 1500); } };
-  const writing = busy === `w:${index}`, scripting = busy === `s:${index}`, reel = /reel|video/i.test(post.format ?? ""), gone = !!live, notes = post.written !== false && !gone ? editorNotes({ ...post, hook: d.hook, caption: d.caption }, facts) : [];
+  const writing = busy === `w:${index}`, scripting = busy === `s:${index}`, reel = /reel|video/i.test(post.format ?? ""), gone = !!live, notes = post.written !== false && !gone ? [...(needsProof(post) ? ["This tells a customer's story. Ask the client for a real one and change the details to match before it goes out."] : []), ...editorNotes({ ...post, hook: d.hook, caption: d.caption }, facts)] : [];
   const others = (post.hooks ?? []).filter((h) => h && h !== d.hook);
 
   return <div className="flex h-full min-h-0 flex-col bg-white">

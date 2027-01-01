@@ -104,17 +104,33 @@ export async function POST(req: NextRequest) {
     if (action === "find") {
       // The AI only suggests names. Nobody is shown until Instagram confirms the account exists and is active.
       const have = new Set((await prisma.competitor.findMany({ where: { workspaceId: ws, instagramAccountId: client }, select: { username: true } })).map((c) => c.username));
-      const raw = await generate(`Name the Instagram accounts that compete with this business for the same customers, or do the same work so well that it should learn from them: ${about}
-Prefer businesses in Nigeria, then Africa, then the best in the world at this. Give their exact Instagram usernames as you know them. Leave out celebrities, news pages and the business itself.
-Reply with JSON only: {"accounts":[{"username":string,"why": one short plain sentence}]} with 14 accounts, closest first.`, { json: true, temperature: 0.4, timeoutMs: 30_000, deadlineMs: 40_000 });
-      let named: { username?: string; why?: string }[] = [];
-      try { named = (JSON.parse(raw) as { accounts?: typeof named }).accounts ?? []; } catch { return bad("The answer came back unreadable. Try again."); }
-      const tries = [...new Map(named.map((n) => [handle(n.username), n])).entries()].filter(([u]) => /^[a-z0-9._]{2,30}$/.test(u) && u !== acc.username.toLowerCase() && !have.has(u)).slice(0, 14);
-      const real = (await Promise.all(tries.map(async ([u, n]) => {
+      const prompt = `Find the businesses on Instagram that compete with this one for the same customers: ${about}
+Same kind of work first, in the same city, then elsewhere in Nigeria, then one or two of the best in the world at it. Leave out celebrities, news pages, directories and the business itself. An account from a different trade is a wrong answer, however good it is.
+Reply with JSON only: {"accounts":[{"name":string,"usernames":[string],"why": one short plain sentence}]} with 12 businesses, closest first. usernames: their exact Instagram username if you can find it, otherwise up to 3 that they most likely use.`;
+      type Named = { name?: string; usernames?: string[]; username?: string; why?: string };
+      const read = (t: string): Named[] => { try { return (JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)) as { accounts?: Named[] }).accounts ?? []; } catch { return []; } };
+      // Looking it up on Google gives real usernames. When that is not available, what the AI already knows still helps.
+      let named = read(await generate(prompt, { web: true, fast: true, temperature: 0.3, timeoutMs: 22_000, deadlineMs: 24_000 }).catch(() => ""));
+      if (!named.length) named = read(await generate(prompt, { json: true, temperature: 0.4, timeoutMs: 20_000, deadlineMs: 22_000 }));
+      if (!named.length) return bad("The answer came back unreadable. Try again.");
+      const tries = [...new Map(named.flatMap((n) => [...(Array.isArray(n.usernames) ? n.usernames : []), n.username].filter(Boolean).slice(0, 3).map((u) => [handle(u), n] as const))).entries()].filter(([u]) => /^[a-z0-9._]{2,30}$/.test(u) && u !== acc.username.toLowerCase() && !have.has(u)).slice(0, 30);
+      const exist = (await Promise.all(tries.map(async ([u, n]) => {
         const bd = await lookup(ws, u, { prefer: client, posts: 12 }).catch(() => null), media = bd?.media?.data ?? [];
-        if (!bd || (bd.followers_count ?? 0) < 300 || !media[0] || Date.now() - Date.parse(media[0].timestamp) > 45 * 86_400_000) return null;
+        if (!bd || (bd.followers_count ?? 0) < 200 || !media[0] || Date.now() - Date.parse(media[0].timestamp) > 60 * 86_400_000) return null;
         return { username: bd.username, name: bd.name ?? "", picture: bd.profile_picture_url ?? null, followers: bd.followers_count ?? 0, likes: Math.round(median(media.map((m) => m.like_count ?? 0))), bio: (bd.biography ?? "").slice(0, 160), why: cleanText(n.why, 160) };
       }))).filter((x) => x !== null);
+      // A guessed username can belong to somebody else entirely, so each real bio is read before anybody is suggested.
+      let real = exist;
+      if (exist.length) {
+        try {
+          const kept = JSON.parse(await generate(`Our client: ${about.slice(0, 900)}
+These Instagram accounts exist:
+${exist.map((x) => `${x.username} | ${x.name} | ${x.bio.replace(/\s+/g, " ")}`).join("\n")}
+Keep only the ones whose own bio shows they do the same kind of work as our client. Be strict.
+Reply with JSON only: {"keep":[{"username":string,"why":string}]} where why is one short sentence, using only the bio, on what they share with our client.`, { json: true, fast: true, temperature: 0.1, timeoutMs: 10_000, deadlineMs: 12_000 })) as { keep?: { username?: string; why?: string }[] };
+          if (Array.isArray(kept.keep)) real = kept.keep.flatMap((k) => { const x = exist.find((e) => e.username.toLowerCase() === handle(k.username)); return x ? [{ ...x, why: cleanText(k.why, 160) || x.why }] : []; });
+        } catch { /* the list stands as Instagram confirmed it */ }
+      }
       return ok({ found: real.slice(0, 8), checked: tries.length });
     }
 

@@ -26,6 +26,9 @@ interface SidebarProps {
   onToggleCollapsed?: () => void;
 }
 
+/** On a short screen the page you are on must not sit below the fold of the menu. */
+const keepInView = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nearest" });
+
 export default function Sidebar({
   isOpen,
   onClose,
@@ -181,6 +184,7 @@ export default function Sidebar({
                       onBlur={hideTip}
                       aria-label={collapsed ? section.label : undefined}
                       aria-current={isActive ? "page" : undefined}
+                      ref={isActive ? keepInView : undefined}
                       className={`flex h-9 items-center gap-2.5 rounded-lg px-3 text-[13.5px] ${collapsed ? "lg:h-10 lg:justify-center lg:px-0" : ""} ${isActive ? "font-semibold text-[#0E0E0E]" : "font-medium text-[#D0D0D0] hover:bg-white/10 hover:text-white"}`}
                       style={isActive ? { background: "#FFD701" } : undefined}
                     >
