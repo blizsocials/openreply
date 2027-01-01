@@ -84,7 +84,7 @@ export async function youtubeAccessToken(connectionId: string): Promise<string> 
 export type YoutubePrivacy = "public" | "unlisted" | "private";
 
 /** Uploads a video URL to YouTube with a resumable upload, at the chosen visibility. Returns the video id. */
-export async function uploadToYoutube(connectionId: string, videoUrl: string, caption: string, privacy: YoutubePrivacy = "public", titleOverride?: string | null): Promise<string> {
+export async function uploadToYoutube(connectionId: string, videoUrl: string, caption: string, privacy: YoutubePrivacy = "public", titleOverride?: string | null, beforePublic: (ref?: string) => Promise<void> = async () => {}): Promise<string> {
   const token = await youtubeAccessToken(connectionId);
   const source = await openVideo(videoUrl);
   if (!source.ok || !source.body) throw new Error("Could not read the video file");
@@ -110,6 +110,7 @@ export async function uploadToYoutube(connectionId: string, videoUrl: string, ca
   if (!uploadUrl) throw new Error("YouTube did not return an upload address");
 
   // Stream from storage to YouTube so large videos never sit in memory.
+  await beforePublic();
   const put = await fetch(uploadUrl, {
     method: "PUT",
     headers: {

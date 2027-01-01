@@ -169,3 +169,12 @@ Speed: `getAllUserMedia` takes `since` and stops paging once posts are older. Re
 - To clear Mercy: her account is skipped for keyword DMs. If a follow-first automation is ever used on her page, teach her to ignore the button's words first.
 
 **Schedule side panel and black Create post button** are Diana's choice: keep both.
+
+
+## Publishing never twice (1 Jan 2027)
+- `lib/publishing/send-once.ts`: just before the one call that makes a post public, a note is saved in `externalPostIds` under `~<key>`. If the answer is lost, the next try looks on the platform first (Instagram and Threads say for certain by container; Facebook by words). Found: recorded. Not there: sent. Cannot tell: the post is FAILED and Schedule asks "Is it on LinkedIn?" with Yes / No, for that platform only.
+- A plain refusal, or a fault before the post was public, still retries by itself. Do NOT hold every error for a person: posts would be missed.
+- Every platform is tried on its own; one being down never stops the others.
+- The look-back for an existing post starts at the post's `createdAt`, never `scheduledAt`, which moves on each Retry.
+- New platform: call `beforePublic()` right before the public call, and give a `look` if the platform can answer.
+- Tests: `send-once.test.ts`, `publish-never-twice.test.ts`.

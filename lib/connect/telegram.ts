@@ -46,8 +46,9 @@ export async function telegramToken(connectionId: string): Promise<string> {
 }
 
 /** Post words, or words with one or more images, to the channel or group. Returns the message id. */
-export async function telegramPublish(token: string, chatId: string, text: string, imageUrls: string[] = []): Promise<string> {
+export async function telegramPublish(token: string, chatId: string, text: string, imageUrls: string[] = [], beforePublic: (ref?: string) => Promise<void> = async () => {}): Promise<string> {
   const chat_id = Number(chatId);
+  await beforePublic();
   if (imageUrls.length === 0) {
     const m = await telegramCall<{ message_id: number }>(token, "sendMessage", { chat_id, text: text.slice(0, 4096), disable_web_page_preview: false });
     return String(m.message_id);

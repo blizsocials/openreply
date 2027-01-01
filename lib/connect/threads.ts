@@ -121,7 +121,7 @@ async function waitUntilReady(containerId: string, token: string) {
  * Publishes a post on the connected Threads profile: text alone, one image,
  * up to 20 images as a carousel, or a video. Returns the Threads media id.
  */
-export async function postToThreads(connectionId: string, text: string, media: { images: string[]; video: string | null }): Promise<string> {
+export async function postToThreads(connectionId: string, text: string, media: { images: string[]; video: string | null }, beforePublic: (ref?: string) => Promise<void> = async () => {}): Promise<string> {
   const token = await threadsAccessToken(connectionId);
   const caption = text.slice(0, 500);
   let creation: string;
@@ -144,6 +144,7 @@ export async function postToThreads(connectionId: string, text: string, media: {
     creation = (await post<{ id: string }>("/me/threads", token, { media_type: "TEXT", text: caption })).id;
     await waitUntilReady(creation, token);
   }
+  await beforePublic(creation);
   const done = await post<{ id: string }>("/me/threads_publish", token, { creation_id: creation });
   return done.id;
 }
@@ -220,3 +221,13 @@ export async function threadsInsights(connectionId: string, since: string, until
   };
 }
 
+/** After a lost answer: did this container go out? Its id or "confirmed" if so, null if not, undefined if Threads will not say. */
+export async function findOnThreads(connectionId: string, container: string, text: string): Promise<string | null | undefined> {
+  const token = await threadsAccessToken(connectionId);
+  const ask = async <T>(path: string, fields: string) => { const url = new URL(`${GRAPH}/v1.0/${path}`); url.searchParams.set("fields", fields); url.searchParams.set("access_token", token); return read<T>(await fetch(url)); };
+  const { status } = await ask<{ status?: string }>(container, "status");
+  if (status === "FINISHED" || status === "ERROR" || status === "EXPIRED") return null;
+  if (status !== "PUBLISHED") return undefined;
+  const recent = await ask<{ data?: { id: string; text?: string }[] }>("me/threads", "id,text").catch(() => ({ data: [] }));
+  return (recent.data ?? []).find((t) => (t.text ?? "").trim() === text.slice(0, 500).trim())?.id ?? "confirmed";
+}

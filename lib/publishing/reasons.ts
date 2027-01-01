@@ -1,6 +1,8 @@
 /** Turns platform error text into a next step a team member can act on. */
 export function plainReason(raw: string | null): string {
   const m = (raw ?? "").toLowerCase();
+  const unsure = [...(raw ?? "").matchAll(/Could not confirm ([^.]+)\./g)].map((x) => x[1]);
+  if (unsure.length) return `The connection dropped while sending to ${unsure.join(" and ")}, so we cannot tell if it went out. Open it and look.${m.replace(/could not confirm [^.]+\.[^.]+\./g, "").trim() ? " Another platform also had a problem." : ""}`;
   if (/190|session has been invalidated|expired|reconnect|no longer connected/.test(m))
     return "The account's login has expired. Reconnect it on the Clients page, then press Retry.";
   if (/rate|limit|too many|50 posts/.test(m)) return "The platform's posting limit was reached. Retry in an hour.";

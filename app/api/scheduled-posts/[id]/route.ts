@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCurrentWorkspaceId } from "@/lib/auth";
 import { prisma } from "@/lib/db/client";
 import { checkPost, postSchema } from "@/lib/schedule/post-input";
+import { CONFIRMED, noteKey, unsureKeys, type Ids } from "@/lib/publishing/send-once";
 import { cleanSettings, type PlatformSettings } from "@/lib/schedule/platform-settings";
 
 export const runtime = "nodejs";
@@ -47,14 +48,25 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 }
 
 // Retry a failed post now. Platforms that already went out are skipped.
-export async function POST(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+// { live: { key: boolean } } carries a person's answer for a platform we could
+// not confirm: true means it is there, false means it is not, so send it.
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const workspaceId = await getCurrentWorkspaceId();
   if (!workspaceId) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
   const { id } = await params;
+  const answers = ((await request.json().catch(() => null)) as { live?: Record<string, boolean> } | null)?.live ?? {};
+  const now = await prisma.scheduledPost.findFirst({ where: { id, workspaceId, status: "FAILED" }, select: { externalPostIds: true, updatedAt: true } });
+  if (!now) return NextResponse.json({ success: false, error: "Only failed posts can be retried" }, { status: 409 });
+  const ids = { ...((now.externalPostIds as Ids | null) ?? {}) };
+  for (const key of unsureKeys(ids)) {
+    if (typeof answers[key] !== "boolean") continue;
+    delete ids[noteKey(key)];
+    if (answers[key]) ids[key] = CONFIRMED;
+  }
   const retried = await prisma.scheduledPost.updateMany({
-    where: { id, workspaceId, status: "FAILED" },
+    where: { id, workspaceId, status: "FAILED", updatedAt: now.updatedAt },
     // attempts back to 1 (not 0) keeps the duplicate check on for Instagram.
-    data: { status: "SCHEDULED", attempts: 1, scheduledAt: new Date(), errorMessage: null },
+    data: { status: "SCHEDULED", attempts: 1, scheduledAt: new Date(), errorMessage: null, externalPostIds: ids },
   });
   if (!retried.count) return NextResponse.json({ success: false, error: "Only failed posts can be retried" }, { status: 409 });
   return NextResponse.json({ success: true });

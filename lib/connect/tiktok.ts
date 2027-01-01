@@ -133,7 +133,7 @@ export function tiktokSettingsProblem(s: TiktokSettings | null | undefined): str
 }
 
 /** Uploads a video (public URL) to a client's TikTok with the settings the team chose. Returns the publish id. */
-export async function postToTiktok(connectionId: string, videoUrl: string, caption: string, settings: TiktokSettings | null): Promise<string> {
+export async function postToTiktok(connectionId: string, videoUrl: string, caption: string, settings: TiktokSettings | null, beforePublic: (ref?: string) => Promise<void> = async () => {}): Promise<string> {
   const token = await tiktokAccessToken(connectionId);
   const problem = tiktokSettingsProblem(settings);
   if (problem || !settings) throw new Error(`TikTok: ${problem}`);
@@ -167,6 +167,7 @@ export async function postToTiktok(connectionId: string, videoUrl: string, capti
   for (let i = 0; i < total; i++) {
     const start = i * chunkSize;
     const end = i === total - 1 ? size : start + chunkSize;
+    if (i === total - 1) await beforePublic();
     const res = await fetch(init.upload_url, {
       method: "PUT",
       headers: { "Content-Type": "video/mp4", "Content-Range": `bytes ${start}-${end - 1}/${size}`, "Content-Length": String(end - start) },

@@ -226,7 +226,7 @@ export type NewPin = {
 };
 
 /** Creates a Pin (image, carousel of 2 to 5, or video) and returns its id. */
-export async function createPin(connectionId: string, pin: NewPin): Promise<string> {
+export async function createPin(connectionId: string, pin: NewPin, beforePublic: (ref?: string) => Promise<void> = async () => {}): Promise<string> {
   const token = await pinterestAccessToken(connectionId);
   let media_source: Record<string, unknown>;
   if (pin.videoUrl) {
@@ -240,6 +240,7 @@ export async function createPin(connectionId: string, pin: NewPin): Promise<stri
   } else {
     throw new Error("Pinterest needs an image or a video");
   }
+  await beforePublic();
   const created = await pinterestPost<{ id: string }>("/pins", token, {
     board_id: pin.boardId,
     description: pin.description.slice(0, 500),

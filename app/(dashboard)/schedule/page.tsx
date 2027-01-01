@@ -1,5 +1,6 @@
 "use client";
 
+import { unsureKeys } from "@/lib/publishing/send-once";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { onClientChange, readClient, writeClient } from "@/lib/client-selection";
 import { PlatformIcon } from "@/components/platform-icon";
@@ -311,8 +312,8 @@ export default function SchedulePage() {
     say(on ? `${client?.label} can now see their feed in their portal` : `${client?.label}'s portal no longer shows the feed`);
   }
 
-  async function retry(p: Post) {
-    const res = await fetch(`/api/scheduled-posts/${p.id}`, { method: "POST" });
+  async function retry(p: Post, live: Record<string, boolean> = {}) {
+    const res = await fetch(`/api/scheduled-posts/${p.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ live }) });
     setSheet(null);
     say(res.ok ? "Trying again now" : "Could not retry. Open the post to fix it.");
     loadPosts();
@@ -610,7 +611,7 @@ export default function SchedulePage() {
           onEdit={() => { setComposer({ post: sheet }); setSheet(null); }}
           onDuplicate={() => { setComposer({ copy: { ...sheet, status: "DRAFT" } }); setSheet(null); }}
           onMove={async (at) => { await patchTime(sheet, at); setSheet(null); }}
-          onRetry={() => retry(sheet)}
+          onRetry={(live) => retry(sheet, live)}
           onDelete={() => remove(sheet)}
           onStopRepeat={() => stopRepeat(sheet)}
         />
@@ -701,7 +702,7 @@ function Queue({ posts, channelOf, whoOf, showWho, onOpen, onRetry }: { posts: P
           </span>
         </button>
         {retry ? (
-          <button type="button" onClick={() => onRetry(p)} className="h-10 shrink-0 rounded-xl bg-[#0E0E0E] px-3.5 text-[12.5px] font-bold text-[#FFD701]">Retry</button>
+          <button type="button" onClick={() => (unsureKeys(p.externalPostIds).length ? onOpen(p) : onRetry(p))} className="h-10 shrink-0 rounded-xl bg-[#0E0E0E] px-3.5 text-[12.5px] font-bold text-[#FFD701]">{unsureKeys(p.externalPostIds).length ? "Check" : "Retry"}</button>
         ) : links[0] ? (
           <a href={links[0].href} target="_blank" rel="noopener noreferrer" className="hidden h-9 shrink-0 items-center rounded-xl border border-[#E6E6E6] px-3 text-[12px] font-bold sm:flex">View ↗</a>
         ) : (

@@ -182,7 +182,7 @@ export async function linkedinUploadVideo(token: string, pageId: string, videoUr
   throw new Error("LinkedIn is still processing the video. It will be retried.");
 }
 
-export async function linkedinPublish(token: string, pageId: string, text: string, opts: { link?: string; imageUrls?: string[]; videoUrl?: string | null; title?: string } = {}): Promise<string> {
+export async function linkedinPublish(token: string, pageId: string, text: string, opts: { link?: string; imageUrls?: string[]; videoUrl?: string | null; title?: string } = {}, beforePublic: (ref?: string) => Promise<void> = async () => {}): Promise<string> {
   const body: Record<string, unknown> = {
     author: `urn:li:organization:${pageId}`,
     commentary: text,
@@ -203,6 +203,7 @@ export async function linkedinPublish(token: string, pageId: string, text: strin
   } else if (opts.link) {
     body.content = { article: { source: opts.link, title: text.slice(0, 200) } };
   }
+  await beforePublic();
   const res = await liFetch(`${REST}/posts`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
