@@ -1,3 +1,4 @@
+import { searchesFor } from "@/lib/studio/searches";
 import { onceADay } from "@/lib/growth/once";
 import { prisma } from "@/lib/db/client";
 import { generate, generateFromYoutube } from "@/lib/growth/ai";
@@ -176,8 +177,8 @@ const MIN_MULTIPLE = 3;
 
 /** YouTube Shorts in the client's niche that did 3x or more their channel's usual views. */
 export async function collectYoutube(ws: string, account: string): Promise<{ added: number; note?: string }> {
-  const s = await getSettings(ws, account);
-  const terms = [s.niche, ...s.keywords].map((t) => t.trim()).filter(Boolean).slice(0, 3);
+  const [s, acc] = await Promise.all([getSettings(ws, account), prisma.instagramAccount.findUnique({ where: { id: account }, select: { username: true } })]);
+  const terms = searchesFor(acc?.username) ?? [s.niche, ...s.keywords].map((t) => t.trim()).filter(Boolean).slice(0, 3);
   if (!terms.length) return { added: 0, note: "Add the client's niche and a few keywords first." };
   return collectYoutubeTerms(ws, account, terms, s.region || "NG", s.niche);
 }

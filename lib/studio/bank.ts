@@ -21,23 +21,29 @@ export type BankView = {
   score: { posts: number; beat: number; usual: number; best: { said: string; url: string; reach: number; times: number } | null };
 };
 
-/** Fields close enough to a brand that its people would recognise the examples. */
-const NEAR: Record<string, string[]> = {
-  ezeelogistics: ["logistics", "logistics and delivery in lagos", "diy", "realestate"],
-  blizsocials: ["social media marketing for small businesses", "marketing", "business", "ai"],
-  brandwithgrace_ese: ["personal brand: social media strategy, canva and ai tools", "marketing", "ai", "faith", "careers"],
-  schoolhub_africa: ["school management and education in africa", "education", "parenting"],
-  lumibusiness: ["business", "money", "food and grocery delivery in lagos"],
-  nigerianhealthcareawards: ["healthcare in nigeria", "health", "careers"],
-  infoblizmedia: ["nigerian entertainment and news media", "entertainment", "comedy"],
-  trivogames: ["trivia and quiz games", "gaming", "comedy", "relationships"],
+/**
+ * What a brand's own customers would recognise, read from the words of the
+ * video. The folder a video was collected under is not enough: "DIY" once put
+ * an alphabet song beside a moving company.
+ */
+const MARKETING = /\b(market(ing|er)\w*|brand\w*|social media|instagram|tiktok|content|reels?|hooks?|algorithm|viral|followers?|engagement|clients?|customers?|sales|sell(ing)?|ads?|advert\w*|campaign|business(es)?|agency|post(s|ing)?|canva|caption|audience|strategy|chatgpt|website)\b/i;
+const WORLD: Record<string, RegExp> = {
+  ezeelogistics: /\b(mov(e|ed|ing) (house|home|out|in|into|day)|movers?|moving|packing|pack(ed|s)? (up|your|my|a)|carton|cardboard|truck|van|deliver(y|ies|ed|ing)?|courier|dispatch|logistics|shipping|shipment|parcel|cargo|container|warehouse|freight|fedex|dhl|landlord|tenant|apartment|new (house|home)|buying a (house|home)|rent(al)?|organi[sz](e|ed|er|ers|ing)|declutter\w*|furniture|fridge|sofa|wardrobe|storage)\b/i,
+  blizsocials: MARKETING, brandwithgrace_ese: MARKETING,
+  schoolhub_africa: /\b(school\w*|teachers?|students?|pupils?|class(room|es)?|principal|education|exams?|lesson\w*|homework|parents?|kids|child(ren)?|learn\w*|stud(y|ying)|math\w*|reading|fees)\b/i,
+  lumibusiness: /\b(business\w*|customers?|shops?|stores?|sell\w*|sales?|sold|profit|pric(e|es|ing)|cash|money|payments?|pos|invoice|inventory|stock|restaurant|entrepreneur|owner|startup|supermarket|receipt|side hustle)\b/i,
+  nigerianhealthcareawards: /\b(health\w*|doctors?|nurses?|hospital|patients?|medic\w*|clinic\w*|surg\w*|pharmac\w*|disease|symptoms?|cancer|diabetes|malaria|blood|heart|award\w*|vaccine|midwife|dentist|treat(ment|ed))\b/i,
+  infoblizmedia: /\b(nollywood|nigeria\w*|lagos|naija|celebrit\w*|actors?|actress\w*|movies?|films?|singer|album|news|davido|wizkid|burna|tems|ayra|tiwa|rema|funke|interviews?|netflix|skit|afrobeats?|red carpet)\b/i,
+  trivogames: /\b(quiz\w*|trivia|guess\w*|riddles?|puzzles?|facts?|answers?|iq|challenge|game night|board games?|card games?|friends|can you)\b/i,
 };
+/** For a client added later: the words of its own niche. */
+const worldOf = (username: string, s: { niche: string; keywords: string[] }) => WORLD[username] ?? (() => { const w = [...new Set([s.niche, ...s.keywords].join(" ").toLowerCase().match(/[\p{L}]{5,}/gu) ?? [])].filter((x) => !["nigeria", "lagos", "africa", "business", "about"].includes(x)); return w.length ? new RegExp(`\\b(${w.join("|")})`, "i") : null; })();
 
 /** Shop adverts and films ride on budgets, not openings, and hashtags are not words. */
 const PAID = /tech tips from|best buy|cvs|official (trailer|video|audio)|\bepisode \d|\bep\.? ?\d|full movie|lyrics|#ad\b|sponsored/i;
 /** Real videos, but about places and exams our clients' customers do not know. */
-const FAR = /\bindia(n|s)?\b|hindi|\bupsc\b|\bdesi\b|bollywood|\bgk\b|half yearly|pakistan|₹|\d\/-|\bjee\b|\bneet\b|rourkela/i;
-export const tidySaid = (s: string) => s.replace(/#[\p{L}\p{N}_]+/gu, " ").replace(/\s*[|•]\s*[^|•]*$/u, "").replace(/\s+/g, " ").replace(/[\s,.:-]+$/u, "").trim();
+const FAR = /\bindia(n|s)?\b|hindi|\bupsc\b|\bdesi\b|bollywood|\bgk\b|half yearly|pakistan|₹|\d\/-|\bjee\b|\bneet\b|rourkela|kolkata|sabzi|vijaya|pyqs|minecraft|\bgta\b|silent hill/i;
+export const tidySaid = (s: string) => s.replace(/#[\p{L}\p{N}_]*|[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\uFE0F\u200D]/gu, " ").replace(/\s*[|•]\s*[^|•]*$/u, "").replace(/\s+/g, " ").replace(/[\s,.:-]+$/u, "").trim();
 export const goodExample = (said: string) => { const t = tidySaid(said), n = t.split(" ").length; return n >= 4 && n <= 26 && !PAID.test(said) && !FAR.test(said) && worthLearning(said); };
 export const videoId = (url: string) => /(?:youtube\.com\/(?:shorts\/|watch\?v=|embed\/)|youtu\.be\/)([\w-]{11})/.exec(url)?.[1] ?? null;
 /** Views a day since it came out: what people are watching now, not what was big last year. */
@@ -66,9 +72,9 @@ export async function bankView(ws: string, acc: { id: string; username: string }
       FROM growth.hook_proofs WHERE workspace_id=${ws} AND (instagram_account_id=${acc.id} OR instagram_account_id IS NULL) AND multiple >= 2 AND creator NOT LIKE '%(ours)' ORDER BY coalesce(published_at, created_at) DESC LIMIT 2500`,
     readMarks(ws, acc.id), resultsSummary(ws, acc.id).catch(() => null), getSettings(ws, acc.id),
   ]);
-  const near = new Set([...(NEAR[acc.username] ?? []), settings.niche.toLowerCase()].filter(Boolean)), now = Date.now();
+  const world = worldOf(acc.username, settings), now = Date.now();
   const all = rows.filter((r) => honest(r) && !FAR.test(`${r.creator} ${r.title}`) && goodExample(r.hook_text || r.title)).map((r): Proven & { rank: number } => {
-    const close = r.mine || near.has(r.niche.toLowerCase()), times = Math.min(50, Math.round(r.multiple * 10) / 10), age = r.published_at ? (now - r.published_at.getTime()) / 86_400_000 : 120;
+    const close = (r.mine && r.source === "instagram") || !!world?.test(`${r.title} ${r.hook_text}`), times = Math.min(50, Math.round(r.multiple * 10) / 10), age = r.published_at ? (now - r.published_at.getTime()) / 86_400_000 : 120;
     return {
       id: r.id, said: tidySaid(r.hook_text || r.title), screen: r.on_screen, shows: r.visual, why: r.mechanism, type: r.hook_type, field: r.niche, who: r.creator, url: r.url, from: r.source, times, views: r.value, at: r.published_at?.toISOString() ?? null,
       heard: r.analysed, near: close, hot: r.source === "instagram" ? 0 : heat(r.value, r.published_at, now), video: videoId(r.url),
@@ -76,8 +82,8 @@ export async function bankView(ws: string, acc: { id: string; username: string }
     };
   }).sort((a, b) => b.rank - a.rank);
   // One creator cannot fill the page.
-  const count = new Map<string, number>();
-  const spread = all.filter((p) => { const n = (count.get(p.who) ?? 0) + 1; count.set(p.who, n); return n <= 4; });
+  const count = new Map<string, number>(), lines = new Set<string>();
+  const spread = all.filter((p) => { const k = p.said.toLowerCase(); if (lines.has(k)) return false; lines.add(k); const n = (count.get(p.who) ?? 0) + 1; count.set(p.who, n); return n <= 4; });
   const picked = new Map([...spread.slice(0, 260), ...[...spread].sort((a, b) => b.hot - a.hot).slice(0, 60), ...all.filter((p) => marks.star.includes(p.id))].map((p) => [p.id, p]));
   const proven = [...picked.values()].map((p) => { const { rank, ...rest } = p; void rank; return rest; });
   const best = results?.top[0];
@@ -123,10 +129,16 @@ export function todaysThree(ready: Ready[], wins: Win[], day = lagosToday()): Re
   return out.slice(0, 3);
 }
 
-/** Hourly: watches two of the strongest videos nobody has watched yet, so the bank holds what was really said and why it worked. */
-export async function watchBank(): Promise<number> {
+/**
+ * Watches the strongest videos nobody has watched yet, so the bank holds what
+ * was really said and why it worked. Only in the early morning in Lagos, when
+ * the free AI allowance is about to reset and nobody on the team needs it.
+ */
+export async function watchBank(now = new Date()): Promise<number> {
+  const hour = (now.getUTCHours() + 1) % 24;
+  if (hour < 3 || hour > 7) return 0;
   const rows = await prisma.$queryRaw<{ id: string; ws: string; said: string; creator: string; value: number; baseline: number; source: string }[]>`SELECT id::text, workspace_id AS ws, title AS said, creator, value::float8 AS value, baseline::float8 AS baseline, source FROM growth.hook_proofs WHERE source='youtube' AND NOT analysed AND multiple >= 3 ORDER BY (instagram_account_id IS NOT NULL) DESC, published_at DESC NULLS LAST LIMIT 200`;
   let n = 0;
-  for (const r of rows.filter((x) => honest(x) && !FAR.test(`${x.creator} ${x.said}`) && goodExample(x.said)).slice(0, 2)) if (await analyseProof(r.ws, r.id).then(() => true).catch(() => false)) n++;
+  for (const r of rows.filter((x) => honest(x) && !FAR.test(`${x.creator} ${x.said}`) && goodExample(x.said)).slice(0, 4)) if (await analyseProof(r.ws, r.id).then(() => true).catch(() => false)) n++;
   return n;
 }

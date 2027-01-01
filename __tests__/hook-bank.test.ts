@@ -1,3 +1,4 @@
+import { searchesFor } from "@/lib/studio/searches";
 import { describe, expect, it } from "vitest";
 import { goodExample, heat, readyFor, tidySaid, todaysThree, videoId } from "@/lib/studio/bank";
 import { KINDS, LINES } from "@/lib/studio/ready-lines";
@@ -23,6 +24,7 @@ describe("what goes in the bank", () => {
   it("cleans hashtags and channel names off", () => expect(tidySaid("How a 50-Cent Juice Sold for $6 |#shorts #viral")).toBe("How a 50-Cent Juice Sold for $6"));
   it("reads the video and how fast it is moving", () => { expect(videoId("https://www.youtube.com/shorts/bVEVcdbK7Fc")).toBe("bVEVcdbK7Fc"); const now = Date.now(); expect(heat(100_000, new Date(now - 10 * 86_400_000), now)).toBe(10_000); expect(heat(1e9, new Date(now - 90 * 86_400_000), now)).toBe(0); });
 });
+describe("searches", () => { it("turn through a brand's own subjects, three a day", () => { const a = searchesFor("ezeelogistics", 1)!, b = searchesFor("ezeelogistics", 2)!; expect(new Set([...a, ...b]).size).toBe(6); expect(searchesFor("someone_new")).toBeNull(); expect(tidySaid("Magic ABC! 😃 #kids")).toBe("Magic ABC!"); }); });
 describe("today's three", () => {
   it("leads with what wins for them, changes tomorrow and never repeats a kind", () => {
     const wins = [{ type: "question", posts: 4, times: 4.6, verdict: "winning" }, { type: "callout", posts: 5, times: 0.6, verdict: "weak" }], r = readyFor("ezeelogistics");

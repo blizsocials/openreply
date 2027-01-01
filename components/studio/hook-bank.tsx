@@ -20,7 +20,7 @@ const kindOf = (id: string) => KINDS.find((k) => k.id === id);
 const stageOf = (s: Stage) => STAGES.find((x) => x.id === s)?.name ?? "";
 const winOf = (wins: Win[], id: string) => wins.find((w) => w.type === id && w.verdict !== "too few");
 const err = (e: unknown) => (e instanceof Error ? e.message : "That did not work. Try again.");
-const times = (n: number) => (n >= 50 ? "50x" : `${Math.round(n * 10) / 10}x`);
+const times = (n: number) => (n >= 50 ? "50x+" : `${Math.round(n * 10) / 10}x`);
 
 export function HookBank({ id, label, ...act }: { id: string; label: string; onPlan: (o: Opening) => Promise<void>; onScript: (o: Opening) => void }) {
   const { data, error, put } = useFast<BankView>(`/api/studio?client=${id}&view=bank`);
