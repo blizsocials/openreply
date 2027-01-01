@@ -612,9 +612,26 @@ export async function getConversations(
     return handleResponse<Page>(
       await metaFetch(url.toString(), {
         headers: { Authorization: `Bearer ${accessToken}` },
-        signal: AbortSignal.timeout(results.length || limit < 50 ? 12_000 : 14_000),
+        signal: AbortSignal.timeout(12_000),
       })
     );
+  }
+
+  // Some inboxes time out whenever the last message is asked for with the list.
+  // Take the names first, then the last words of the chats from the past day.
+  async function lightList(): Promise<InstagramConversation[]> {
+    const ask = async <T>(path: string, params: Record<string, string>, ms: number) => {
+      const url = new URL(`${instagramGraphBase()}/${path}`);
+      for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
+      return handleResponse<T>(await metaFetch(url.toString(), { headers: { Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(ms) }));
+    };
+    const list = (await ask<Page>(`${igUserId}/conversations`, { platform: "instagram", fields: "participants,updated_time", limit: "25" }, 9_000)).data ?? [];
+    const fresh = list.filter((c) => c.updated_time && Date.now() - Date.parse(c.updated_time) < 86_400_000).slice(0, 10);
+    await Promise.all(fresh.map(async (c) => {
+      const one = await ask<Pick<InstagramConversation, "messages">>(c.id, { fields: "messages.limit(1){message,from,created_time}" }, 5_000).catch(() => null);
+      if (one?.messages) c.messages = one.messages;
+    }));
+    return list;
   }
 
   // Also bound cursor traversal in case Meta repeats data with changing cursors.
@@ -630,7 +647,7 @@ export async function getConversations(
         // Busy accounts can be too slow for 50 at once. Show what has arrived, or ask for the newest ten.
         if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) {
           if (results.length) return results;
-          if (limit > 10) { limit = 10; continue; }
+          return lightList();
         }
         if (!(error instanceof MetaApiError) || error.code !== 1) throw error;
         if (limit > 1) {

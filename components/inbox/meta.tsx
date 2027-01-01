@@ -16,6 +16,8 @@ import { Ico, type Media, Lines, Nobody, Places, short, Who } from "@/components
 import { PlatformIcon } from "@/components/platform-icon";
 import { onClientChange, readClient, writeClient } from "@/lib/client-selection";
 
+/** Shown when Instagram gave the chat but not its last words. */
+const UNREAD_YET = "Open to read";
 const WINDOW_MS = 24 * 3_600_000;
 const EMOJIS = ["🙏", "❤️", "😊", "😂", "🔥", "👏", "🎉", "✨", "👍", "🤗", "💛", "📩"];
 type Platform = "ig" | "fb";
@@ -195,7 +197,7 @@ export default function MetaInbox() {
             key: `ig:${c.id}`, platform: "ig", kind: "dm", id: c.id,
             name: c.detailsUnavailable ? "Details unavailable" : `@${c.contact.username ?? "unknown"}`,
             contactId: c.contact.id, time: c.updatedTime,
-            preview: c.lastMessage ? c.lastMessage.text || "Sent a picture or post" : "No messages", fromMe: !!c.lastMessage?.fromMe,
+            preview: c.lastMessage ? c.lastMessage.text || "Sent a picture or post" : UNREAD_YET, fromMe: !!c.lastMessage?.fromMe,
           })))
         )
       ),
@@ -324,7 +326,7 @@ export default function MetaInbox() {
 
   const windowClosed = (t: Thread) => t.kind === "dm" && !t.fromMe && !!t.time && now - new Date(t.time).getTime() > WINDOW_MS;
   /** Theirs is the last word and we are still allowed to answer. */
-  const toAnswer = (t: Thread) => (t.kind === "comment" ? !t.replied : !t.fromMe && !!t.time && t.preview !== "No messages" && !windowClosed(t));
+  const toAnswer = (t: Thread) => (t.kind === "comment" ? !t.replied : !t.fromMe && !!t.time && t.preview !== "No messages" && t.preview !== UNREAD_YET && !windowClosed(t));
   const isNew = (t: Thread) => toAnswer(t) && (t.kind === "comment" || !seen[t.key] || (t.time ?? "") > seen[t.key]);
   const waitingTooLong = (t: Thread) => toAnswer(t) && !!t.time && now - Date.parse(t.time) > WAIT_ALERT_MS;
   const hoursOn = (t: Thread) => (t.time ? (WINDOW_MS - (now - Date.parse(t.time))) / 3_600_000 : 0);
