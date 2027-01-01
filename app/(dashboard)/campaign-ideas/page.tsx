@@ -21,7 +21,7 @@ type Item = { key?: string; id: string | null; campaign: Campaign; status: strin
 type Data = { month: string; label: string; picks: Item[]; ideas: Item[]; aiReady: boolean };
 
 const STATUS_LABEL: Record<string, string> = { suggested: "Idea", chosen: "In Content plans", running: "Running", done: "Done", dropped: "Dropped" };
-const STATUS_STYLE: Record<string, string> = { suggested: "bg-[#F1EFE8] text-[#444]", chosen: "bg-[#FFF6C2] text-[#5C4600]", running: "bg-[#E7F5EA] text-[#1F7A3A]", done: "bg-[#0E0E0E] text-white", dropped: "bg-[#FDECEA] text-[#B42318]" };
+const STATUS_STYLE: Record<string, string> = { suggested: "bg-[#EEEEEE] text-[#444]", chosen: "bg-[#FFF6C2] text-[#5C4600]", running: "bg-[#E7F5EA] text-[#1F7A3A]", done: "bg-[#0E0E0E] text-white", dropped: "bg-[#FDECEA] text-[#B42318]" };
 
 function monthsAhead(): { key: string; label: string }[] {
   const now = new Date(Date.now() + 3600_000);
@@ -70,7 +70,7 @@ export default function CampaignIdeasPage() {
             Month
             <div className="mt-1 flex gap-1.5" role="radiogroup" aria-label="Month">
               {months.map((m) => (
-                <button key={m.key} type="button" role="radio" aria-checked={month === m.key} onClick={() => setMonth(m.key)} className="min-h-[40px] rounded-full border px-3 text-sm font-semibold" style={month === m.key ? { background: "#0E0E0E", color: "#fff", borderColor: "#0E0E0E" } : { background: "#fff", borderColor: "#E2E0D8" }}>
+                <button key={m.key} type="button" role="radio" aria-checked={month === m.key} onClick={() => setMonth(m.key)} className="min-h-[40px] rounded-full border px-3 text-sm font-semibold" style={month === m.key ? { background: "#0E0E0E", color: "#fff", borderColor: "#0E0E0E" } : { background: "#fff", borderColor: "#E6E6E6" }}>
                   {m.label.split(" ")[0]}
                 </button>
               ))}
@@ -179,7 +179,7 @@ function CampaignCard({ it, label, busy, onPlan, onStatus, onRewards }: { it: It
                         <span className="grow font-semibold leading-snug">{p.hook}</span>
                       </button>
                       {post === pid && (
-                        <div className="space-y-2 bg-[#FAF9F5] px-3 pb-3 pt-1 text-[13px]">
+                        <div className="space-y-2 bg-[#FAFAFA] px-3 pb-3 pt-1 text-[13px]">
                           {p.caption && <p className="whitespace-pre-wrap">{p.caption}</p>}
                           {p.visual && <p><b>Shoot or design:</b> {p.visual}</p>}
                           {p.goal && <p><b>Goal:</b> {p.goal}</p>}

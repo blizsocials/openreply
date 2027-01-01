@@ -12,7 +12,7 @@ import { usePathname } from "next/navigation";
 
 const subtitles: Record<string, string> = {
   "/dashboard": "How every client is doing, in one place",
-  "/overview": "Followers, reach and posts for each client",
+  "/overview": "How every client is doing, in one place",
   "/whatsapp": "Chats and broadcasts for every client number",
   "/competitors": "Who is growing, posting and winning in each client's niche",
   "/growth-studio": "Brand voice, a week of content and what the audience is saying",
@@ -40,8 +40,8 @@ const plainTitles: Record<string, string> = {
   "/contacts": "Contacts",
   "/whatsapp": "WhatsApp",
   "/competitors": "Competitor watch",
-  "/growth-studio": "Growth Studio",
-  "/production": "Production Suite",
+  "/growth-studio": "Content studio",
+  "/production": "Content studio",
   "/portal": "What clients said",
   "/mercy": "Mercy",
   "/reports/monthly": "Monthly client results",
@@ -60,14 +60,14 @@ const plainTitles: Record<string, string> = {
   "/campaigns/instagram": "Instagram automations",
   "/automations": "Automations",
   "/automations/new": "New automation",
-  "/overview": "Metrics",
+  "/overview": "Results",
   "/clients": "Clients",
   "/schedule": "Schedule",
 };
 
 const pageTitles: Record<string, StaticMessageKey> = {
   "/dashboard": "Dashboard",
-  "/overview": "Overview",
+  "/overview": "Results",
   "/inbox": "Inbox",
   "/campaigns/import": "Import campaigns",
   "/campaigns": "Campaigns",

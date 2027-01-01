@@ -87,7 +87,7 @@ function Funnel({ t, money }: { t: Metrics; money: (v: number | null) => string 
         return (
           <div key={l} className="flex items-center gap-2 text-xs">
             <span className="w-28 shrink-0 sm:w-36">{l}</span>
-            <div className="h-5 flex-1 rounded bg-[#F4F2EC]"><div className="h-5 rounded" style={{ width: `${Math.max(1, Math.sqrt(v / max) * 100)}%`, background: i < 2 ? "#0E0E0E" : "#FFD701" }} /></div>
+            <div className="h-5 flex-1 rounded bg-[#F5F5F5]"><div className="h-5 rounded" style={{ width: `${Math.max(1, Math.sqrt(v / max) * 100)}%`, background: i < 2 ? "#0E0E0E" : "#FFD701" }} /></div>
             <span className="w-16 text-right font-semibold sm:w-20">{num(v)}</span>
             <span className="hidden w-24 text-right text-muted sm:inline">{prev && i > 1 ? `${((v / prev) * 100).toFixed(1)}% of above` : ""}</span>
             <span className="hidden w-24 text-right text-muted md:inline">{v && i > 1 ? `${money(t.spend / v)} each` : ""}</span>
@@ -119,7 +119,7 @@ function DrillTable({ p, money }: { p: Performance; money: (v: number | null) =>
     <div className="rounded-2xl border border-border bg-white">
       <div className="flex flex-wrap items-center gap-2 border-b border-border p-3">
         {(["campaigns", "adsets", "ads"] as const).map((l) => (
-          <button key={l} type="button" onClick={() => { setLevel(l); if (l === "campaigns") setFilter(null); }} className="h-8 rounded-lg px-3 text-xs font-semibold" style={level === l ? { background: "#0E0E0E", color: "#fff" } : { background: "#F4F2EC" }}>
+          <button key={l} type="button" onClick={() => { setLevel(l); if (l === "campaigns") setFilter(null); }} className="h-8 rounded-lg px-3 text-xs font-semibold" style={level === l ? { background: "#0E0E0E", color: "#fff" } : { background: "#F5F5F5" }}>
             {l === "campaigns" ? "Campaigns" : l === "adsets" ? "Ad sets" : "Ads"}
           </button>
         ))}
@@ -139,7 +139,7 @@ function DrillTable({ p, money }: { p: Performance; money: (v: number | null) =>
               <tr key={r.id} className="border-t border-border">
                 <td className="max-w-[300px] px-2 py-2">
                   <div className="flex items-center gap-2">
-                    {level === "ads" && (r.thumb ? <img src={r.thumb} alt="" className="h-10 w-10 shrink-0 rounded object-cover" /> : <span className="h-10 w-10 shrink-0 rounded bg-[#F4F2EC]" />)}
+                    {level === "ads" && (r.thumb ? <img src={r.thumb} alt="" className="h-10 w-10 shrink-0 rounded object-cover" /> : <span className="h-10 w-10 shrink-0 rounded bg-[#F5F5F5]" />)}
                     {level === "ads" ? (
                       <span className="truncate" title={r.name}>{r.name}<span className="block text-[11px] text-muted">{r.format}</span></span>
                     ) : (
@@ -178,7 +178,7 @@ function Breakdowns({ p, money }: { p: Performance; money: (v: number | null) =>
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-sm font-semibold">Who and where</p>
         {([["ageGender", "Age and gender"], ["placement", "Placement"], ["region", "State / region"], ["device", "Device"]] as const).map(([id, l]) => (
-          <button key={id} type="button" onClick={() => setK(id)} className="h-7 rounded-lg px-2.5 text-xs font-semibold" style={k === id ? { background: "#0E0E0E", color: "#fff" } : { background: "#F4F2EC" }}>{l}</button>
+          <button key={id} type="button" onClick={() => setK(id)} className="h-7 rounded-lg px-2.5 text-xs font-semibold" style={k === id ? { background: "#0E0E0E", color: "#fff" } : { background: "#F5F5F5" }}>{l}</button>
         ))}
       </div>
       {best && <p className="mt-2 rounded-lg bg-[#FFFBE3] p-2 text-xs"><b>Cheapest results:</b> {best.key} at {money(best.costPerResult)} each.</p>}
@@ -189,7 +189,7 @@ function Breakdowns({ p, money }: { p: Performance; money: (v: number | null) =>
             {rows.slice(0, 20).map((r) => (
               <tr key={r.key} className="border-t border-border">
                 <td className="py-1.5 pr-2">{r.key}</td>
-                <td><div className="h-2 rounded-full bg-[#F4F2EC]"><div className="h-2 rounded-full" style={{ width: `${(r.spend / max) * 100}%`, background: r === best ? "#16A34A" : "#FFD701" }} /></div></td>
+                <td><div className="h-2 rounded-full bg-[#F5F5F5]"><div className="h-2 rounded-full" style={{ width: `${(r.spend / max) * 100}%`, background: r === best ? "#16A34A" : "#FFD701" }} /></div></td>
                 <td className="text-right">{money(r.spend)}</td><td className="text-right">{num(r.results)}</td><td className="text-right font-semibold">{money(r.costPerResult)}</td><td className="text-right">{pct(r.ctr)}</td><td className="text-right">{money(r.cpm)}</td>
               </tr>
             ))}
@@ -317,7 +317,7 @@ export function PaidAdsReport({ from, to, prevFrom, prevTo, rangeLabel, accountI
 
           <div className="print:hidden">
             <button type="button" onClick={() => setShowGlossary((s) => !s)} className="text-xs font-semibold underline">{showGlossary ? "Hide" : "What do these numbers mean?"}</button>
-            {showGlossary && <dl className="mt-2 grid gap-2 rounded-xl bg-[#F4F2EC] p-3 text-xs sm:grid-cols-2">{Object.entries(GLOSSARY).map(([k, v]) => <div key={k}><dt className="font-semibold">{k}</dt><dd className="text-muted">{v}</dd></div>)}</dl>}
+            {showGlossary && <dl className="mt-2 grid gap-2 rounded-xl bg-[#F5F5F5] p-3 text-xs sm:grid-cols-2">{Object.entries(GLOSSARY).map(([k, v]) => <div key={k}><dt className="font-semibold">{k}</dt><dd className="text-muted">{v}</dd></div>)}</dl>}
           </div>
         </>
       )}

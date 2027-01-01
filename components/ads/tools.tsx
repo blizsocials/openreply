@@ -128,7 +128,7 @@ export function Overview({ account }: { account: string }) {
     <div className="space-y-3">
       <div className="flex flex-wrap gap-1">
         {[["7", "Last 7 days"], ["14", "Last 14 days"], ["30", "Last 30 days"], ["90", "Last 90 days"], ["last-month", "Last full month"]].map(([id, label]) => (
-          <button key={id} type="button" aria-pressed={selection.preset === id} onClick={() => preset(id)} className="min-h-11 rounded-lg border px-3 text-xs font-semibold" style={selection.preset === id ? { background: "#0E0E0E", color: "#fff", borderColor: "#0E0E0E" } : { borderColor: "#E8E6DF" }}>
+          <button key={id} type="button" aria-pressed={selection.preset === id} onClick={() => preset(id)} className="min-h-11 rounded-lg border px-3 text-xs font-semibold" style={selection.preset === id ? { background: "#0E0E0E", color: "#fff", borderColor: "#0E0E0E" } : { borderColor: "#E6E6E6" }}>
             {label}
           </button>
         ))}
@@ -424,7 +424,7 @@ export function Launch({ account }: { account: string }) {
           <button type="button" onClick={() => setShowCsv((v) => !v)} className="h-8 rounded-lg border border-border px-3 text-xs font-semibold">Import text from a spreadsheet (CSV)</button>
         </div>
         {showCsv && (
-          <div className="rounded-lg bg-[#F4F2EC] p-3 text-xs">
+          <div className="rounded-lg bg-[#F5F5F5] p-3 text-xs">
             <p>Columns: <code>file_name, ad_name, primary_text, headline, link, cta</code>. Each line is matched to the creative with the same file name.</p>
             <input type="file" accept=".csv,text/csv" className="mt-2" onChange={async (e) => { const f = e.target.files?.[0]; if (f) importCsv(await f.text()); }} />
           </div>
@@ -494,7 +494,7 @@ export function Scores({ account, currency }: { account: string; currency?: stri
           <p className="text-sm font-semibold">Which formats win in this account (last 90 days)</p>
           <div className="mt-2 grid gap-2 sm:grid-cols-3">
             {[...fmts.formats].sort((a, b) => (a.costPerResult ?? Infinity) - (b.costPerResult ?? Infinity)).map((f, i) => (
-              <div key={f.format} className="rounded-xl p-3" style={{ background: i === 0 ? "#F0FDF4" : "#F4F2EC" }}>
+              <div key={f.format} className="rounded-xl p-3" style={{ background: i === 0 ? "#F0FDF4" : "#F5F5F5" }}>
                 <p className="text-sm font-semibold">{i === 0 ? "" : ""}{f.format}</p>
                 <p className="text-xs text-muted">{f.ads} ads · {money(f.spend, currency)} spent · {f.results} {fmts.mainLabel.toLowerCase()}</p>
                 <p className="text-sm font-semibold">{f.costPerResult != null ? `${money(f.costPerResult, currency)} each` : "no results yet"}</p>
@@ -507,7 +507,7 @@ export function Scores({ account, currency }: { account: string; currency?: stri
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {data.map((c) => (
           <div key={c.id} className="overflow-hidden rounded-2xl border border-border bg-white">
-            <div className="relative aspect-square bg-[#F4F2EC]">
+            <div className="relative aspect-square bg-[#F5F5F5]">
               {c.thumb && <img src={c.thumb} alt="" className="h-full w-full object-cover" />}
               <span className="absolute bottom-2 left-2 rounded-md px-2 py-1 text-xs font-bold text-white" style={{ background: color(c.score) }}>SCORE {c.score}</span>
             </div>
@@ -633,7 +633,7 @@ export function Changes({ account }: { account: string }) {
   const max = Math.max(1, ...(data?.people ?? []).map((p) => p.count));
   return (
     <div className="space-y-3">
-      <div className="flex gap-1">{[7, 30].map((d) => <button key={d} type="button" onClick={() => setDays(d)} className="h-8 rounded-lg border px-3 text-xs font-semibold" style={days === d ? { background: "#0E0E0E", color: "#fff", borderColor: "#0E0E0E" } : { borderColor: "#E8E6DF" }}>Last {d} days</button>)}</div>
+      <div className="flex gap-1">{[7, 30].map((d) => <button key={d} type="button" onClick={() => setDays(d)} className="h-8 rounded-lg border px-3 text-xs font-semibold" style={days === d ? { background: "#0E0E0E", color: "#fff", borderColor: "#0E0E0E" } : { borderColor: "#E6E6E6" }}>Last {d} days</button>)}</div>
       {!data ? (
         <Msg error={error} />
       ) : (
@@ -652,7 +652,7 @@ export function Changes({ account }: { account: string }) {
           </div>
           <div className="overflow-x-auto rounded-2xl border border-border bg-white">
             <table className="w-full min-w-[560px] text-sm">
-              <thead className="bg-[#F4F2EC] text-left text-[11px] uppercase tracking-wide"><tr><th className="px-3 py-2">Who</th><th className="px-3 py-2">What changed</th><th className="px-3 py-2">On</th><th className="px-3 py-2">When</th><th className="px-3 py-2" title="Account cost per result for the 3 days before and the 3 days after the change">Cost per result after</th></tr></thead>
+              <thead className="bg-[#F5F5F5] text-left text-[11px] uppercase tracking-wide"><tr><th className="px-3 py-2">Who</th><th className="px-3 py-2">What changed</th><th className="px-3 py-2">On</th><th className="px-3 py-2">When</th><th className="px-3 py-2" title="Account cost per result for the 3 days before and the 3 days after the change">Cost per result after</th></tr></thead>
               <tbody>
                 {data.items.map((it, i) => (
                   <tr key={i} className="border-t border-border"><td className="px-3 py-2 font-medium">{it.who}</td><td className="px-3 py-2">{it.what}</td><td className="max-w-[220px] truncate px-3 py-2 text-muted">{it.on}</td><td className="whitespace-nowrap px-3 py-2 text-xs text-muted">{new Date(it.at).toLocaleString("en-NG", { timeZone: "Africa/Lagos", dateStyle: "medium", timeStyle: "short" })}</td><td className="whitespace-nowrap px-3 py-2 text-xs">{(() => { const im = impact(it.at); return im ? <span style={{ color: im.pct <= 0 ? "#15803D" : "#B91C1C" }} className="font-semibold">{im.pct <= 0 ? "▼" : "▲"} {Math.abs(im.pct)}% <span className="font-normal text-muted">({money(im.before, perf?.account.currency)} to {money(im.after, perf?.account.currency)})</span></span> : <span className="text-muted">too soon</span>; })()}</td></tr>

@@ -472,7 +472,7 @@ export default function CampaignsPage({ onAccountsLoaded }: { onAccountsLoaded?:
 
                 <div className="flex flex-wrap items-center gap-1.5">
                   {auto.keywords.map((kw) => (
-                    <span key={kw} className="rounded-md bg-[#F1EFE8] px-1.5 py-0.5 text-[11px] font-bold tracking-wide">{kw}</span>
+                    <span key={kw} className="rounded-md bg-[#EEEEEE] px-1.5 py-0.5 text-[11px] font-bold tracking-wide">{kw}</span>
                   ))}
                   <span className="truncate text-xs text-muted">&ldquo;{auto.dmMessage}&rdquo;</span>
                 </div>

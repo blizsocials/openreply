@@ -79,7 +79,7 @@ function Templates({ onOpen }: { onOpen: (id: string) => void }) {
       {kind !== "Ready-written" && <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4">
         {DESIGNS.filter((d) => kind === "All" || d.kind === kind).map((d) => (
           <div key={d.id} className="overflow-hidden rounded-2xl border border-border bg-white">
-            <div className="aspect-[4/5] overflow-hidden bg-[#F4F2EC]"><img src={`/email-designs/${d.id}.jpg`} alt={`${d.name} email design`} loading="lazy" className="h-full w-full object-cover object-top" /></div>
+            <div className="aspect-[4/5] overflow-hidden bg-[#F5F5F5]"><img src={`/email-designs/${d.id}.jpg`} alt={`${d.name} email design`} loading="lazy" className="h-full w-full object-cover object-top" /></div>
             <div className="space-y-2 p-3">
               <div><p className="text-sm font-bold">{d.name}</p><p className="text-xs text-muted">{d.kind}</p></div>
               <div className="flex gap-2"><a href={`/email-designs/${d.id}.html`} target="_blank" rel="noopener" className="flex-1 rounded-lg border border-border px-2 py-2 text-center text-xs font-semibold">Preview</a><button type="button" disabled={!!busy} onClick={() => void design(d)} className="flex-[1.4] rounded-lg bg-[#FFD701] px-2 py-2 text-xs font-bold text-black">{busy === d.id ? "Opening…" : "Use this"}</button></div>
@@ -250,7 +250,7 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
             <label className="text-xs font-semibold sm:col-span-2">Preview text (shows next to the subject in the inbox)<input disabled={!draft} value={c.preheader} onChange={(e) => set({ preheader: e.target.value })} className="mt-1 h-9 w-full rounded-lg border border-border px-2 text-sm font-normal" /></label>
             <div className="sm:col-span-2">
               <p className="text-xs font-semibold">Who gets it: subscribed contacts{c.audienceTags.length ? " with any of these tags" : ""} <span className="font-normal text-muted">({data.audience} people right now{saved ? "" : ", save to update"})</span></p>
-              <div className="mt-1 flex flex-wrap gap-1">{tagData?.tags.map((t) => { const on = c.audienceTags.includes(t.name); return <button key={t.name} type="button" disabled={!draft} onClick={() => set({ audienceTags: on ? c.audienceTags.filter((x) => x !== t.name) : [...c.audienceTags, t.name] })} className="rounded-full px-2.5 py-1 text-xs" style={{ background: on ? "#FFD701" : "#F4F2EC" }}>{t.name}</button>; })}{!tagData?.tags.length && <span className="text-xs text-muted">No tags yet. Everyone subscribed in the client list gets it.</span>}</div>
+              <div className="mt-1 flex flex-wrap gap-1">{tagData?.tags.map((t) => { const on = c.audienceTags.includes(t.name); return <button key={t.name} type="button" disabled={!draft} onClick={() => set({ audienceTags: on ? c.audienceTags.filter((x) => x !== t.name) : [...c.audienceTags, t.name] })} className="rounded-full px-2.5 py-1 text-xs" style={{ background: on ? "#FFD701" : "#F5F5F5" }}>{t.name}</button>; })}{!tagData?.tags.length && <span className="text-xs text-muted">No tags yet. Everyone subscribed in the client list gets it.</span>}</div>
             </div>
           </Box>
 
@@ -260,7 +260,7 @@ function Editor({ id, onBack }: { id: string; onBack: () => void }) {
               <p className="text-xs font-semibold">Start from a ready-made email</p>
               <div className="mt-2 grid gap-2 sm:grid-cols-2">{EMAIL_TEMPLATES.map((t) => <button key={t.id} type="button" className="rounded-lg border border-border bg-white p-3 text-left text-xs hover:border-black" onClick={() => { if (c.blocks.length && !window.confirm(`Replace this draft with the "${t.name}" template?`)) return; set({ subject: t.subject, preheader: t.preheader, blocks: t.blocks.map((b) => ({ ...b })) }); setNote(`"${t.name}" loaded. Change every part in [square brackets], then send yourself a test.`); }}><b className="block text-sm">{t.name}</b><span className="text-muted">{t.use}</span></button>)}</div>
             </div>}
-            {draft && <label className="grid gap-1 rounded-xl border border-border bg-[#F4F2EC] p-3 text-xs font-semibold">Upload an HTML design
+            {draft && <label className="grid gap-1 rounded-xl border border-border bg-[#F5F5F5] p-3 text-xs font-semibold">Upload an HTML design
               <input className="w-full font-normal" type="file" accept=".html,.htm,text/html" disabled={importing} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void importDesign(file); }} />
               <span className="font-normal text-muted">Use an email template with inline styles and HTTPS image links. The upload replaces this draft’s content.</span>
             </label>}
@@ -395,7 +395,7 @@ function Forms() {
         return (
           <Box key={c.id} className="flex flex-wrap items-center gap-2">
             <p className="w-48 font-semibold">@{c.username}</p>
-            <code className="flex-1 truncate rounded bg-[#F4F2EC] px-2 py-1 text-xs">{url}</code>
+            <code className="flex-1 truncate rounded bg-[#F5F5F5] px-2 py-1 text-xs">{url}</code>
             <Ghost onClick={() => { void navigator.clipboard.writeText(url); setCopied(c.id); }}>{copied === c.id ? "Copied" : "Copy link"}</Ghost>
             <a href={url} target="_blank" rel="noreferrer" className="text-xs underline">Open</a>
           </Box>

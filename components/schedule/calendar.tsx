@@ -31,7 +31,7 @@ export function PostThumb({ post, size = 34 }: { post: Post; size?: number }) {
       ) : post.mediaKind === "REEL" ? (
         <span className="flex h-full w-full items-center justify-center text-white"><svg width={size / 2.6} height={size / 2.6} viewBox="0 0 24 24"><path fill="currentColor" d="M8 5v14l11-7z" /></svg></span>
       ) : (
-        <span className="flex h-full w-full items-center justify-center bg-[#F1EFE8] font-bold text-[#999]" style={{ fontSize: size / 2.8 }}>Aa</span>
+        <span className="flex h-full w-full items-center justify-center bg-[#EEEEEE] font-bold text-[#999]" style={{ fontSize: size / 2.8 }}>Aa</span>
       )}
     </span>
   );
@@ -175,7 +175,7 @@ export function WeekView({ weekStart, posts, channelOf, best, ...h }: Handlers &
               <div
                 key={day.toISOString()}
                 className={`relative border-l border-[#E4E1D8] ${dragOver === di ? "bg-[#FFFBE6]" : past ? "bg-[#FCFBF8]" : ""}`}
-                style={{ backgroundImage: `repeating-linear-gradient(to bottom, transparent 0 ${ROW - 1}px, #F0EEE8 ${ROW - 1}px ${ROW}px)` }}
+                style={{ backgroundImage: `repeating-linear-gradient(to bottom, transparent 0 ${ROW - 1}px, #F0F0F0 ${ROW - 1}px ${ROW}px)` }}
                 onMouseMove={(e) => { if ((e.target as HTMLElement) === e.currentTarget) setHover({ day: di, minutes: minutesAt(e) }); }}
                 onMouseLeave={() => setHover(null)}
                 onClick={(e) => { if ((e.target as HTMLElement) === e.currentTarget || (e.target as HTMLElement).dataset.slot) { const t = at(day, minutesAt(e)); if (t.getTime() > now.getTime()) h.onCreate(t); } }}
@@ -311,7 +311,7 @@ export function PhoneDay({ day, onDay, posts, channelOf, best, onOpen, onCreate 
         if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.6) onDay(addDays(day, dx < 0 ? 1 : -1));
       }}
     >
-      <div className="sticky top-0 z-10 -mx-4 bg-[#F4F3EF]/95 px-4 pb-3 pt-1 backdrop-blur">
+      <div className="sticky top-0 z-10 -mx-4 bg-[#F5F5F5]/95 px-4 pb-3 pt-1 backdrop-blur">
         <div className="grid grid-cols-7 gap-1" role="tablist" aria-label="Days of the week">
           {days.map((d) => {
             const on = sameDay(d, day);
@@ -356,7 +356,7 @@ export function PhoneDay({ day, onDay, posts, channelOf, best, onOpen, onCreate 
             return (
               <li key={r.post?.id ?? `open-${i}`} className="relative">
                 <span className={`absolute -left-[62px] top-3 w-[44px] text-right text-[11.5px] font-bold leading-tight ${past ? "text-[#9A988F]" : ""}`}>{timeLabel(r.at).replace(/\s?(am|pm)$/i, "")}<span className="block text-[10px] font-semibold text-[#9A988F]">{r.at.getHours() < 12 ? "am" : "pm"}</span></span>
-                <span aria-hidden className="absolute -left-[13.5px] top-[17px] h-[9px] w-[9px] rounded-full ring-[3px] ring-[#F4F3EF]" style={{ background: r.post ? STATUS_BAR[r.post.status] ?? "#999" : "#FFD701" }} />
+                <span aria-hidden className="absolute -left-[13.5px] top-[17px] h-[9px] w-[9px] rounded-full ring-[3px] ring-[#F5F5F5]" style={{ background: r.post ? STATUS_BAR[r.post.status] ?? "#999" : "#FFD701" }} />
                 {r.post ? (
                   <PhoneCard post={r.post} channelOf={channelOf} onOpen={onOpen} />
                 ) : (
@@ -372,7 +372,7 @@ export function PhoneDay({ day, onDay, posts, channelOf, best, onOpen, onCreate 
         </ol>
       ) : (
         <div className="flex flex-col items-center rounded-3xl border border-[#E4E1D8] bg-white px-6 py-10 text-center">
-          <span className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F4F3EF] text-[24px]">🗓️</span>
+          <span className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F5F5F5] text-[24px]">🗓️</span>
           <b className="text-[15px]" style={{ fontFamily: "var(--font-display)" }}>{future ? "A free day" : "Nothing went out this day"}</b>
           <p className="mt-1 max-w-[250px] text-[12.5px] leading-relaxed text-[#6B6A66]">{future ? "Plan something so the client keeps showing up for their audience." : "Swipe or tap another day to see its posts."}</p>
           {future && <button type="button" onClick={() => onCreate(nextHour())} className="mt-4 h-11 rounded-xl bg-[#0E0E0E] px-5 text-[13.5px] font-bold text-white active:scale-95">Plan a post</button>}

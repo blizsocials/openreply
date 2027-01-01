@@ -27,7 +27,7 @@ async function cropToJpeg(file: File, tall: boolean): Promise<Blob> {
 }
 type Live = { id: string; image: string | null; permalink: string | null; video: boolean };
 
-const LINE = "#E8E6DF";
+const LINE = "#E6E6E6";
 const YELLOW = "#FFD701";
 
 export function PortalFeed({ token, username, posts, live, onDecide, onChanged }: {

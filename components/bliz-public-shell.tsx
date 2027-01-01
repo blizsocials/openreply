@@ -20,7 +20,7 @@ export function Section({ title, children }: { title: string; children: React.Re
 /** Blizsocials-branded frame for public pages (home, terms, data deletion). */
 export default function BlizPublicShell({ children, wide }: { children: React.ReactNode; wide?: boolean }) {
   return (
-    <main style={{ minHeight: "100dvh", background: "#FAF9F5", color: BLACK, display: "flex", flexDirection: "column" }}>
+    <main style={{ minHeight: "100dvh", background: "#FAFAFA", color: BLACK, display: "flex", flexDirection: "column" }}>
       <header style={{ background: BLACK, padding: "20px 24px" }}>
         <div style={{ maxWidth: wide ? 1040 : 820, margin: "0 auto", display: "flex", alignItems: "center", gap: 12 }}>
           <Link href="/" style={{ display: "flex", alignItems: "center", gap: 12, textDecoration: "none" }}>
@@ -33,7 +33,7 @@ export default function BlizPublicShell({ children, wide }: { children: React.Re
         </div>
       </header>
       <div style={{ flex: 1 }}>{children}</div>
-      <footer style={{ borderTop: "1px solid #E2E0D8", padding: "24px" }}>
+      <footer style={{ borderTop: "1px solid #E6E6E6", padding: "24px" }}>
         <div style={{ maxWidth: wide ? 1040 : 820, margin: "0 auto", display: "flex", flexWrap: "wrap", gap: 16, fontSize: 13, color: "#5A5A5A" }}>
           <span>© {new Date().getFullYear()} Blizsocials, 265 Ikotun Idimu Road, Idimu, Lagos State, Nigeria</span>
           <span style={{ marginLeft: "auto", display: "flex", gap: 16 }}>

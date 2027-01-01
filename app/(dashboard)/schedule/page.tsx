@@ -477,9 +477,9 @@ export default function SchedulePage() {
             ) : (
             <div className="flex items-center gap-2">
               <div className="flex items-center rounded-full bg-white ring-1 ring-[#E4E1D8]">
-                <button type="button" aria-label="Previous" onClick={() => step(-1)} className="flex h-10 w-10 items-center justify-center rounded-full text-[18px] hover:bg-[#F4F3EF]">‹</button>
+                <button type="button" aria-label="Previous" onClick={() => step(-1)} className="flex h-10 w-10 items-center justify-center rounded-full text-[18px] hover:bg-[#F5F5F5]">‹</button>
                 <button type="button" onClick={() => setCursor(new Date())} className="h-10 px-2 text-[13px] font-bold">Today</button>
-                <button type="button" aria-label="Next" onClick={() => step(1)} className="flex h-10 w-10 items-center justify-center rounded-full text-[18px] hover:bg-[#F4F3EF]">›</button>
+                <button type="button" aria-label="Next" onClick={() => step(1)} className="flex h-10 w-10 items-center justify-center rounded-full text-[18px] hover:bg-[#F5F5F5]">›</button>
               </div>
               <h2 className="min-w-0 truncate text-[16px] font-semibold sm:text-[18px]" style={{ fontFamily: "var(--font-display)" }}>{rangeLabel}</h2>
               <div className="ml-auto flex rounded-full bg-[#ECEAE3] p-1">
@@ -616,7 +616,7 @@ function DraftList({ drafts, channelOf, who, onOpen }: { drafts: Post[]; channel
   if (!drafts.length) {
     return (
       <div className="flex flex-col items-center rounded-3xl bg-white px-6 py-12 text-center ring-1 ring-[#E4E1D8]">
-        <span className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F4F3EF] text-[24px]">📝</span>
+        <span className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F5F5F5] text-[24px]">📝</span>
         <b className="text-[15px]" style={{ fontFamily: "var(--font-display)" }}>No drafts</b>
         <p className="mt-1 max-w-[260px] text-[12.5px] leading-relaxed text-[#6B6A66]">Anything you start saves here on its own, so you can finish it later on any device.</p>
       </div>

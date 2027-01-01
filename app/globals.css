@@ -4,11 +4,11 @@
    Plain and functional. No gradients, glass, glow, or animation. */
 
 @theme inline {
-  --color-background: #F4F3EF;
+  --color-background: #F6F6F6;
   --color-foreground: #18181b;
   --color-surface: #ffffff;
-  --color-surface-hover: #F4F3EF;
-  --color-border: #E2E0D8;
+  --color-surface-hover: #F5F5F5;
+  --color-border: #E6E6E6;
   --color-border-hover: #d4d4d8;
   --color-muted: #5A5A5A;
   --color-accent: #0E0E0E;

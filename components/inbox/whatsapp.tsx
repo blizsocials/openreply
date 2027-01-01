@@ -179,7 +179,7 @@ function Broadcasts({ connectionId }: { connectionId: string }) {
           </div>
         )}
         {vars.map((v, i) => <input key={i} value={v} onChange={(e) => setVars(vars.map((x, j) => (j === i ? e.target.value : x)))} placeholder={`Value for {{${i + 1}}} (use {{first_name}} for each person's name)`} className="h-9 w-full rounded-lg border border-border px-2 text-sm" />)}
-        <div className="flex flex-wrap gap-1"><span className="self-center text-xs text-muted">Send to opted-in contacts tagged:</span>{tagData?.tags.map((x) => <button key={x.name} type="button" onClick={() => setTags(tags.includes(x.name) ? tags.filter((y) => y !== x.name) : [...tags, x.name])} className="rounded-full px-2.5 py-1 text-xs" style={{ background: tags.includes(x.name) ? "#FFD701" : "#F4F2EC" }}>{x.name}</button>)}<span className="self-center text-xs text-muted">{tags.length ? "" : "(none picked: everyone opted in)"}</span></div>
+        <div className="flex flex-wrap gap-1"><span className="self-center text-xs text-muted">Send to opted-in contacts tagged:</span>{tagData?.tags.map((x) => <button key={x.name} type="button" onClick={() => setTags(tags.includes(x.name) ? tags.filter((y) => y !== x.name) : [...tags, x.name])} className="rounded-full px-2.5 py-1 text-xs" style={{ background: tags.includes(x.name) ? "#FFD701" : "#F5F5F5" }}>{x.name}</button>)}<span className="self-center text-xs text-muted">{tags.length ? "" : "(none picked: everyone opted in)"}</span></div>
         <div className="flex items-center gap-2">
           <Yellow disabled={!t} onClick={async () => {
             try {

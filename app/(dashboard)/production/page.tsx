@@ -133,7 +133,7 @@ export default function ProductionSuite() {
       </Box>
 
       {msg && <Msg error={msg} />}
-      {note && <p className="rounded-xl bg-[#F4F2EC] p-3 text-sm">{note}</p>}
+      {note && <p className="rounded-xl bg-[#F5F5F5] p-3 text-sm">{note}</p>}
       {error && <Msg error={error} />}
       {data && !data.aiReady && <Msg error="Add GEMINI_API_KEY in Vercel to switch on the Production Suite's AI." />}
       {!client && tab !== "science" && tab !== "frameworks" && tab !== "library" && <Msg text="Choose a client to start." />}
@@ -145,7 +145,7 @@ export default function ProductionSuite() {
               <legend className="text-sm font-semibold">What is this video for?</legend>
               <div className="flex flex-wrap gap-1.5">
                 {(data?.useCases ?? []).map((u) => (
-                  <button key={u.id} type="button" aria-pressed={useCase === u.id} onClick={() => setUseCase(u.id)} className="rounded-full border px-3 py-1.5 text-xs font-semibold" style={useCase === u.id ? { background: BLACK, color: YELLOW, borderColor: BLACK } : { borderColor: "#D9D6CC", background: "#fff" }}>{u.name}</button>
+                  <button key={u.id} type="button" aria-pressed={useCase === u.id} onClick={() => setUseCase(u.id)} className="rounded-full border px-3 py-1.5 text-xs font-semibold" style={useCase === u.id ? { background: BLACK, color: YELLOW, borderColor: BLACK } : { borderColor: "#DADADA", background: "#fff" }}>{u.name}</button>
                 ))}
               </div>
               {(() => { const u = data?.useCases.find((x) => x.id === useCase); return u ? <p className="text-xs text-muted"><b>{u.goal}.</b> {u.structure} <i>({u.origin})</i></p> : null; })()}
@@ -271,7 +271,7 @@ export default function ProductionSuite() {
                 {data.results.byType.map((t) => (
                   <div key={t.type} className="flex flex-wrap items-center gap-3 border-t border-border pt-2">
                     <span className="w-40 font-semibold">{t.name}</span>
-                    <span className="rounded-full px-2.5 py-0.5 text-xs font-bold" style={t.verdict === "winning" ? { background: "#DFF3DF", color: "#1E6B1E" } : t.verdict === "weak" ? { background: "#FDE2E2", color: "#8A1C1C" } : { background: "#F4F2EC" }}>{t.verdict}</span>
+                    <span className="rounded-full px-2.5 py-0.5 text-xs font-bold" style={t.verdict === "winning" ? { background: "#DFF3DF", color: "#1E6B1E" } : t.verdict === "weak" ? { background: "#FDE2E2", color: "#8A1C1C" } : { background: "#F5F5F5" }}>{t.verdict}</span>
                     <span className="text-sm">{t.posts} posts · reach <b>{t.reachVsUsual}x</b> usual · {t.sendsPer1k} sends per 1,000{t.watchSeconds ? ` · ${t.watchSeconds}s watched` : ""}</span>
                     {t.best && <a className="text-xs underline" href={t.best.permalink} target="_blank" rel="noopener noreferrer">best: “{t.best.opening.slice(0, 60)}”</a>}
                   </div>
@@ -315,7 +315,7 @@ export default function ProductionSuite() {
             <Box key={e.type} className="grid gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-lg font-bold">{e.name}</h3>
-                <span className="rounded-full px-2.5 py-0.5 text-xs font-bold" style={e.standard ? { background: YELLOW, color: BLACK } : e.trusted ? { background: BLACK, color: YELLOW } : { background: "#F4F2EC" }}>{e.standard ? "Standard rule" : e.trusted ? "Trusted" : e.stillWorking ? "Emerging" : "Not recent"}</span>
+                <span className="rounded-full px-2.5 py-0.5 text-xs font-bold" style={e.standard ? { background: YELLOW, color: BLACK } : e.trusted ? { background: BLACK, color: YELLOW } : { background: "#F5F5F5" }}>{e.standard ? "Standard rule" : e.trusted ? "Trusted" : e.stillWorking ? "Emerging" : "Not recent"}</span>
                 <span className="text-sm text-muted">{e.proven} proven · {e.niches.length} niches · median {e.medianMultiple}x normal{e.latest ? ` · latest ${new Date(e.latest).toLocaleDateString("en-GB")}` : ""}</span>
               </div>
               <p className="text-sm text-muted">{e.meaning}</p>
@@ -360,7 +360,7 @@ export default function ProductionSuite() {
               </div>
               <p className="text-sm">Typical video <b>{fmt(c.median_views)}</b> views · {c.hit_rate}% of their last {c.videos_checked} passed 1M · posts every {c.cadence_days} days · {fmt(c.subscribers)} subscribers</p>
               {c.playbook && !c.playbook.status && (
-                <div className="grid gap-1 rounded-xl bg-[#F4F2EC] p-3 text-sm">
+                <div className="grid gap-1 rounded-xl bg-[#F5F5F5] p-3 text-sm">
                   <p><b>Format:</b> {c.playbook.format}</p>
                   <p><b>Hook pattern:</b> {c.playbook.hookPattern}</p>
                   <p><b>Pacing:</b> {c.playbook.pacing}</p>

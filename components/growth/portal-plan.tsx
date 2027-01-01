@@ -14,7 +14,7 @@ export type PortalPlanData = { id: string; week_of: string | Date; period: "week
 
 const INK = "#0E0E0E";
 const YELLOW = "#FFD701";
-const LINE = "#E8E6DF";
+const LINE = "#E6E6E6";
 const MUTED = "#71717A";
 const FORMAT_COLOR: Record<string, string> = { reel: "#E1306C", carousel: "#3B6FE0", photo: "#1F7A3A", story: "#9A5B05" };
 const colorOf = (f: string) => FORMAT_COLOR[f.toLowerCase()] ?? MUTED;

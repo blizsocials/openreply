@@ -111,3 +111,7 @@ Calm by default. One yellow action per area, black panels only for the single mo
 - Save lead: `/api/inbox/lead` finds the same person by chat, account, phone or email, updates or creates the Contact with the tags `lead` and `hot lead`, and sends Blizsocials' own leads to the Academy Client Relations board with the same reference Mercy uses.
 - Saved replies are shared by the team: `/api/inbox/replies`, kept in `ClientSetting` under `team:inbox`. Typing `/` opens them; `{name}` becomes a real first name or disappears.
 - Keys: J and K move, E is done, R replies, / searches.
+
+## Results and Content studio (1 January 2027)
+
+Results opens on the numbers: one slim toolbar, then totals, chart and clients, then goals. Goals are one quiet line until a client has some. In `results-overview.tsx`, a client is only compared when both of its periods loaded, and the page says how many clients are counted. The client picker shows on phones only, because the side menu has one on a computer. The staff app uses neutral greys (#F6F6F6 page, #E6E6E6 lines), not the old beige.

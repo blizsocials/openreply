@@ -97,7 +97,7 @@ export function CompetitorPostRankings({ snapshots }: { snapshots: CompetitorPos
         </label>
       </div>
       <p className="mb-2 text-xs text-muted" aria-live="polite">{sorted.length} of {candidates.length} captured posts can be ranked by this metric.</p>
-      <p className="mb-4 rounded-lg bg-[#F4F2EC] p-3 text-sm">Shares, saves and reach are unavailable for competitor posts from this Instagram connection.</p>
+      <p className="mb-4 rounded-lg bg-[#F5F5F5] p-3 text-sm">Shares, saves and reach are unavailable for competitor posts from this Instagram connection.</p>
       {sorted.length === 0 && <p className="py-4 text-sm">Try a wider date range, another format or the Most recent ranking.</p>}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {sorted.slice(0, limit).map(({ post }, index) => {

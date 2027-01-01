@@ -23,7 +23,7 @@ const pct = (a: number, b: number) => (b ? Math.round(((a - b) / b) * 1000) / 10
 const COLORS = [["#FFE0D6", "#B23A12"], ["#DDF0FF", "#0B5C9E"], ["#E3F6E8", "#1E7A3C"], ["#F0E6FF", "#6B2FC4"], ["#FFF3C4", "#7A6300"], ["#EEEEEE", "#444444"]];
 
 export default function ResultsOverview({ accounts, range, dmsDelivered, dmsChange, showAutomationDms = true, allClients = false }: { accounts: Account[]; range: 7 | 30 | 90; dmsDelivered: number; dmsChange: number | null; showAutomationDms?: boolean; allClients?: boolean }) {
-  const [platform, setPlatform] = useState<"instagram" | "facebook" | "youtube" | "linkedin" | "tiktok">(showAutomationDms ? "instagram" : "facebook");
+  const [platform, setPlatform] = useState<"instagram" | "facebook" | "youtube" | "linkedin" | "tiktok">("instagram");
   const [today] = useState(() => Date.now());
   const cur = useMemo(() => ({ from: iso(today - (range - 1) * DAY), to: iso(today) }), [today, range]);
   const prev = useMemo(() => ({ from: iso(today - (2 * range - 1) * DAY), to: iso(today - range * DAY) }), [today, range]);
@@ -66,11 +66,14 @@ export default function ResultsOverview({ accounts, range, dmsDelivered, dmsChan
     const a = d?.a, b = d?.b;
     const reach = a?.totals.reach ?? 0, prevReach = b?.totals.reach ?? 0;
     const eng = a?.totals.interactions ?? 0;
-    return { acc, i, followers: a?.followers ?? 0, reach, prevReach, eng, prevEng: b?.totals.interactions ?? 0, posts: a?.totals.posts ?? 0, rate: reach ? (eng / reach) * 100 : 0, change: pct(reach, prevReach), a, b };
+    return { acc, i, followers: a?.followers ?? 0, reach, prevReach, eng, prevEng: b?.totals.interactions ?? 0, posts: a?.totals.posts ?? 0, rate: reach ? (eng / reach) * 100 : 0, change: a && b ? pct(reach, prevReach) : null, a, b };
   }).sort((x, y) => y.reach - x.reach);
 
   const none = !rows.some((row) => row.a);
   const sum = (f: (r: (typeof rows)[number]) => number) => rows.reduce((s, r) => s + f(r), 0);
+  const answered = accounts.filter((x) => data[x.id]).length, missing = loading ? 0 : rows.filter((row) => !row.a).length;
+  // Only clients whose two periods both loaded are compared. One missing month must not look like growth.
+  const both = rows.filter((row) => row.a && row.b), change = (now: (r: (typeof rows)[number]) => number, was: (r: (typeof rows)[number]) => number) => (loading || !both.length ? null : pct(both.reduce((t, x) => t + now(x), 0), both.reduce((t, x) => t + was(x), 0)));
   const followers = sum((r) => r.followers);
   const gained = rows.reduce((s, r) => {
     const h = r.a?.followerHistory?.filter((p) => p.date >= cur.from) ?? [];
@@ -94,15 +97,15 @@ export default function ResultsOverview({ accounts, range, dmsDelivered, dmsChan
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="flex h-9 items-center gap-2 rounded-xl border border-border bg-white px-3 text-[13px] font-medium">
+        {!showAutomationDms && <span className="flex h-9 items-center gap-2 rounded-xl border border-border bg-white px-3 text-[13px] font-medium">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#777" strokeWidth="2"><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
           {new Date(cur.from + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short" })} to {new Date(cur.to + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
           <span className="text-xs text-muted">vs previous {range} days</span>
-        </span>
-        <div className="flex-1" />
-        <div className="flex flex-wrap rounded-xl bg-[#F1EFE8] p-0.5" role="group" aria-label="Results platform">
+        </span>}
+        {!showAutomationDms && <div className="flex-1" />}
+        <div className="flex flex-wrap rounded-xl bg-[#EBEBEB] p-[3px]" role="group" aria-label="Results platform">
           {([ ["instagram", "Instagram"], ["facebook", "Facebook"], ["youtube", "YouTube"], ["linkedin", "LinkedIn"], ["tiktok", "TikTok"] ] as const).map(([id, name]) => (
-            <button key={id} type="button" aria-pressed={platform === id} onClick={() => setPlatform(id)} className="flex h-9 items-center gap-1.5 rounded-lg px-3 text-[12.5px] font-semibold hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black" style={platform === id ? { background: "#fff", boxShadow: "0 1px 2px #0002" } : { color: "#555" }}>
+            <button key={id} type="button" aria-pressed={platform === id} onClick={() => setPlatform(id)} className="flex h-9 items-center gap-1.5 rounded-lg px-3 text-[13.5px] font-medium hover:text-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black" style={platform === id ? { background: "#fff", boxShadow: "0 1px 2px #0002" } : { color: "#555" }}>
               <PlatformIcon id={id} size={14} />{name}
             </button>
           ))}
@@ -119,52 +122,54 @@ export default function ResultsOverview({ accounts, range, dmsDelivered, dmsChan
 
       {!loading && accounts.length > 0 && rows.every((row) => !row.a) && <p role="alert" className="rounded-2xl border border-[#F0C9C4] bg-[#FFF5F3] p-4 text-sm text-[#9B2D21]">Instagram reporting is unavailable for the selected client. Refresh the Meta connection under <Link href="/clients" className="font-semibold underline">Clients</Link>. Other platform tabs remain available.</p>}
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <Card dark label="Followers" value={none ? (loading ? "…" : "Not available") : fmt(followers)} sub={none ? "" : `${gained >= 0 ? "▲" : "▼"} ${fmt(Math.abs(gained))} this period`} up={gained >= 0} />
-        <Card label="Organic reach" value={none ? (loading ? "…" : "Not available") : fmt(sum((r) => r.reach))} change={none ? null : pct(sum((r) => r.reach), sum((r) => r.prevReach))} />
-        <Card label="Engagements" value={none ? (loading ? "…" : "Not available") : fmt(sum((r) => r.eng))} change={none ? null : pct(sum((r) => r.eng), sum((r) => r.prevEng))} />
+        <Card dark label="Followers" value={none ? (loading ? "…" : "No answer") : fmt(followers)} sub={none || loading ? "" : `${gained >= 0 ? "▲" : "▼"} ${fmt(Math.abs(gained))} this period`} up={gained >= 0} />
+        <Card label="Organic reach" value={none ? (loading ? "…" : "No answer") : fmt(sum((r) => r.reach))} change={change((r) => r.reach, (r) => r.prevReach)} />
+        <Card label="Engagements" value={none ? (loading ? "…" : "No answer") : fmt(sum((r) => r.eng))} change={change((r) => r.eng, (r) => r.prevEng)} />
         {showAutomationDms && <Card label="DMs delivered by automations" value={fmt(dmsDelivered)} change={dmsChange} />}
       </div>
 
+      {(loading || missing > 0) && !none && <p role="status" className="text-[13px] text-muted">{loading ? `Adding up: ${answered} of ${accounts.length} clients so far.` : `${missing} ${missing === 1 ? "client is" : "clients are"} not counted, because Instagram did not answer.`}</p>}
+
       <div className="rounded-2xl border border-border bg-white">
         <div className="flex flex-wrap items-center gap-3 px-5 pt-4">
-          <h3 className="text-[15px] font-semibold" style={{ fontFamily: "var(--font-display)" }}>Organic reach by day</h3>{loading && <span className="text-[11px] text-muted">Loading {Object.keys(data).length} of {accounts.length} clients…</span>}
+          <h3 className="text-[15px] font-semibold" style={{ fontFamily: "var(--font-display)" }}>Organic reach by day</h3>
           <div className="flex-1" />
-          <span className="flex gap-3 text-[11.5px] text-muted"><span className="flex items-center gap-1"><i className="inline-block h-2.5 w-2.5 rounded-sm bg-[#FFD701]" />This period</span><span className="flex items-center gap-1"><i className="inline-block h-2.5 w-2.5 rounded-sm bg-[#D9D6CC]" />Period before</span></span>
+          <span className="flex gap-3 text-[12.5px] text-muted"><span className="flex items-center gap-1"><i className="inline-block h-2.5 w-2.5 rounded-sm bg-[#FFD701]" />This period</span><span className="flex items-center gap-1"><i className="inline-block h-2.5 w-2.5 rounded-sm bg-[#DADADA]" />Period before</span></span>
         </div>
         <div className="px-5 pb-4 pt-3">
           <div className="flex h-44 items-end gap-1.5 border-b border-border sm:gap-2.5">
             {days.map((d, i) => (
               <div key={d} className="flex h-full flex-1 items-end gap-[2px]" title={`${d}: ${thisWeek[i]} (before: ${lastWeek[i]})`}>
-                <i className="block flex-1 rounded-t" style={{ height: `${(lastWeek[i] / max) * 100}%`, background: "#D9D6CC" }} />
+                <i className="block flex-1 rounded-t" style={{ height: `${(lastWeek[i] / max) * 100}%`, background: "#DADADA" }} />
                 <i className="block flex-1 rounded-t" style={{ height: `${(thisWeek[i] / max) * 100}%`, background: "#FFD701" }} />
               </div>
             ))}
           </div>
-          <div className="mt-1.5 flex gap-1.5 sm:gap-2.5">{days.map((d, i) => <span key={d} className="flex-1 text-center text-[10.5px] text-muted">{i % step === 0 ? new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", range === 7 ? { weekday: "short" } : { day: "numeric", month: "short" }) : ""}</span>)}</div>
-          <p className="mt-2 text-[11.5px] text-muted">Organic only. Paid results are reported separately and never added to these numbers.</p>
+          <div className="mt-1.5 flex gap-1.5 sm:gap-2.5">{days.map((d, i) => <span key={d} className="flex-1 text-center text-[11.5px] text-muted">{i % step === 0 ? new Date(d + "T12:00:00Z").toLocaleDateString("en-GB", range === 7 ? { weekday: "short" } : { day: "numeric", month: "short" }) : ""}</span>)}</div>
+          <p className="mt-2 text-[12.5px] text-muted">Organic only. Paid results are reported separately and never added to these numbers.</p>
         </div>
       </div>
 
       <div className="rounded-2xl border border-border bg-white">
         <div className="flex flex-wrap items-center gap-2 px-5 pt-4">
           <h3 className="text-[15px] font-semibold" style={{ fontFamily: "var(--font-display)" }}>By client</h3>
-          <span className="text-[11.5px] text-muted">Instagram · organic · sorted by reach</span>
+          <span className="text-[12.5px] text-muted">Instagram, organic only, most reach first</span>
           <div className="flex-1" />
           <Link href="/reports" className="flex h-8 items-center rounded-lg border border-border px-3 text-xs font-semibold">Client report</Link>
         </div>
         <div className="overflow-x-auto px-3 pb-3">
           <table className="w-full min-w-[560px] text-[13px]">
-            <thead><tr className="text-left text-[11.5px] text-muted"><th className="px-2 py-2 font-semibold">Client</th><th className="px-2 py-2 text-right font-semibold">Followers</th><th className="px-2 py-2 text-right font-semibold">Reach</th><th className="px-2 py-2 text-right font-semibold">Engagement</th><th className="px-2 py-2 text-right font-semibold">Posts</th><th className="px-2 py-2 text-right font-semibold">Change</th></tr></thead>
+            <thead><tr className="text-left text-[12.5px] text-muted"><th className="px-2 py-2 font-semibold">Client</th><th className="px-2 py-2 text-right font-semibold">Followers</th><th className="px-2 py-2 text-right font-semibold">Reach</th><th className="px-2 py-2 text-right font-semibold">Engagement</th><th className="px-2 py-2 text-right font-semibold">Posts</th><th className="px-2 py-2 text-right font-semibold">Change</th></tr></thead>
             <tbody>
               {rows.map((r) => {
                 const [bg, fg] = COLORS[r.i % COLORS.length];
                 return (
-                  <tr key={r.acc.id} className="border-t border-[#F0EEE8]">
+                  <tr key={r.acc.id} className="border-t border-[#F0F0F0]">
                     <td className="px-2 py-2.5"><span className="flex items-center gap-2"><span className="flex h-7 w-7 items-center justify-center rounded-full text-[9px] font-bold" style={{ background: bg, color: fg }}>{r.acc.username.slice(0, 2).toUpperCase()}</span><b>@{r.acc.username}</b></span></td>
-                    <td className="px-2 text-right">{!data[r.acc.id] ? "…" : r.a ? fmt(r.followers) : "Not available"}</td>
-                    <td className="px-2 text-right">{!data[r.acc.id] ? "…" : r.a ? fmt(r.reach) : "Not available"}</td>
-                    <td className="px-2 text-right">{!data[r.acc.id] ? "…" : r.a ? `${r.rate.toFixed(1)}%` : "Not available"}</td>
-                    <td className="px-2 text-right">{!data[r.acc.id] ? "…" : r.a ? r.posts : "Not available"}</td>
+                    <td className="px-2 text-right">{!data[r.acc.id] ? "…" : r.a ? fmt(r.followers) : "No answer"}</td>
+                    <td className="px-2 text-right">{!data[r.acc.id] ? "…" : r.a ? fmt(r.reach) : "No answer"}</td>
+                    <td className="px-2 text-right">{!data[r.acc.id] ? "…" : r.a ? `${r.rate.toFixed(1)}%` : "No answer"}</td>
+                    <td className="px-2 text-right">{!data[r.acc.id] ? "…" : r.a ? r.posts : "No answer"}</td>
                     <td className="px-2 text-right font-semibold" style={{ color: r.change == null ? "#999" : r.change < 0 ? "#E0433A" : "#1F9D55" }}>{!data[r.acc.id] || r.change == null ? "–" : `${r.change > 0 ? "+" : ""}${r.change}%`}</td>
                   </tr>
                 );
@@ -180,10 +185,10 @@ export default function ResultsOverview({ accounts, range, dmsDelivered, dmsChan
 
 function Card({ label, value, change, sub, up, dark }: { label: string; value: string; change?: number | null; sub?: string; up?: boolean; dark?: boolean }) {
   return (
-    <div className="rounded-2xl border p-4" style={dark ? { background: "#0E0E0E", borderColor: "#0E0E0E", color: "#fff" } : { background: "#fff", borderColor: "#E8E6DF" }}>
-      <p className="text-xs font-medium" style={{ color: dark ? "#aaa" : "#6B6A66" }}>{label}</p>
+    <div className="rounded-2xl border p-4" style={dark ? { background: "#0E0E0E", borderColor: "#0E0E0E", color: "#fff" } : { background: "#fff", borderColor: "#E6E6E6" }}>
+      <p className="text-xs font-medium" style={{ color: dark ? "#aaa" : "#5A5A5A" }}>{label}</p>
       <p className="my-1 text-2xl font-semibold" style={{ fontFamily: "var(--font-display)", color: dark ? "#FFD701" : undefined }}>{value}</p>
-      {sub != null ? <p className="text-xs font-semibold" style={{ color: up ? "#1F9D55" : "#E0433A" }}>{sub}</p> : change != null ? <p className="text-xs font-semibold" style={{ color: change < 0 ? "#E0433A" : "#1F9D55" }}>{change < 0 ? "▼" : "▲"} {Math.abs(change)}%</p> : <p className="text-xs text-muted">&nbsp;</p>}
+      {sub != null ? <p className="text-xs font-semibold" style={{ color: up ? "#1F9D55" : "#E0433A" }}>{sub}</p> : change === 0 ? <p className="text-xs text-muted">No change</p> : change != null ? <p className="text-xs font-semibold" style={{ color: change < 0 ? "#E0433A" : "#1F9D55" }}>{change < 0 ? "▼" : "▲"} {Math.abs(change)}%</p> : <p className="text-xs text-muted">&nbsp;</p>}
     </div>
   );
 }

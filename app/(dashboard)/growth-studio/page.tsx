@@ -48,24 +48,20 @@ export default function GrowthStudio() {
 
   return (
     <div className="mx-auto grid max-w-5xl gap-5">
-      <header className="rounded-3xl bg-[#111] p-6 text-white">
-        <p className="text-xs uppercase tracking-[.18em] text-[#ffd701]">Grow</p>
-        <h1 className="mt-1 text-3xl font-bold">Growth Studio</h1>
-        <p className="mt-2 max-w-2xl text-white/75">Teach the AI how each client sounds once. Then plan their week or month in their voice, and hear what their audience is asking for.</p>
-      </header>
-      <Box className="flex flex-wrap items-end gap-4">
-        <label className="grow text-sm font-semibold">Client<ClientSelect clients={clients} value={client} onChange={(v) => { setClient(v); setDigest(null); }} all="Choose a client" /></label>
-        <nav className="flex gap-1 rounded-xl border border-border p-1" aria-label="Growth Studio">
-          {([["plan", "Content plan"], ["voice", "Brand voice"], ["listen", "Listening"]] as const).map(([k, l]) => (
-            <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)} className={`rounded-lg px-4 py-2 text-sm ${tab === k ? "bg-[#111] font-semibold text-white" : ""}`}>{l}</button>
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="mr-auto min-w-0"><h1 className="text-[22px] font-semibold leading-tight tracking-tight">Content plans</h1><p className="mt-0.5 text-[13.5px] text-muted">Written the way each client sounds. Nothing is posted from here.</p></div>
+        <div className="w-full sm:w-56"><ClientSelect clients={clients} value={client} onChange={(v) => { setClient(v); setDigest(null); }} all="Choose a client" /></div>
+        <nav className="flex w-full rounded-xl bg-[#EBEBEB] p-[3px] sm:w-auto" aria-label="Content plans">
+          {([["plan", "Plan"], ["voice", "Brand voice"], ["listen", "Listening"]] as const).map(([k, l]) => (
+            <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)} className={`h-10 flex-1 whitespace-nowrap rounded-[9px] px-3.5 text-[13.5px] font-medium sm:flex-none ${tab === k ? "bg-white shadow-[0_1px_3px_#0002]" : "text-muted hover:text-foreground"}`}>{l}</button>
           ))}
         </nav>
-      </Box>
+      </div>
       {msg && <Msg error={msg} />}
       {done && <p className="rounded-xl bg-[#E7F5EA] p-4 text-sm font-semibold text-[#1F5A2E]" role="status">{done} <a href="/schedule" className="underline">Open Schedule</a></p>}
-      {!client && <Msg text="Choose a client to start." />}
+      {!client && <div className="panel grid justify-items-center gap-1 px-6 py-14 text-center"><b className="text-[15px] font-semibold">Who are we planning for?</b><p className="text-sm text-muted">Choose a client above to see their plan, voice and what people are asking.</p></div>}
       {client && error && <Msg error={error} />}
-      {client && data && !data.aiReady && <Msg error="Add GEMINI_API_KEY in Vercel to switch on Growth Studio's AI." />}
+      {client && data && !data.aiReady && <Msg error="The AI is not switched on here yet. Tell Diana." />}
 
       {client && data && tab === "voice" && (
         <Box className="grid gap-4">

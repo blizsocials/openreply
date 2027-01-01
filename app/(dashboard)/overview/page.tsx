@@ -35,13 +35,13 @@ export default function OverviewPage() {
     : accounts;
 
   return <div className="space-y-5">
-    <div className="flex flex-wrap items-end justify-between gap-4 rounded-2xl border border-border bg-white p-5">
-      <div>
-        <h1 className="text-xl font-semibold">Account growth</h1>
-        <p className="mt-1 text-sm text-muted">Organic performance by platform. Each network reports its own available metrics; missing access is shown explicitly.</p>
+    <div className="flex flex-wrap items-center gap-3">
+      <div className="mr-auto min-w-0">
+        <h1 className="truncate text-[22px] font-semibold leading-tight tracking-tight">{visible.length === 1 ? `@${visible[0].username}` : "All clients"}</h1>
+        <p className="mt-0.5 text-[13.5px] text-muted">Organic only. If a platform is not connected, it says so.</p>
       </div>
-      <div role="group" aria-label="Time period" className="flex gap-1 rounded-xl bg-[#F1EFE8] p-1">
-        {([7, 30, 90] as const).map((days) => <button key={days} type="button" aria-pressed={range === days} onClick={() => setRange(days)} className={`rounded-lg px-3 py-2 text-sm font-semibold ${range === days ? "bg-white shadow-sm" : "text-muted"}`}>{days} days</button>)}
+      <div role="group" aria-label="Time period" className="flex w-full rounded-xl bg-[#EBEBEB] p-[3px] sm:w-auto">
+        {([7, 30, 90] as const).map((days) => <button key={days} type="button" aria-pressed={range === days} onClick={() => setRange(days)} className={`h-10 flex-1 whitespace-nowrap rounded-[9px] px-3.5 text-[13.5px] font-medium sm:flex-none ${range === days ? "bg-white shadow-[0_1px_3px_#0002]" : "text-muted hover:text-foreground"}`}>{days} days</button>)}
       </div>
     </div>
     <ResultsOverview accounts={visible} range={range} dmsDelivered={0} dmsChange={null} showAutomationDms={false} allClients={!selectedClient || selectedClient === "all"} />

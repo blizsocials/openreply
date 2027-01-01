@@ -141,7 +141,7 @@ export function Preview(p: PreviewProps) {
     return (
       <div className="overflow-hidden rounded-2xl border border-[#E4E1D8] bg-white">
         <div className="flex items-center gap-2 px-3 py-2.5 text-[12.5px] font-semibold"><Avatar name={p.name} size={28} ring="#E1306C" />{handle}</div>
-        <div className="aspect-[4/5] bg-[#F1EFE8]">{hasMedia ? <Media media={media} fit="cover" /> : <span className="flex h-full items-center justify-center text-[12px] text-[#9A988F]">Add an image</span>}</div>
+        <div className="aspect-[4/5] bg-[#EEEEEE]">{hasMedia ? <Media media={media} fit="cover" /> : <span className="flex h-full items-center justify-center text-[12px] text-[#9A988F]">Add an image</span>}</div>
         <Dots n={media.images.length} />
         <div className="px-3 pb-3 pt-1">
           <Caption text={p.caption} name={handle} />

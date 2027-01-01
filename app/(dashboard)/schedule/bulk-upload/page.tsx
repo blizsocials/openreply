@@ -54,7 +54,7 @@ export default function BulkUploadPage() {
         <p className="mt-1 text-sm text-muted">
           Choose all the videos at once. They upload one after another, in file name order, and stay ready for scheduling. Keep this page open until every row says Ready.
         </p>
-        <label className={`mt-5 flex min-h-28 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 text-center ${running ? "pointer-events-none border-border opacity-60" : "border-[#CFCBBF] bg-[#FAF9F5] hover:border-[#0E0E0E]"}`}>
+        <label className={`mt-5 flex min-h-28 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 text-center ${running ? "pointer-events-none border-border opacity-60" : "border-[#CFCFCF] bg-[#FAFAFA] hover:border-[#0E0E0E]"}`}>
           <span className="text-[15px] font-semibold">{running ? "Uploading…" : "Choose videos"}</span>
           <span className="mt-1 text-[13px] text-muted">MP4 or MOV, up to 300 MB each</span>
           <input type="file" accept="video/mp4,video/quicktime" multiple className="sr-only" disabled={running} onChange={(e) => start(e.target.files)} />

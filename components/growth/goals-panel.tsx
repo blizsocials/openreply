@@ -21,7 +21,7 @@ export function GoalBar({ p, elapsed }: { p: Progress; elapsed: number }) {
         <span className="font-semibold">{p.label}</span>
         <span className="shrink-0 text-muted"><b className="text-foreground">{n(p.actual)}</b> of {p.target.toLocaleString("en-NG")}</span>
       </div>
-      <div className="relative mt-1.5 h-2.5 overflow-hidden rounded-full bg-[#EEECE5]" role="progressbar" aria-label={p.label} aria-valuenow={p.pct ?? 0} aria-valuemin={0} aria-valuemax={100}>
+      <div className="relative mt-1.5 h-2.5 overflow-hidden rounded-full bg-[#EDEDED]" role="progressbar" aria-label={p.label} aria-valuenow={p.pct ?? 0} aria-valuemin={0} aria-valuemax={100}>
         <div className="h-full rounded-full" style={{ width: `${width}%`, background: colour }} />
         {elapsed < 1 && <div className="absolute inset-y-0 w-0.5 bg-[#0E0E0E]/60" style={{ left: `${Math.round(elapsed * 100)}%` }} title="Where we should be by today" />}
       </div>
@@ -53,6 +53,14 @@ export default function GoalsPanel({ accountId }: { accountId: string }) {
     catch (e) { setErr(e instanceof Error ? e.message : "Could not save"); }
     finally { setBusy(false); }
   }
+
+  if (!editing && !withGoals.length && without.length) return (
+    <section className="panel flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4 print:hidden" aria-label={`${monthName} goals`}>
+      <div className="mr-auto"><h2 className="text-[15px] font-semibold">{monthName} goals</h2><p className="text-[13.5px] text-muted">{without.length === 1 ? `None set for @${without[0].username} yet.` : "None set yet. Pick a client to start."}</p></div>
+      {without.length === 1 ? <button type="button" onClick={() => edit(without[0])} className="h-11 rounded-xl bg-[#FFD701] px-5 text-sm font-semibold hover:bg-[#F5CD00]">Set goals</button>
+        : <select aria-label="Set goals for" value="" onChange={(e) => { const c = without.find((x) => x.id === e.target.value); if (c) edit(c); }} className="h-11 rounded-xl border border-border bg-surface px-3 text-sm font-medium"><option value="">Set goals for</option>{without.map((c) => <option key={c.id} value={c.id}>@{c.username}</option>)}</select>}
+    </section>
+  );
 
   return (
     <section className="panel p-4 sm:p-5 print:hidden" aria-labelledby="goals-title">
@@ -94,7 +102,7 @@ export default function GoalsPanel({ accountId }: { accountId: string }) {
             </div>
           )}
           {without.length > 0 && (withGoals.length === 0 && without.length === 1 ? (
-            <div className="mt-4 flex flex-col gap-3 rounded-xl border border-dashed border-[#CFCBBF] bg-[#FAF9F5] p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="mt-4 flex flex-col gap-3 rounded-xl border border-dashed border-[#CFCFCF] bg-[#FAFAFA] p-4 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-sm">No goals for @{without[0].username} in {monthName} yet.</p>
               <button type="button" onClick={() => edit(without[0])} className="h-10 rounded-xl bg-[#FFD701] px-4 text-[13px] font-bold">Set {monthName} goals</button>
             </div>

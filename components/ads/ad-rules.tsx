@@ -18,9 +18,9 @@ const KIND: Record<Rule["kind"], string> = {
 };
 const STATUS: Record<string, { label: string; style: string }> = {
   paused: { label: "Paused", style: "bg-[#0E0E0E] text-white" },
-  kept: { label: "Kept running", style: "bg-[#F1EFE8] text-[#444]" },
+  kept: { label: "Kept running", style: "bg-[#EEEEEE] text-[#444]" },
   failed: { label: "Pause failed", style: "bg-[#FDECEA] text-[#B42318]" },
-  expired: { label: "Expired", style: "bg-[#F1EFE8] text-[#777]" },
+  expired: { label: "Expired", style: "bg-[#EEEEEE] text-[#777]" },
 };
 
 export default function AdRules({ account, currency }: { account: string; currency?: string }) {
@@ -78,7 +78,7 @@ export default function AdRules({ account, currency }: { account: string; curren
           {data.rules.length === 0 && <p className="text-sm">No rules yet. A good first rule: pause suggestions when an ad set spends twice your target cost per result with no results.</p>}
           {data.rules.map((r) => (
             <div key={r.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-border p-3 text-sm">
-              <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${r.enabled ? "bg-[#E7F5EA] text-[#1F7A3A]" : "bg-[#F1EFE8] text-[#777]"}`}>{r.enabled ? "On" : "Off"}</span>
+              <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${r.enabled ? "bg-[#E7F5EA] text-[#1F7A3A]" : "bg-[#EEEEEE] text-[#777]"}`}>{r.enabled ? "On" : "Off"}</span>
               <span className="grow">{KIND[r.kind]} <b>{money(r.threshold)}</b> {r.window_days === 1 ? "today" : `over ${r.window_days} days`}{r.min_spend ? `, once it has spent ${money(r.min_spend)}` : ""}</span>
               <button type="button" disabled={!!busy} onClick={() => void send({ action: "toggle", id: r.id }, `t:${r.id}`)} className="text-[13px] font-semibold underline">{r.enabled ? "Switch off" : "Switch on"}</button>
               {removing === r.id ? (

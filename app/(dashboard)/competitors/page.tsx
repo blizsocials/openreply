@@ -75,7 +75,7 @@ export default function CompetitorsPage() {
                   <tr key={c.id} className="border-t border-border" style={isYou ? { background: "#FFFBE3" } : undefined}>
                     <td className="px-3 py-2">
                       <button type="button" onClick={() => setOpen(c.id)} className="flex items-center gap-2 text-left">
-                        {c.avatarUrl ? <img src={c.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" /> : <span className="h-8 w-8 rounded-full bg-[#F4F2EC]" />}
+                        {c.avatarUrl ? <img src={c.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" /> : <span className="h-8 w-8 rounded-full bg-[#F5F5F5]" />}
                         <span><span className="font-semibold hover:underline">@{c.username}</span>{isYou && <span className="ml-1 rounded bg-[#FFD701] px-1 text-[10px] font-bold">YOU</span>}<span className="block text-[11px] text-muted">{c.name}</span></span>
                       </button>
                       {c.error && <p className="text-[11px] text-red-700">{c.error}</p>}
@@ -121,7 +121,7 @@ function Detail({ id, onClose }: { id: string; onClose: () => void }) {
   const peak = Object.entries(hours).sort((a, b) => b[1] - a[1])[0];
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/30" onClick={onClose}>
-      <div className="h-full w-full max-w-3xl overflow-y-auto bg-[#F4F2EC] p-5" onClick={(e) => e.stopPropagation()}>
+      <div className="h-full w-full max-w-3xl overflow-y-auto bg-[#F5F5F5] p-5" onClick={(e) => e.stopPropagation()}>
         {!data || !c ? <Msg error={error} /> : (
           <div className="space-y-3">
             <div className="flex items-center gap-3">
@@ -140,7 +140,7 @@ function Detail({ id, onClose }: { id: string; onClose: () => void }) {
             {Object.keys(formats).length > 0 && (
               <Box>
                 <p className="text-sm font-semibold">What formats they use (last 30 posts)</p>
-                <div className="mt-2 flex flex-wrap gap-2">{Object.entries(formats).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => <span key={k} className="rounded-lg bg-[#F4F2EC] px-3 py-1.5 text-sm"><b>{k}</b> · {v.n} posts · {v.measured ? `${n(v.likes / v.measured)} avg. likes (${v.measured} measured)` : "Likes unavailable"}</span>)}</div>
+                <div className="mt-2 flex flex-wrap gap-2">{Object.entries(formats).sort((a, b) => b[1].n - a[1].n).map(([k, v]) => <span key={k} className="rounded-lg bg-[#F5F5F5] px-3 py-1.5 text-sm"><b>{k}</b> · {v.n} posts · {v.measured ? `${n(v.likes / v.measured)} avg. likes (${v.measured} measured)` : "Likes unavailable"}</span>)}</div>
               </Box>
             )}
             <CompetitorPostRankings snapshots={data.snaps} />

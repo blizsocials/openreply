@@ -505,7 +505,7 @@ export default function Composer({
                   title={f.state === "block" ? f.detail : `${PLATFORM_LABEL[d.platform]}: ${d.name}`}
                   className={`flex min-h-11 items-center gap-2 rounded-full border-[1.5px] py-1 pl-1 pr-3.5 text-[13px] font-semibold transition active:scale-[0.98] ${on ? "border-[#0E0E0E] bg-[#0E0E0E] text-white" : off ? "border-dashed border-[#D6D2C7] text-[#9A988F]" : "border-[#E4E1D8] bg-white hover:border-[#9A988F]"}`}
                 >
-                  <span className="relative flex h-8 w-8 items-center justify-center rounded-full bg-[#F4F3EF] text-[10px] font-bold text-[#0E0E0E]">
+                  <span className="relative flex h-8 w-8 items-center justify-center rounded-full bg-[#F5F5F5] text-[10px] font-bold text-[#0E0E0E]">
                     {d.name.replace(/[^A-Za-z0-9]/g, "").slice(0, 2).toUpperCase()}
                     <span className="absolute -bottom-0.5 -right-0.5 rounded-full bg-white p-[2px]"><PlatformIcon id={d.platform} size={12} /></span>
                   </span>
@@ -543,7 +543,7 @@ export default function Composer({
             <div className="ml-auto flex items-center gap-1" role="group" aria-label="Crop new images to">
               <span className="mr-1 hidden text-[11.5px] font-semibold text-[#6B6A66] sm:inline">Crop to</span>
               {SHAPES.map((s) => (
-                <button key={s.id} type="button" aria-pressed={shape === s.id} title={s.label} onClick={() => setShape(s.id)} className={`flex h-8 items-center gap-1.5 rounded-lg px-2 text-[11.5px] font-bold transition ${shape === s.id ? "bg-[#0E0E0E] text-white" : "text-[#555] hover:bg-[#F1EFE8]"}`}>
+                <button key={s.id} type="button" aria-pressed={shape === s.id} title={s.label} onClick={() => setShape(s.id)} className={`flex h-8 items-center gap-1.5 rounded-lg px-2 text-[11.5px] font-bold transition ${shape === s.id ? "bg-[#0E0E0E] text-white" : "text-[#555] hover:bg-[#EEEEEE]"}`}>
                   <i className={`block rounded-[2px] border-[1.5px] ${shape === s.id ? "border-[#FFD701]" : "border-current"}`} style={{ width: s.w > s.h ? 13 : Math.round(13 * (s.w / s.h)), height: s.w > s.h ? Math.round(13 * (s.h / s.w)) : 13 }} />
                   {s.label.split(" ")[1]}
                 </button>
@@ -659,7 +659,7 @@ export default function Composer({
             placeholder="Write the caption, hashtags included"
             className="block w-full resize-none rounded-2xl bg-transparent px-4 pt-3 text-[14px] leading-relaxed outline-none"
           />
-          <div className="flex flex-wrap items-center gap-2 border-t border-[#F0EEE8] px-3 py-2 text-[12px] font-semibold text-[#6B6A66]">
+          <div className="flex flex-wrap items-center gap-2 border-t border-[#F0F0F0] px-3 py-2 text-[12px] font-semibold text-[#6B6A66]">
             <button type="button" disabled={!caption.trim() || rewriting} onClick={() => void rewrite()} className="rounded-full bg-[#FFF6C2] px-3 py-1.5 text-[#0E0E0E] disabled:opacity-40">{rewriting ? "Rewriting…" : "✦ Rewrite in our voice"}</button>
             <span className={`ml-auto ${caption.length > strictest ? "text-[#B42318]" : ""}`}>{caption.length.toLocaleString("en-NG")} / {strictest.toLocaleString("en-NG")}</span>
           </div>
@@ -668,7 +668,7 @@ export default function Composer({
           <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11.5px] font-semibold text-[#6B6A66]">
             Own caption on
             {[...new Set(chosenDests.filter((d) => settings.captions?.[d.platform]?.trim()).map((d) => d.platform))].map((pl) => (
-              <button key={pl} type="button" onClick={() => { setTab(pl); setPhoneView("preview"); }} className="flex items-center gap-1 rounded-full bg-[#F4F3EF] px-2 py-0.5 text-[#0E0E0E]"><PlatformIcon id={pl} size={11} />{PLATFORM_LABEL[pl]}</button>
+              <button key={pl} type="button" onClick={() => { setTab(pl); setPhoneView("preview"); }} className="flex items-center gap-1 rounded-full bg-[#F5F5F5] px-2 py-0.5 text-[#0E0E0E]"><PlatformIcon id={pl} size={11} />{PLATFORM_LABEL[pl]}</button>
             ))}
           </div>
         )}
@@ -710,7 +710,7 @@ export default function Composer({
           <span className="text-[11.5px] text-[#6B6A66]">{abroad ? `${zoneName(tz)} time, the client's clock` : "Lagos time"}</span>
         </div>
         <div className="flex flex-col gap-3">
-          <div className="flex w-full max-w-[260px] rounded-xl bg-[#F1EFE8] p-1" role="group" aria-label="When to post">
+          <div className="flex w-full max-w-[260px] rounded-xl bg-[#EEEEEE] p-1" role="group" aria-label="When to post">
             {(["now", "schedule"] as const).map((m) => (
               <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)} className={`h-10 flex-1 rounded-lg text-[13px] font-semibold transition ${mode === m ? "bg-white shadow-[0_1px_2px_#0002]" : "text-[#555]"}`}>{m === "now" ? "Now" : "Schedule"}</button>
             ))}
@@ -839,14 +839,14 @@ export default function Composer({
           {(() => {
             const f = fits.get(activeDest.key)!;
             const st = shownState(f);
-            const tone = st === "ok" ? "bg-[#E7F5EA] text-[#1F5A2E]" : st === "warn" || st === "todo" ? "bg-[#F4F3EF] text-[#444]" : "bg-[#FDECEA] text-[#8A1C1C]";
+            const tone = st === "ok" ? "bg-[#E7F5EA] text-[#1F5A2E]" : st === "warn" || st === "todo" ? "bg-[#F5F5F5] text-[#444]" : "bg-[#FDECEA] text-[#8A1C1C]";
             if (st === "todo") return null;
             return f.detail ? <p className={`rounded-xl px-3 py-2 text-[12px] leading-snug ${tone}`}><b>{f.label}.</b> {f.detail}</p> : null;
           })()}
           {(activeDest.platform === "instagram" || activeDest.platform === "facebook") && (
             <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E4E1D8] bg-white p-3.5">
               <span className="text-[12.5px]"><b>Post as</b><span className="block text-[11.5px] text-[#6B6A66]">{formatFor(settings, activeDest.platform) === "STORY" ? "A Story disappears after 24 hours and shows no caption." : "Stays on the profile with its caption."}</span></span>
-              <div className="flex rounded-xl bg-[#F1EFE8] p-1" role="group" aria-label={`${PLATFORM_LABEL[activeDest.platform]} format`}>
+              <div className="flex rounded-xl bg-[#EEEEEE] p-1" role="group" aria-label={`${PLATFORM_LABEL[activeDest.platform]} format`}>
                 {(["POST", "STORY"] as PostFormat[]).map((f) => {
                   const on = formatFor(settings, activeDest.platform) === f;
                   return (
@@ -947,7 +947,7 @@ export default function Composer({
               </label>
               <div className="flex items-center justify-between gap-2 text-[12px] font-bold text-[#444]">
                 Visibility
-                <div className="flex rounded-xl bg-[#F1EFE8] p-1">
+                <div className="flex rounded-xl bg-[#EEEEEE] p-1">
                   {(["public", "unlisted", "private"] as const).map((v) => (
                     <button key={v} type="button" aria-pressed={ytPrivacy === v} onClick={() => setYtPrivacy(v)} className={`h-9 rounded-lg px-3 text-[12.5px] font-semibold capitalize ${ytPrivacy === v ? "bg-white shadow-[0_1px_2px_#0002]" : "text-[#555]"}`}>{v}</button>
                   ))}

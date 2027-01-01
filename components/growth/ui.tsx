@@ -43,7 +43,7 @@ export const Msg = ({ error, text }: { error?: string | null; text?: string }) =
 
 export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: readonly (readonly [T, string])[]; value: T; onChange: (t: T) => void }) {
   return (
-    <div className="flex flex-wrap gap-1 rounded-xl bg-[#F4F2EC] p-1">
+    <div className="flex flex-wrap gap-1 rounded-xl bg-[#F5F5F5] p-1">
       {tabs.map(([id, label]) => (
         <button key={id} type="button" onClick={() => onChange(id)} className="h-8 rounded-lg px-3 text-xs font-semibold" style={value === id ? { background: "#0E0E0E", color: "#fff" } : undefined}>
           {label}

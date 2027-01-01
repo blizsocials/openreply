@@ -34,7 +34,7 @@ import type {
 
 const INK = "#0E0E0E";
 const YELLOW = "#FFD700";
-const GRID = "#E2E0D8";
+const GRID = "#E6E6E6";
 const AXIS = "#5A5A5A";
 const GREEN = "#15803d";
 const RED = "#dc2626";

@@ -32,6 +32,12 @@ import {
 import type { Insights } from "@/components/dashboard/types";
 import { readClient, writeClient } from "@/lib/client-selection";
 
+/** "3 Dec to 1 Jan 2027", in Lagos time. */
+function dates(days: number, today: number) {
+  const say = (t: number, year?: boolean) => new Date(t).toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", day: "numeric", month: "short", ...(year ? { year: "numeric" } : {}) });
+  return `${say(today - (days - 1) * 86_400_000)} to ${say(today, true)}`;
+}
+
 const RANGES = [
   { days: 7, label: "7 days" },
   { days: 30, label: "30 days" },
@@ -102,6 +108,7 @@ export default function DashboardPage() {
   const [range, setRange] = useState<7 | 30 | 90>(30);
   const [accountId, setAccountId] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [today] = useState(() => Date.now());
 
   useEffect(() => {
     let active = true;
@@ -175,73 +182,32 @@ export default function DashboardPage() {
         </p>
       </div>
 
-      {/* One toolbar: who and when on the left, the client on the right, actions on one line. */}
-      <section className="panel p-4 sm:p-5 print:hidden" aria-label="Results controls">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <h1 className="truncate text-xl font-bold tracking-tight text-foreground" style={{ fontFamily: "var(--font-display)" }}>
-              {single ? clientLabel : "All clients"}
-            </h1>
-            <p className="mt-0.5 text-sm text-muted">Automation results for the last {periodLabel}, compared with the {periodLabel} before.</p>
-          </div>
-          {data && accountId !== null && data.accounts.length > 1 && (
-            <div className="sm:w-64">
-              <AccountSelect
-                accounts={data.accounts.map((a) => ({ id: a.id, username: a.username, name: a.name, instagramId: "" }))}
-                value={accountId}
-                onChange={changeClient}
-                label=""
-              />
-            </div>
-          )}
+      {/* One slim toolbar, so the numbers are the first thing anyone sees. */}
+      <section className="flex flex-wrap items-center gap-x-3 gap-y-3 print:hidden" aria-label="Results controls">
+        <div className="mr-auto min-w-0">
+          <h1 className="truncate text-[22px] font-semibold leading-tight tracking-tight text-foreground" style={{ fontFamily: "var(--font-display)" }}>{single ? clientLabel : "All clients"}</h1>
+          <p className="mt-0.5 text-[13.5px] text-muted">{dates(range, today)}, compared with the {periodLabel} before</p>
         </div>
-
-        <div className="mt-4 flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <div role="group" aria-label="Time period" className="inline-flex w-full overflow-hidden rounded-xl border border-border bg-surface sm:w-auto">
-            {RANGES.map((r) => {
-              const active = r.days === range;
-              return (
-                <button
-                  key={r.days}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => changeRange(r.days)}
-                  className={`h-10 flex-1 px-4 text-[13px] font-semibold sm:flex-none ${active ? "bg-[#0E0E0E] text-white" : "text-foreground hover:bg-surface-hover"}`}
-                >
-                  {r.label}
-                </button>
-              );
-            })}
+        {data && accountId !== null && data.accounts.length > 1 && (
+          <div className="w-full sm:w-52 lg:hidden">
+            <AccountSelect accounts={data.accounts.map((a) => ({ id: a.id, username: a.username, name: a.name, instagramId: "" }))} value={accountId} onChange={changeClient} label="" />
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {data && single && (
-              <ShareReport
-                key={accountId}
-                accountId={accountId}
-                username={data.accounts.find((a) => a.id === accountId)?.username ?? ""}
-              />
-            )}
-            <button
-              type="button"
-              disabled={!data}
-              onClick={() => data && downloadCsv(data)}
-              className="h-10 rounded-xl border border-border bg-surface px-4 text-[13px] font-semibold text-foreground hover:bg-surface-hover disabled:opacity-50"
-            >
-              Download CSV
-            </button>
-            <button
-              type="button"
-              disabled={!data}
-              onClick={() => window.print()}
-              className="h-10 rounded-xl bg-[#0E0E0E] px-4 text-[13px] font-semibold text-white disabled:opacity-50"
-            >
-              Save as PDF
-            </button>
-          </div>
+        )}
+        <div role="group" aria-label="Time period" className="inline-flex flex-1 rounded-xl bg-[#EBEBEB] p-[3px] sm:flex-none">
+          {RANGES.map((r) => (
+            <button key={r.days} type="button" aria-pressed={r.days === range} onClick={() => changeRange(r.days)} className={`h-10 flex-1 whitespace-nowrap rounded-[9px] px-2.5 sm:px-3.5 text-[13.5px] font-medium sm:flex-none ${r.days === range ? "bg-white text-foreground shadow-[0_1px_3px_#0002]" : "text-muted hover:text-foreground"}`}>{r.label}</button>
+          ))}
         </div>
+        {data && single && <ShareReport key={accountId} accountId={accountId} username={data.accounts.find((a) => a.id === accountId)?.username ?? ""} />}
+        <details className="relative" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) e.currentTarget.open = false; }}>
+          <summary className="flex h-[46px] cursor-pointer list-none items-center gap-2 rounded-xl border border-border bg-surface px-4 text-[13.5px] font-medium hover:bg-surface-hover [&::-webkit-details-marker]:hidden">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4v11M7.500 11 12 15.500 16.500 11M5 19.500h14" /></svg>Download
+          </summary>
+          <div className="absolute right-0 z-30 mt-2 w-56 rounded-2xl border border-border bg-surface p-1.5 shadow-[0_18px_44px_-14px_#0005]">
+            {([["Spreadsheet (CSV)", () => data && downloadCsv(data)], ["Save as PDF", () => window.print()]] as const).map(([t, go]) => <button key={t} type="button" disabled={!data} onClick={(e) => { const box = e.currentTarget.closest("details"); if (box) box.open = false; go(); }} className="flex h-11 w-full items-center rounded-xl px-3.5 text-left text-sm hover:bg-surface-hover disabled:opacity-50">{t}</button>)}
+          </div>
+        </details>
       </section>
-
-      {accountId !== null && <GoalsPanel accountId={accountId} />}
 
       {loading && <Skeleton />}
 
@@ -262,9 +228,11 @@ export default function DashboardPage() {
       {data && !loading && !error && (
         <div className="space-y-6 sm:space-y-8">
           {!single && <ResultsOverview accounts={data.accounts} range={range} dmsDelivered={data.kpis.sent.value} dmsChange={data.kpis.sent.change} />}
+          {!single && accountId !== null && <GoalsPanel accountId={accountId} />}
 
           <h2 className="pt-2 text-lg font-semibold" style={{ fontFamily: "var(--font-display)" }}>Automation results</h2>
           <KpiRow kpis={data.kpis} />
+          {single && accountId !== null && <GoalsPanel accountId={accountId} />}
 
           <SetupChecklist setup={data.setup} />
 

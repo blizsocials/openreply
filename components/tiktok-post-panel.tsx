@@ -102,7 +102,7 @@ export function TiktokPostPanel({ connectionIds, videoSeconds, value, onChange, 
       <div className="flex flex-wrap items-center gap-2">
         <b className="text-xs uppercase tracking-wide text-[#444]">Post to TikTok</b>
         {ok.map((c) => (
-          <span key={c.nickname} className="flex items-center gap-1.5 rounded-full bg-[#F1EFE8] px-2 py-0.5 text-xs font-semibold">
+          <span key={c.nickname} className="flex items-center gap-1.5 rounded-full bg-[#EEEEEE] px-2 py-0.5 text-xs font-semibold">
             {c.avatar && (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={c.avatar} alt="" className="h-5 w-5 rounded-full" />

@@ -211,11 +211,11 @@ export default function ReportsPage() {
         <div className="space-y-4 p-4 sm:p-6">
           <div className="flex flex-wrap gap-2 print:hidden">
             {[["instagram", "Instagram"], ["facebook", "Facebook"], ["tiktok", "TikTok"], ["youtube", "YouTube"], ["linkedin", "LinkedIn"], ["threads", "Threads"], ["x", "X"], ["pinterest", "Pinterest"]].map(([id, nm]) => (
-              <button key={id} type="button" onClick={() => setPlatform(id)} className="flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold" style={platform === id ? { background: "#0E0E0E", color: "#fff", borderColor: "#0E0E0E" } : { borderColor: "var(--color-border, #E8E6DF)" }}>
+              <button key={id} type="button" onClick={() => setPlatform(id)} className="flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold" style={platform === id ? { background: "#0E0E0E", color: "#fff", borderColor: "#0E0E0E" } : { borderColor: "var(--color-border, #E6E6E6)" }}>
                 <PlatformIcon id={id as never} size={14} />{nm}
               </button>
             ))}
-            <button type="button" onClick={() => setPlatform("paid")} className="flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold" style={platform === "paid" ? { background: "#FFD701", color: "#0E0E0E", borderColor: "#FFD701" } : { borderColor: "var(--color-border, #E8E6DF)" }}>
+            <button type="button" onClick={() => setPlatform("paid")} className="flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold" style={platform === "paid" ? { background: "#FFD701", color: "#0E0E0E", borderColor: "#FFD701" } : { borderColor: "var(--color-border, #E6E6E6)" }}>
               <span aria-hidden>₦</span>Paid ads
             </button>
           </div>
@@ -265,7 +265,7 @@ export default function ReportsPage() {
                         {top[0].thumbnailUrl && <img src={top[0].thumbnailUrl} alt="" className="h-28 w-full rounded-lg object-cover" />}
                         <p className="line-clamp-3 text-sm">{top[0].caption}</p>
                         {[["Likes", top[0].likes], ["Comments", top[0].comments], ["Saves", top[0].saved], ["Shares", top[0].shares], ["Reach", top[0].reach], ["Views", top[0].views]].map(([k, v]) => (
-                          <div key={k as string} className="flex justify-between border-b border-[#F4F2EC] py-1 text-xs"><span>{k}</span><b>{v == null ? "n/a" : fmt(v as number)}</b></div>
+                          <div key={k as string} className="flex justify-between border-b border-[#F5F5F5] py-1 text-xs"><span>{k}</span><b>{v == null ? "n/a" : fmt(v as number)}</b></div>
                         ))}
                       </a>
                     ) : <p className="mt-2 text-sm text-muted">No posts in this period.</p>}
@@ -327,10 +327,10 @@ export default function ReportsPage() {
                         <a key={p.id} href={p.permalink ?? "#"} target="_blank" rel="noreferrer" className="flex flex-col gap-1.5 rounded-xl border border-border p-2 text-xs hover:border-[#0E0E0E]">
                           <p className="text-[10.5px] text-muted">{new Date(p.timestamp).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })} · {kind(p)}</p>
                           {/* eslint-disable-next-line @next/next/no-img-element */}
-                          {p.thumbnailUrl ? <img src={p.thumbnailUrl} alt="" className="aspect-[4/5] w-full rounded-lg object-cover" /> : <div className="aspect-[4/5] rounded-lg bg-[#F1EFE8]" />}
+                          {p.thumbnailUrl ? <img src={p.thumbnailUrl} alt="" className="aspect-[4/5] w-full rounded-lg object-cover" /> : <div className="aspect-[4/5] rounded-lg bg-[#EEEEEE]" />}
                           <p className="line-clamp-2">{p.caption}</p>
                           {[["Likes", p.likes], ["Comments", p.comments], ["Saves", p.saved], ["Shares", p.shares], ["Reach", p.reach], ["Views", p.views], ["Engagement", interactions(p)]].map(([k, v]) => (
-                            <div key={k as string} className="flex justify-between border-b border-[#F4F2EC] py-0.5"><span className="text-muted">{k}</span><b>{v == null ? "n/a" : fmt(v as number)}</b></div>
+                            <div key={k as string} className="flex justify-between border-b border-[#F5F5F5] py-0.5"><span className="text-muted">{k}</span><b>{v == null ? "n/a" : fmt(v as number)}</b></div>
                           ))}
                           <div className="flex justify-between"><span className="text-muted">Engagement rate</span><b>{p.reach ? `${((interactions(p) / p.reach) * 100).toFixed(1)}%` : "n/a"}</b></div>
                         </a>
@@ -353,7 +353,7 @@ export default function ReportsPage() {
                     <tbody>
                       {rows.map(([k, x, y]) => {
                         const d = x != null && y ? Math.round(((x - y) / Math.abs(y)) * 1000) / 10 : null;
-                        return <tr key={k} className="border-t border-[#F0EEE8]"><td className="py-2">{k}</td><td className="py-2 text-right font-semibold">{x == null ? "n/a" : x.toLocaleString("en-NG")}</td><td className="py-2 text-right text-muted">{y == null ? "n/a" : y.toLocaleString("en-NG")}</td><td className="py-2 text-right font-semibold" style={{ color: d == null ? "#999" : d < 0 ? "#E0433A" : "#1F9D55" }}>{d == null ? "n/a" : `${d < 0 ? "▼" : "▲"} ${Math.abs(d)}%`}</td></tr>;
+                        return <tr key={k} className="border-t border-[#F0F0F0]"><td className="py-2">{k}</td><td className="py-2 text-right font-semibold">{x == null ? "n/a" : x.toLocaleString("en-NG")}</td><td className="py-2 text-right text-muted">{y == null ? "n/a" : y.toLocaleString("en-NG")}</td><td className="py-2 text-right font-semibold" style={{ color: d == null ? "#999" : d < 0 ? "#E0433A" : "#1F9D55" }}>{d == null ? "n/a" : `${d < 0 ? "▼" : "▲"} ${Math.abs(d)}%`}</td></tr>;
                       })}
                     </tbody>
                   </table>
@@ -445,7 +445,7 @@ function Overlay({ a, b, labels }: { a: number[]; b: number[]; labels: string[] 
 
 function Seg<T extends string>({ options, value, onChange, labels }: { options: readonly T[]; value: T; onChange: (v: T) => void; labels?: Record<string, string> }) {
   return (
-    <div className="flex max-w-full overflow-x-auto rounded-lg bg-[#F1EFE8] p-0.5">
+    <div className="flex max-w-full overflow-x-auto rounded-lg bg-[#EEEEEE] p-0.5">
       {options.map((o) => (
         <button key={o} type="button" onClick={() => onChange(o)} className="h-8 whitespace-nowrap rounded-md px-3 text-xs font-semibold" style={value === o ? { background: "#fff", boxShadow: "0 1px 2px #0002" } : { color: "#555" }}>{labels?.[o] ?? o}</button>
       ))}
@@ -530,7 +530,7 @@ function Heat({ posts }: { posts: Post[] }) {
         {Array.from({ length: 24 }, (_, i) => <span key={i} className="text-center text-muted">{i % 3 === 0 ? `${i % 12 || 12}${i < 12 ? "a" : "p"}` : ""}</span>)}
         {grid.map((row, di) => [
           <span key={`l${di}`} className="text-muted">{names[di]}</span>,
-          ...row.map((v, hi) => <span key={`${di}-${hi}`} title={`${names[di]} ${hi}:00 · ${v} engagements`} className="h-4 rounded-sm" style={{ background: v ? `rgba(255,215,1,${0.2 + (0.8 * v) / max})` : "#F4F2EC" }} />),
+          ...row.map((v, hi) => <span key={`${di}-${hi}`} title={`${names[di]} ${hi}:00 · ${v} engagements`} className="h-4 rounded-sm" style={{ background: v ? `rgba(255,215,1,${0.2 + (0.8 * v) / max})` : "#F5F5F5" }} />),
         ])}
       </div>
     </div>
@@ -641,7 +641,7 @@ function PinterestReport({ client, range, prev, rangeLabel, prevLabel }: { clien
                 {p.image ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={p.image} alt="" className="h-16 w-12 shrink-0 rounded-md object-cover" />
-                ) : <span className="h-16 w-12 shrink-0 rounded-md bg-[#F1EFE8]" />}
+                ) : <span className="h-16 w-12 shrink-0 rounded-md bg-[#EEEEEE]" />}
                 <span className="min-w-0 text-xs">
                   <b className="line-clamp-2">{p.title}</b>
                   <span className="mt-1 block text-muted">{[p.board, p.createdAt ? new Date(p.createdAt).toLocaleDateString() : ""].filter(Boolean).join(", ")}</span>

@@ -111,7 +111,7 @@ export default function PostSheet({
           {platforms.length > 0 && (
             <div className="mb-3 flex flex-wrap gap-1.5">
               {platforms.map((pl) => (
-                <span key={pl} className="flex items-center gap-1.5 rounded-full bg-[#F4F3EF] px-2.5 py-1 text-[12px] font-semibold"><PlatformIcon id={pl} size={13} />{PLATFORM_LABEL[pl]}</span>
+                <span key={pl} className="flex items-center gap-1.5 rounded-full bg-[#F5F5F5] px-2.5 py-1 text-[12px] font-semibold"><PlatformIcon id={pl} size={13} />{PLATFORM_LABEL[pl]}</span>
               ))}
             </div>
           )}
@@ -126,7 +126,7 @@ export default function PostSheet({
           {post.status === "PUBLISHED" && post.results && (
             <div className="mb-3 grid grid-cols-3 gap-2" aria-label="Results">
               {([["Reach", post.results.reach], ["Views", post.results.views], ["Likes", post.results.likes], ["Comments", post.results.comments], ["Saves", post.results.saves], ["Shares", post.results.shares]] as const).filter(([, v]) => v != null).map(([k, v]) => (
-                <div key={k} className="rounded-xl bg-[#F4F3EF] px-3 py-2"><b className="block text-[17px] leading-tight" style={{ fontFamily: "var(--font-display)" }}>{Number(v).toLocaleString("en-NG")}</b><span className="text-[11px] font-semibold text-[#6B6A66]">{k}</span></div>
+                <div key={k} className="rounded-xl bg-[#F5F5F5] px-3 py-2"><b className="block text-[17px] leading-tight" style={{ fontFamily: "var(--font-display)" }}>{Number(v).toLocaleString("en-NG")}</b><span className="text-[11px] font-semibold text-[#6B6A66]">{k}</span></div>
               ))}
               {post.results.fetchedAt && <p className="col-span-3 text-[11px] text-[#9A988F]">Instagram results, measured {new Date(post.results.fetchedAt).toLocaleDateString("en-NG", { day: "numeric", month: "short" })}. They update once a day.</p>}
             </div>
@@ -154,7 +154,7 @@ export default function PostSheet({
           {platforms.includes("pinterest") && post.platformSettings?.pinterest?.boardName && <p className="mt-1 text-[12.5px] text-[#6B6A66]"><b className="text-[#0E0E0E]">Pinterest board:</b> {post.platformSettings.pinterest.boardName}{post.platformSettings.pinterest.link ? `, links to ${post.platformSettings.pinterest.link}` : ""}</p>}
           {post.tags?.length ? <div className="mt-3 flex flex-wrap gap-1.5">{post.tags.map((t) => <span key={t} className="rounded-full bg-[#0E0E0E] px-2.5 py-1 text-[11.5px] font-semibold text-white">{t}</span>)}</div> : null}
           {post.repeatEveryDays ? (
-            <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-[#F4F3EF] px-3.5 py-2.5 text-[12.5px]">
+            <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-[#F5F5F5] px-3.5 py-2.5 text-[12.5px]">
               <span>↻ Repeats every {post.repeatEveryDays === 7 ? "week" : `${post.repeatEveryDays} days`}{post.repeatUntil ? ` until ${new Date(post.repeatUntil).toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" })}` : ""}</span>
               <button type="button" disabled={!!busy} onClick={() => void run("stop", onStopRepeat)} className="shrink-0 font-bold underline underline-offset-4 disabled:opacity-50">{busy === "stop" ? "Stopping…" : "Stop repeating"}</button>
             </div>

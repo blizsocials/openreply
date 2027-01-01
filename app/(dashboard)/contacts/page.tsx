@@ -76,11 +76,11 @@ export default function ContactsPage() {
           </div>
           <div className="flex flex-wrap gap-1.5">
             {[["", "Everyone"], ["email", "Email subscribers"], ["whatsapp", "WhatsApp opted in"], ["instagram", "From Instagram"]].map(([id, l]) => (
-              <button key={id} type="button" onClick={() => { setChannel(id); setPage(0); }} className="h-7 rounded-full border px-3 text-xs font-semibold" style={channel === id ? { background: "#0E0E0E", color: "#fff", borderColor: "#0E0E0E" } : { borderColor: "#E8E6DF", background: "#fff" }}>{l}</button>
+              <button key={id} type="button" onClick={() => { setChannel(id); setPage(0); }} className="h-7 rounded-full border px-3 text-xs font-semibold" style={channel === id ? { background: "#0E0E0E", color: "#fff", borderColor: "#0E0E0E" } : { borderColor: "#E6E6E6", background: "#fff" }}>{l}</button>
             ))}
             <span className="mx-1 self-center text-xs text-muted">Tags:</span>
             {data.tags.slice(0, 20).map((t) => (
-              <button key={t.name} type="button" onClick={() => { setTag(tag === t.name ? "" : t.name); setPage(0); }} className="h-7 rounded-full px-3 text-xs font-semibold" style={tag === t.name ? { background: "#FFD701" } : { background: "#F4F2EC" }}>{t.name} · {t.count}</button>
+              <button key={t.name} type="button" onClick={() => { setTag(tag === t.name ? "" : t.name); setPage(0); }} className="h-7 rounded-full px-3 text-xs font-semibold" style={tag === t.name ? { background: "#FFD701" } : { background: "#F5F5F5" }}>{t.name} · {t.count}</button>
             ))}
           </div>
           <div className="overflow-x-auto rounded-2xl border border-border bg-white">
@@ -94,9 +94,9 @@ export default function ContactsPage() {
                     <td className="px-3 py-2"><p className="font-semibold">{c.name || c.instagramUsername || c.email || c.phone}</p>{c.instagramUsername && <p className="text-xs text-muted">@{c.instagramUsername}</p>}</td>
                     <td className="px-3 py-2 text-xs">
                       <div className="flex flex-wrap gap-1">
-                        {c.instagramUsername && <span className="rounded bg-[#F4F2EC] px-1.5 py-0.5">Instagram</span>}
-                        {c.email && <span className="rounded px-1.5 py-0.5" style={{ background: c.emailStatus === "subscribed" ? "#DCFCE7" : "#F4F2EC" }}>{c.emailStatus === "unsubscribed" ? "Email (unsubscribed)" : "Email"}</span>}
-                        {c.phone && <span className="rounded px-1.5 py-0.5" style={{ background: c.whatsappOptIn ? "#DCFCE7" : "#F4F2EC" }}>WhatsApp{c.whatsappOptIn ? "" : " (no opt-in)"}</span>}
+                        {c.instagramUsername && <span className="rounded bg-[#F5F5F5] px-1.5 py-0.5">Instagram</span>}
+                        {c.email && <span className="rounded px-1.5 py-0.5" style={{ background: c.emailStatus === "subscribed" ? "#DCFCE7" : "#F5F5F5" }}>{c.emailStatus === "unsubscribed" ? "Email (unsubscribed)" : "Email"}</span>}
+                        {c.phone && <span className="rounded px-1.5 py-0.5" style={{ background: c.whatsappOptIn ? "#DCFCE7" : "#F5F5F5" }}>WhatsApp{c.whatsappOptIn ? "" : " (no opt-in)"}</span>}
                       </div>
                     </td>
                     <td className="px-3 py-2 text-xs">{clientName(c.instagramAccountId)}</td>
@@ -209,7 +209,7 @@ function ContactDrawer({ id, clientName, onClose }: { id: string; clientName: (i
             </div>
             <div>
               <p className="text-xs font-semibold uppercase text-muted">Everything they have done</p>
-              <ol className="mt-2 space-y-2 border-l-2 border-[#F4F2EC] pl-3">
+              <ol className="mt-2 space-y-2 border-l-2 border-[#F5F5F5] pl-3">
                 {data.activity.map((a) => <li key={a.id} className="text-sm"><span className="mr-1">{ICON[a.kind] ?? "•"}</span>{a.summary}<p className="text-[11px] text-muted">{when(a.at)}</p></li>)}
                 {data.activity.length === 0 && <li className="text-sm text-muted">Nothing yet.</li>}
               </ol>

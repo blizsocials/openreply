@@ -14,7 +14,7 @@ const STATUS: Record<string, { label: string; bg: string; fg: string }> = {
   new: { label: "New", bg: "#FFF6C2", fg: "#5C4600" },
   sent: { label: "Waiting for the client", bg: "#E3ECFF", fg: "#1D3F8F" },
   accepted: { label: "Client said yes", bg: "#E7F5EA", fg: "#1F7A3A" },
-  declined: { label: "Client passed", bg: "#F1EFE8", fg: "#6B6A66" },
+  declined: { label: "Client passed", bg: "#EEEEEE", fg: "#6B6A66" },
   drafted: { label: "Draft made", bg: "#E7F5EA", fg: "#1F7A3A" },
 };
 
@@ -112,7 +112,7 @@ export default function Trends({ clientId, clientLabel, onCount, onDrafted }: { 
                 </div>
                 <span className="w-fit rounded-full px-2.5 py-1 text-[11px] font-bold" style={{ background: s.bg, color: s.fg }}>{s.label}</span>
                 <p className="text-[13px] leading-relaxed"><b>Why it fits:</b> {p.why}</p>
-                <p className="rounded-2xl bg-[#F4F3EF] p-3 text-[13px] leading-relaxed"><b>How {clientLabel} would do it:</b> {p.idea}</p>
+                <p className="rounded-2xl bg-[#F5F5F5] p-3 text-[13px] leading-relaxed"><b>How {clientLabel} would do it:</b> {p.idea}</p>
                 {p.caption && <details className="text-[13px]"><summary className="cursor-pointer font-semibold">Caption idea</summary><p className="mt-1.5 whitespace-pre-line leading-relaxed text-[#3E3E3E]">{p.caption}</p></details>}
                 {p.client_note && <p className="text-[12.5px]"><b>The client said:</b> {p.client_note}</p>}
                 <div className="mt-auto flex flex-wrap gap-2 pt-1">
