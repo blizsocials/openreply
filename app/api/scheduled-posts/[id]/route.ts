@@ -92,7 +92,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   const contentChanged = before.caption !== d.caption || before.mediaAssetIds.join() !== d.mediaAssetIds.join() || (before.videoUrl ?? null) !== (d.videoUrl ?? null) || JSON.stringify(before.platformSettings ?? null) !== JSON.stringify(cleanSettings(input.platformSettings as PlatformSettings | null) ?? null);
   // A post from a client-approved plan keeps its approval while the team adds
   // the media; changing the wording itself sends it back to the client.
-  const keepPlanApproval = !!before.planId && before.caption === d.caption && JSON.stringify((before.platformSettings as { captions?: unknown } | null)?.captions ?? null) === JSON.stringify(cleanSettings(input.platformSettings as PlatformSettings | null)?.captions ?? null);
+  const keepPlanApproval = !!before.planId && !/^(again|sheet)/.test(before.planId) && before.caption === d.caption && JSON.stringify((before.platformSettings as { captions?: unknown } | null)?.captions ?? null) === JSON.stringify(cleanSettings(input.platformSettings as PlatformSettings | null)?.captions ?? null);
   if (contentChanged && !keepPlanApproval) await prisma.postApproval.deleteMany({ where: { workspaceId, scheduledPostId: id } });
   const post = await prisma.scheduledPost.findUnique({ where: { id } });
   return NextResponse.json({ success: true, data: post });

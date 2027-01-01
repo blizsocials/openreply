@@ -6,6 +6,7 @@ import { PlatformIcon } from "@/components/platform-icon";
 import { MonthView, PhoneDay, PhoneMonth, PostThumb, WeekView } from "@/components/schedule/calendar";
 import Composer, { type ComposerStart, type HookDraft } from "@/components/schedule/composer";
 import FeedGrid from "@/components/schedule/feed-grid";
+import { BestPosts, BringSheet, CopyWeek, PlanFaster, type Tool } from "@/components/schedule/plan-tools";
 import Trends from "@/components/schedule/trends";
 import { PostMarks } from "@/components/schedule/calendar";
 import { COMMON_ZONES, LAGOS, relativeToLagos, zoneName } from "@/lib/schedule/time-zone";
@@ -66,7 +67,8 @@ export default function SchedulePage() {
   const [zoneOpen, setZoneOpen] = useState(false);
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [newTrends, setNewTrends] = useState(0);
-  const [trendKey, setTrendKey] = useState("");
+  /** Copy a week, bring a sheet, or bring back the best posts. */
+  const [tool, setTool] = useState<Tool | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const say = useCallback((text: string, undo?: () => void) => {
@@ -124,7 +126,7 @@ export default function SchedulePage() {
   const clients = useMemo<Client[]>(() => groupScheduleClients(accounts, channels, links), [accounts, channels, links]);
   const client = clients.find((c) => c.key === clientKey) ?? clients[0] ?? null;
   const channelOf = useMemo(() => new Map(channels.map((c) => [c.id, c])), [channels]);
-  const trendClient = allClients ? clients.find((c) => c.key === trendKey && c.account) ?? clients.find((c) => c.account) ?? null : client?.account ? client : null;
+  const trendClient = allClients ? clients.find((c) => c.account) ?? null : client?.account ? client : null;
   const accountOf = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
 
   const belongs = useCallback((p: Post, c: Client | null) => {
@@ -195,7 +197,7 @@ export default function SchedulePage() {
   // N starts a post; arrows move the calendar.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (composer || sheet || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (composer || sheet || tool || e.metaKey || e.ctrlKey || e.altKey) return;
       const t = e.target as HTMLElement;
       if (t.closest("input, textarea, select, [contenteditable=true]")) return;
       if (e.key === "n" || e.key === "N") { e.preventDefault(); create(); }
@@ -391,6 +393,7 @@ export default function SchedulePage() {
               )}
             </div>
           )}
+          <PlanFaster small pick={setTool} />
         </div>
 
         <div className="-mx-4 flex gap-1 overflow-x-auto px-4 lg:mx-0 lg:rounded-xl lg:bg-[#EBEBEB] lg:p-[3px]" role="tablist" aria-label="Schedule views">
@@ -409,7 +412,8 @@ export default function SchedulePage() {
           ))}
         </div>
 
-        <button type="button" onClick={() => create()} title="Create a post (N)" className="ml-auto hidden h-11 items-center gap-2 rounded-xl bg-[#FFD701] px-5 text-[14px] font-semibold text-[#0E0E0E] transition hover:bg-[#F5CD00] lg:flex">
+        <PlanFaster pick={setTool} />
+        <button type="button" onClick={() => create()} title="Create a post (N)" className="hidden h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl bg-[#FFD701] px-5 text-[14px] font-semibold text-[#0E0E0E] transition hover:bg-[#F5CD00] lg:flex">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>Create post
         </button>
       </div>
@@ -550,19 +554,15 @@ export default function SchedulePage() {
         </div></>
       ) : view === "feed" ? (
         allClients ? <p className="rounded-3xl bg-white p-8 text-center text-[13.5px] text-[#5F5F5F] ring-1 ring-[#E6E6E6]">Choose one client to plan their Instagram grid.</p> : <FeedGrid account={client?.account ?? null} posts={shown} onSwapped={loadPosts} onOpen={onOpen} portalFeed={!!zones[clientKey]?.portalFeed} onPortalFeed={setPortalFeed} />
-      ) : view === "trends" && trendClient?.account ? (<>
-        {/* Trends are found for one brand at a time, so with every client showing, pick whose to read. */}
-        {allClients && <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]" role="group" aria-label="Trends for">
-          {clients.filter((c) => c.account).map((c) => <button key={c.key} type="button" aria-pressed={c.key === trendClient.key} onClick={() => setTrendKey(c.key)} className={`h-10 shrink-0 rounded-full px-4 text-[13.5px] font-medium ${c.key === trendClient.key ? "bg-[#0E0E0E] text-white" : "border border-border bg-white hover:bg-surface-hover"}`}>{c.label}</button>)}
-        </div>}
-        <Trends key={trendClient.key} clientId={trendClient.account.id} clientLabel={trendClient.label} onCount={allClients ? undefined : setNewTrends} onDrafted={loadPosts} /></>
+      ) : view === "trends" && trendClient ? (
+        <Trends key={allClients ? "all" : trendClient.key} clients={clients.filter((c) => c.account)} only={allClients ? null : trendClient} posts={posts} onCount={allClients ? undefined : setNewTrends} onDrafted={loadPosts} />
       ) : view === "drafts" ? (
         <div className="flex flex-col gap-5">
           <DraftList drafts={drafts} channelOf={channelOf} who={allClients ? whoOf : null} onOpen={(d) => setComposer({ post: d })} />
           {planDrafts.length > 0 && (
             <section>
-              <h2 className="mb-2 px-1 text-[15px] font-semibold" style={{ fontFamily: "var(--font-display)" }}>From approved plans · {planDrafts.length}</h2>
-              <p className="mb-2.5 px-1 text-[12.5px] text-[#5F5F5F]">Already on the calendar at their planned times. Add the media and schedule each one.</p>
+              <h2 className="mb-2 px-1 text-[15px] font-semibold" style={{ fontFamily: "var(--font-display)" }}>Already on the calendar, {planDrafts.length}</h2>
+              <p className="mb-2.5 px-1 text-[12.5px] text-[#5F5F5F]">From plans, sheets, copied weeks and trends. Finish and schedule each one.</p>
               <DraftList drafts={planDrafts} channelOf={channelOf} who={allClients ? whoOf : null} onOpen={(d) => setComposer({ post: d })} />
             </section>
           )}
@@ -573,7 +573,7 @@ export default function SchedulePage() {
 
       <div aria-hidden className="h-16 lg:hidden" />
       {/* Phones: a big button to start a post, sitting above the tab bar. */}
-      {!composer && !sheet && (
+      {!composer && !sheet && !tool && (
         <button
           type="button"
           onClick={() => create(view === "calendar" && cursor > now && !sameDay(cursor, now) ? (() => { const t = new Date(cursor); t.setHours(10, 0, 0, 0); return t; })() : undefined)}
@@ -597,6 +597,10 @@ export default function SchedulePage() {
           </div>
         </div>
       )}
+
+      {tool === "week" && <CopyWeek posts={clientPosts} weekStart={weekStart} scope={allClients ? "every client" : client?.label ?? ""} whoOf={allClients ? whoOf : null} onClose={() => setTool(null)} onSaved={(at) => { loadPosts(); setView("calendar"); setMode("week"); setCursor(at); }} />}
+      {tool === "sheet" && <BringSheet clients={clients} only={allClients ? null : client} zoneOf={zoneOf} onClose={() => setTool(null)} onSaved={(at) => { loadPosts(); setView("calendar"); setCursor(at); }} />}
+      {tool === "best" && <BestPosts clients={clients} first={allClients ? "" : clientKey} posts={posts ?? []} onClose={() => setTool(null)} onSaved={(at) => { loadPosts(); setView("calendar"); setCursor(at); }} />}
 
       {toast && (
         <div role="status" className="fixed left-1/2 z-[60] flex max-w-[92vw] -translate-x-1/2 items-center gap-4 rounded-2xl bg-[#0E0E0E] px-4 py-3 text-[13px] font-semibold text-white shadow-[0_16px_40px_-12px_#000c] lg:bottom-6" style={{ bottom: "calc(140px + env(safe-area-inset-bottom))" }}>

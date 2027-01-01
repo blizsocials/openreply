@@ -5,6 +5,7 @@ import { PlatformIcon } from "@/components/platform-icon";
 import { TiktokPostPanel, TiktokDeclaration, tiktokBlock, EMPTY_TIKTOK, type TiktokSettings } from "@/components/tiktok-post-panel";
 import { CAPTION_LIMIT, describeMedia, durationLabel, fitFor, mediaKindOf, ratioLabel, shapeOf, sizeLabel, type Fit, type MediaFacts, type SchedulePlatform, type VideoFacts } from "@/lib/schedule/media-fit";
 import { captionFor, formatFor, type PlatformSettings, type PostFormat } from "@/lib/schedule/platform-settings";
+import { SHAPES, toJpeg, uploadImage, type ShapeId } from "@/components/schedule/images";
 import { uploadVideo } from "@/lib/schedule/upload-video";
 import { dateToZonedInput, LAGOS, relativeToLagos, zonedInputToDate, zonedTimeLabel, zoneName } from "@/lib/schedule/time-zone";
 import { Preview, PlatformTab } from "./previews";
@@ -21,42 +22,6 @@ type Video = { url: string; preview: string; facts: VideoFacts };
 export type HookDraft = { id: string; hook: { spoken: string; onScreen: string; type: string }; script: { title: string; caption: string } | null };
 
 export type ComposerStart = { post?: Post | null; at?: Date | null; copy?: Post | null; hook?: HookDraft | null };
-
-const SHAPES = [
-  { id: "portrait", label: "Portrait 4:5", w: 1080, h: 1350 },
-  { id: "square", label: "Square 1:1", w: 1080, h: 1080 },
-  { id: "landscape", label: "Landscape 1.91:1", w: 1080, h: 566 },
-  { id: "tall", label: "Tall 9:16", w: 1080, h: 1920 },
-] as const;
-type ShapeId = (typeof SHAPES)[number]["id"];
-
-// Centre-crops to the chosen shape so every platform accepts the image.
-async function toJpeg(file: File, shape: ShapeId): Promise<Blob> {
-  const bitmap = await createImageBitmap(file);
-  const size = SHAPES.find((s) => s.id === shape) ?? SHAPES[0];
-  const canvas = document.createElement("canvas");
-  canvas.width = size.w;
-  canvas.height = size.h;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Could not read the image");
-  const target = size.w / size.h;
-  const source = bitmap.width / bitmap.height;
-  let sw = bitmap.width;
-  let sh = bitmap.height;
-  if (source > target) sw = Math.round(bitmap.height * target);
-  else sh = Math.round(bitmap.width / target);
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(bitmap, Math.round((bitmap.width - sw) / 2), Math.round((bitmap.height - sh) / 2), sw, sh, 0, 0, size.w, size.h);
-  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not convert image"))), "image/jpeg", 0.9));
-}
-
-async function uploadImage(blob: Blob): Promise<string> {
-  const res = await fetch("/api/media", { method: "POST", headers: { "Content-Type": "image/jpeg" }, body: blob });
-  const p = await res.json();
-  if (!p.success) throw new Error(p.error ?? "Upload failed");
-  return p.data.id as string;
-}
 
 function probeVideo(src: string, bytes: number): Promise<VideoFacts> {
   return new Promise((resolve) => {

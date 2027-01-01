@@ -38,6 +38,8 @@ export const postSchema = z.object({
     brandedContent: z.boolean(),
   }).optional().nullable(),
   draftId: z.string().uuid().optional().nullable(),
+  /** Came from a sheet with its own time, so a draft sits on the calendar at that time. */
+  fromSheet: z.boolean().optional(),
   platformSettings: platformSettingsSchema.optional().nullable(),
   tags: z.array(z.string().trim().min(1).max(30)).max(10, "Up to 10 tags").default([]),
   teamNote: z.string().max(1000).optional().nullable(),

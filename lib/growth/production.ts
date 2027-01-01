@@ -1,3 +1,4 @@
+import { onceADay } from "@/lib/growth/once";
 import { prisma } from "@/lib/db/client";
 import { generate, generateFromYoutube } from "@/lib/growth/ai";
 import { youtubeAccessToken } from "@/lib/connect/youtube";
@@ -273,18 +274,15 @@ Reply with JSON only: {"spoken": the exact words spoken in the first 5 seconds (
 }
 
 /** Worker job: refresh each client's library once a day and read a few new videos. */
-let lastDaily = 0;
 export async function refreshProductionLibraries() {
-  if (Date.now() - lastDaily < 20 * 3600000) return;
-  lastDaily = Date.now();
   const rows = await prisma.$queryRaw<{ workspace_id: string; instagram_account_id: string }[]>`SELECT workspace_id, instagram_account_id FROM growth.hook_settings WHERE niche <> '' OR cardinality(keywords) > 0`;
-  for (const r of rows) {
+  for (const r of rows) await onceADay(`library:${r.instagram_account_id}`, async () => {
     await collectYoutube(r.workspace_id, r.instagram_account_id).catch((e) => console.error("[Production] YouTube", e instanceof Error ? e.message : e));
     await collectInstagram(r.workspace_id, r.instagram_account_id).catch(() => null);
     const todo = await prisma.$queryRaw<{ id: string }[]>`SELECT id FROM growth.hook_proofs WHERE workspace_id=${r.workspace_id} AND source='youtube' AND NOT analysed ORDER BY multiple DESC LIMIT 4`;
     for (const t of todo) await analyseProof(r.workspace_id, t.id).catch(() => null);
     await templatize(r.workspace_id).catch(() => 0);
-  }
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -625,20 +623,17 @@ export async function bankStats(ws: string) {
 }
 
 /** Worker: refresh 4 bank niches a day (all 24 every 6 days), read 8 openings, template new proof. */
-let lastBank = 0;
 export async function refreshBank() {
-  if (Date.now() - lastBank < 20 * 3600000) return;
-  lastBank = Date.now();
   const day = Math.floor(Date.now() / 86400000);
   const ids = Array.from({ length: 4 }, (_, i) => BANK_NICHES[(day * 4 + i) % BANK_NICHES.length].id);
   const workspaces = await prisma.$queryRaw<{ workspace_id: string }[]>`SELECT DISTINCT workspace_id FROM growth.hook_settings`;
-  for (const w of workspaces) {
+  for (const w of workspaces) await onceADay(`bank:${w.workspace_id}`, async () => {
     await collectBank(w.workspace_id, ids).catch(() => null);
     const todo = await prisma.$queryRaw<{ id: string }[]>`SELECT id::text FROM growth.hook_proofs WHERE workspace_id=${w.workspace_id} AND source='youtube' AND NOT analysed ORDER BY multiple DESC LIMIT 8`;
     for (const t of todo) await analyseProof(w.workspace_id, t.id).catch(() => null);
     await templatize(w.workspace_id).catch(() => 0);
     await templatize(w.workspace_id).catch(() => 0);
-  }
+  });
 }
 
 // Saved history so earlier results stay available.

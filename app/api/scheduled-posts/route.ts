@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
   const input = parsed.data;
   const checked = await checkPost(input, workspaceId);
   if (!checked.ok) return NextResponse.json({ success: false, error: checked.error }, { status: checked.status });
-  const post = await prisma.scheduledPost.create({ data: { workspaceId, ...checked.data } as never });
+  const post = await prisma.scheduledPost.create({ data: { workspaceId, ...checked.data, ...(input.fromSheet ? { planId: "sheet" } : {}) } as never });
   if (input.draftId && checked.accountId) {
     // Ties the Production Suite draft to this post, so its results are tagged
     // with the exact hook type rather than matched by caption.

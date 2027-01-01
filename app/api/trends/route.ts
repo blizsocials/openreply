@@ -1,7 +1,9 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db/client";
 import { bad, ok, withWorkspace } from "@/lib/growth/http";
-import { addTeamTrend, draftFromPitch, listPitches, scanClient } from "@/lib/growth/trend-pitches";
+import { upcomingMoments } from "@/lib/growth/moments";
+import { nigeriaSearches } from "@/lib/growth/searches";
+import { addTeamTrend, draftFromPitch, ideasForMoment, listPitches, scanClient } from "@/lib/growth/trend-pitches";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -11,6 +13,12 @@ const isId = (v: string) => /^[0-9a-f-]{36}$/i.test(v);
 
 // GET ?client=<instagram account id> → that client's live trend pitches (all clients without one).
 export async function GET(req: NextRequest) {
+  // ?view=now: what is coming up and what Nigeria is searching for, the same for every client.
+  if (req.nextUrl.searchParams.get("view") === "now") return withWorkspace(async (ws) => ok({
+    moments: upcomingMoments(new Date(), 60),
+    searches: await nigeriaSearches().catch(() => []),
+    voices: (await prisma.$queryRaw<{ id: string }[]>`SELECT instagram_account_id AS id FROM growth.voices WHERE workspace_id=${ws}`).map((v) => v.id),
+  }));
   return withWorkspace(async (ws) => ok(await listPitches(ws, req.nextUrl.searchParams.get("client"))));
 }
 
@@ -36,6 +44,7 @@ export async function POST(req: NextRequest) {
       if (!r.fit) return bad(r.reason ?? "It does not fit this brand.");
       return ok(r.pitch);
     }
+    if (action === "moment") return ok(await ideasForMoment(ws, text(b.client, 40), text(b.moment, 60)));
     const id = text(b.id, 40);
     if (!isId(id)) return bad("Choose a trend.");
     if (action === "send") {

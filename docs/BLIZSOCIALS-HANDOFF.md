@@ -134,3 +134,11 @@ Speed: `getAllUserMedia` takes `since` and stops paging once posts are older. Re
 - Waiting order: Priority, under 4 hours left, Hot, Warm, unrated, Cold.
 - Client Relations has no rating field, so a new Blizsocials lead arrives there with "Hot lead: ..." at the start of the message.
 - Schedule: Trends always shows; with all clients open, choose the client inside it.
+
+## Planning many posts, and Trends (1 Jan 2027)
+
+- `components/schedule/plan-tools.tsx`: Copy this week, Bring posts from a sheet, Bring back your best posts. They save one post per request and can go out as drafts or scheduled. Drafts made this way have a `planId` ("again:<media or post id>" or "sheet") so they sit on the calendar at their time.
+- `app/api/scheduled-posts/again`: plans an earlier post again. Our stored video is deleted a day after posting, so `lib/schedule/from-instagram.ts` fetches Instagram's own copy. If that fails the post is a draft and the team note says what to add.
+- `lib/schedule/sheet.ts` reads pasted cells, .csv and .xlsx (no library). `spread.ts` finds free times. `best-posts.ts` ranks.
+- Trends = days coming up (`lib/growth/moments.ts`, add the Islamic dates for each new year), trends that fit a client, and Google's public search feed for Nigeria (`lib/growth/searches.ts`, no key).
+- **Daily jobs must use `onceADay` (`lib/growth/once.ts`).** They used to remember the last run in memory, so each release ran them again and used up YouTube's free daily searches, which left Trends empty.

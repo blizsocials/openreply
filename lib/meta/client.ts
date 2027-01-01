@@ -2,7 +2,7 @@ import { getMetaGraphApiVersion, requireEnv } from "@/lib/env";
 import { decodeFacebookLoginToken, metaFetch } from "@/lib/meta/facebook-login";
 import { subscribeFacebookPageFields } from "@/lib/meta/facebook-inbox";
 
-function instagramGraphBase() {
+export function instagramGraphBase() {
   return `https://graph.instagram.com/${getMetaGraphApiVersion()}`;
 }
 
