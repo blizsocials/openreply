@@ -98,13 +98,13 @@ export default function PostSheet({
         <header className="flex items-start gap-3 px-5 pb-3 pt-3 sm:pt-5">
           <PostThumb post={post} size={56} />
           <div className="min-w-0 flex-1">
-            <span className="inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold" style={{ background: s.bg, color: s.color }}>{s.label}</span>
+            <span className="inline-block rounded-full px-2.5 py-0.5 text-[12px] font-bold" style={{ background: s.bg, color: s.color }}>{s.label}</span>
             <p className="mt-1 text-[15px] font-semibold leading-tight" style={{ fontFamily: "var(--font-display)" }}>
               {post.status === "DRAFT" ? "Draft, not scheduled" : at.toLocaleDateString("en-NG", { weekday: "long", day: "numeric", month: "long" })}
             </p>
-            {post.status !== "DRAFT" && <p className="text-[12.5px] text-[#6B6A66]">{timeLabel(at)} Lagos time{timeZone !== LAGOS ? `, ${zonedTimeLabel(at, timeZone)} in ${zoneName(timeZone)}` : ""} · {who}</p>}
+            {post.status !== "DRAFT" && <p className="text-[12.5px] text-[#5F5F5F]">{timeLabel(at)} Lagos time{timeZone !== LAGOS ? `, ${zonedTimeLabel(at, timeZone)} in ${zoneName(timeZone)}` : ""} · {who}</p>}
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="hidden h-9 w-9 items-center justify-center rounded-xl border border-[#E4E1D8] sm:flex">✕</button>
+          <button type="button" onClick={onClose} aria-label="Close" className="hidden h-9 w-9 items-center justify-center rounded-xl border border-[#E6E6E6] sm:flex">✕</button>
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-4">
@@ -126,79 +126,79 @@ export default function PostSheet({
           {post.status === "PUBLISHED" && post.results && (
             <div className="mb-3 grid grid-cols-3 gap-2" aria-label="Results">
               {([["Reach", post.results.reach], ["Views", post.results.views], ["Likes", post.results.likes], ["Comments", post.results.comments], ["Saves", post.results.saves], ["Shares", post.results.shares]] as const).filter(([, v]) => v != null).map(([k, v]) => (
-                <div key={k} className="rounded-xl bg-[#F5F5F5] px-3 py-2"><b className="block text-[17px] leading-tight" style={{ fontFamily: "var(--font-display)" }}>{Number(v).toLocaleString("en-NG")}</b><span className="text-[11px] font-semibold text-[#6B6A66]">{k}</span></div>
+                <div key={k} className="rounded-xl bg-[#F5F5F5] px-3 py-2"><b className="block text-[17px] leading-tight" style={{ fontFamily: "var(--font-display)" }}>{Number(v).toLocaleString("en-NG")}</b><span className="text-[12px] font-semibold text-[#5F5F5F]">{k}</span></div>
               ))}
-              {post.results.fetchedAt && <p className="col-span-3 text-[11px] text-[#9A988F]">Instagram results, measured {new Date(post.results.fetchedAt).toLocaleDateString("en-NG", { day: "numeric", month: "short" })}. They update once a day.</p>}
+              {post.results.fetchedAt && <p className="col-span-3 text-[12px] text-[#858585]">Instagram results, measured {new Date(post.results.fetchedAt).toLocaleDateString("en-NG", { day: "numeric", month: "short" })}. They update once a day.</p>}
             </div>
           )}
-          {post.status === "PUBLISHED" && !post.results && postPlatforms(post, channelOf).includes("instagram") && <p className="mb-3 text-[12px] text-[#6B6A66]">Instagram results show here within a day of posting.</p>}
+          {post.status === "PUBLISHED" && !post.results && postPlatforms(post, channelOf).includes("instagram") && <p className="mb-3 text-[12px] text-[#5F5F5F]">Instagram results show here within a day of posting.</p>}
           {post.approval?.status === "CHANGES" && (
             <p className="mb-3 rounded-xl bg-[#FDECEA] px-3.5 py-3 text-[13px] leading-relaxed text-[#5C1414]"><b>The client asked for changes.</b>{post.approval.note ? <> “{post.approval.note}”</> : null}</p>
           )}
           {post.approval?.status === "APPROVED" && <p className="mb-3 rounded-xl bg-[#E7F5EA] px-3.5 py-2.5 text-[13px] font-semibold text-[#1F5A2E]">✓ The client approved this post</p>}
-          {post.teamNote && <p className="mb-3 rounded-xl border border-dashed border-[#D6D2C7] px-3.5 py-2.5 text-[13px] leading-relaxed"><b>Team note:</b> {post.teamNote}</p>}
+          {post.teamNote && <p className="mb-3 rounded-xl border border-dashed border-[#D2D2D2] px-3.5 py-2.5 text-[13px] leading-relaxed"><b>Team note:</b> {post.teamNote}</p>}
 
-          <p className="whitespace-pre-line rounded-2xl bg-[#FAF9F6] p-3.5 text-[13.5px] leading-relaxed">{post.caption || <span className="text-[#9A988F]">No caption</span>}</p>
+          <p className="whitespace-pre-line rounded-2xl bg-[#FAFAFA] p-3.5 text-[13.5px] leading-relaxed">{post.caption || <span className="text-[#858585]">No caption</span>}</p>
           {platforms.filter((pl) => post.platformSettings?.captions?.[pl]?.trim()).map((pl) => (
-            <details key={pl} className="mt-2 rounded-xl border border-[#E4E1D8] px-3.5 py-2.5 text-[13px]">
+            <details key={pl} className="mt-2 rounded-xl border border-[#E6E6E6] px-3.5 py-2.5 text-[13px]">
               <summary className="flex cursor-pointer items-center gap-1.5 font-semibold"><PlatformIcon id={pl} size={13} />{PLATFORM_LABEL[pl]} has its own caption</summary>
               <p className="mt-2 whitespace-pre-line leading-relaxed">{captionFor(post.caption, post.platformSettings, pl)}</p>
             </details>
           ))}
           {(formatFor(post.platformSettings, "instagram") === "STORY" || formatFor(post.platformSettings, "facebook") === "STORY") && (
-            <p className="mt-2 text-[12.5px] text-[#6B6A66]">Goes out as a Story on {[formatFor(post.platformSettings, "instagram") === "STORY" && platforms.includes("instagram") ? "Instagram" : "", formatFor(post.platformSettings, "facebook") === "STORY" && platforms.includes("facebook") ? "Facebook" : ""].filter(Boolean).join(" and ")}.</p>
+            <p className="mt-2 text-[12.5px] text-[#5F5F5F]">Goes out as a Story on {[formatFor(post.platformSettings, "instagram") === "STORY" && platforms.includes("instagram") ? "Instagram" : "", formatFor(post.platformSettings, "facebook") === "STORY" && platforms.includes("facebook") ? "Facebook" : ""].filter(Boolean).join(" and ")}.</p>
           )}
-          {post.platformSettings?.instagram?.firstComment && <p className="mt-2 text-[12.5px] text-[#6B6A66]"><b className="text-[#0E0E0E]">First comment:</b> {post.platformSettings.instagram.firstComment}</p>}
-          {post.platformSettings?.instagram?.trial ? <p className="mt-1 text-[12.5px] text-[#6B6A66]"><b className="text-[#0E0E0E]">Trial reel:</b> {post.platformSettings.instagram.trial === "SS_PERFORMANCE" ? "shared with followers if it does well" : "the team decides in the Instagram app"}</p> : null}
-          {post.platformSettings?.instagram?.collaborators?.length ? <p className="mt-1 text-[12.5px] text-[#6B6A66]"><b className="text-[#0E0E0E]">Collaborators:</b> {post.platformSettings.instagram.collaborators.map((u) => `@${u}`).join(", ")}</p> : null}
-          {platforms.includes("pinterest") && post.platformSettings?.pinterest?.boardName && <p className="mt-1 text-[12.5px] text-[#6B6A66]"><b className="text-[#0E0E0E]">Pinterest board:</b> {post.platformSettings.pinterest.boardName}{post.platformSettings.pinterest.link ? `, links to ${post.platformSettings.pinterest.link}` : ""}</p>}
-          {post.tags?.length ? <div className="mt-3 flex flex-wrap gap-1.5">{post.tags.map((t) => <span key={t} className="rounded-full bg-[#0E0E0E] px-2.5 py-1 text-[11.5px] font-semibold text-white">{t}</span>)}</div> : null}
+          {post.platformSettings?.instagram?.firstComment && <p className="mt-2 text-[12.5px] text-[#5F5F5F]"><b className="text-[#0E0E0E]">First comment:</b> {post.platformSettings.instagram.firstComment}</p>}
+          {post.platformSettings?.instagram?.trial ? <p className="mt-1 text-[12.5px] text-[#5F5F5F]"><b className="text-[#0E0E0E]">Trial reel:</b> {post.platformSettings.instagram.trial === "SS_PERFORMANCE" ? "shared with followers if it does well" : "the team decides in the Instagram app"}</p> : null}
+          {post.platformSettings?.instagram?.collaborators?.length ? <p className="mt-1 text-[12.5px] text-[#5F5F5F]"><b className="text-[#0E0E0E]">Collaborators:</b> {post.platformSettings.instagram.collaborators.map((u) => `@${u}`).join(", ")}</p> : null}
+          {platforms.includes("pinterest") && post.platformSettings?.pinterest?.boardName && <p className="mt-1 text-[12.5px] text-[#5F5F5F]"><b className="text-[#0E0E0E]">Pinterest board:</b> {post.platformSettings.pinterest.boardName}{post.platformSettings.pinterest.link ? `, links to ${post.platformSettings.pinterest.link}` : ""}</p>}
+          {post.tags?.length ? <div className="mt-3 flex flex-wrap gap-1.5">{post.tags.map((t) => <span key={t} className="rounded-full bg-[#0E0E0E] px-2.5 py-1 text-[12.5px] font-semibold text-white">{t}</span>)}</div> : null}
           {post.repeatEveryDays ? (
             <div className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-[#F5F5F5] px-3.5 py-2.5 text-[12.5px]">
               <span>↻ Repeats every {post.repeatEveryDays === 7 ? "week" : `${post.repeatEveryDays} days`}{post.repeatUntil ? ` until ${new Date(post.repeatUntil).toLocaleDateString("en-NG", { day: "numeric", month: "short", year: "numeric" })}` : ""}</span>
               <button type="button" disabled={!!busy} onClick={() => void run("stop", onStopRepeat)} className="shrink-0 font-bold underline underline-offset-4 disabled:opacity-50">{busy === "stop" ? "Stopping…" : "Stop repeating"}</button>
             </div>
           ) : null}
-          {post.youtubeTitle && <p className="mt-2 text-[12.5px] text-[#6B6A66]"><b className="text-[#0E0E0E]">YouTube title:</b> {post.youtubeTitle}</p>}
+          {post.youtubeTitle && <p className="mt-2 text-[12.5px] text-[#5F5F5F]"><b className="text-[#0E0E0E]">YouTube title:</b> {post.youtubeTitle}</p>}
 
           {links.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-2">
               {links.map((l) => (
-                <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" className="flex h-10 items-center gap-1.5 rounded-xl border border-[#E4E1D8] px-3 text-[12.5px] font-bold">
+                <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" className="flex h-10 items-center gap-1.5 rounded-xl border border-[#E6E6E6] px-3 text-[12.5px] font-bold">
                   <PlatformIcon id={l.platform as "instagram"} size={14} />View on {l.label} ↗
                 </a>
               ))}
             </div>
           )}
           {post.status === "PUBLISHED" && platforms.includes("tiktok") && (
-            <div className="mt-3 text-[12.5px]">{tiktok ? <p className="text-[#6B6A66]">{tiktok}</p> : <button type="button" onClick={() => void checkTiktok()} className="font-bold underline underline-offset-4">Check TikTok status</button>}</div>
+            <div className="mt-3 text-[12.5px]">{tiktok ? <p className="text-[#5F5F5F]">{tiktok}</p> : <button type="button" onClick={() => void checkTiktok()} className="font-bold underline underline-offset-4">Check TikTok status</button>}</div>
           )}
 
           {post.status === "SCHEDULED" && moving && (
-            <div className="mt-4 rounded-2xl border border-[#E4E1D8] p-3.5">
+            <div className="mt-4 rounded-2xl border border-[#E6E6E6] p-3.5">
               <p className="mb-2 text-[12px] font-bold text-[#444]">Move to</p>
               <div className="flex flex-wrap gap-2">
                 {upcomingBest(best, new Date(), 3).map((d) => (
-                  <button key={d.toISOString()} type="button" onClick={() => setWhen(toLocalInput(d))} className={`min-h-11 rounded-xl border px-3 text-left text-[12.5px] font-semibold leading-tight ${when === toLocalInput(d) ? "border-[#0E0E0E] bg-[#FFF6C2]" : "border-[#E4E1D8]"}`}>
-                    {d.toLocaleDateString("en-NG", { weekday: "short", day: "numeric" })}, {timeLabel(d)}<span className="block text-[10.5px] text-[#7A6300]">★ Best time</span>
+                  <button key={d.toISOString()} type="button" onClick={() => setWhen(toLocalInput(d))} className={`min-h-11 rounded-xl border px-3 text-left text-[12.5px] font-semibold leading-tight ${when === toLocalInput(d) ? "border-[#0E0E0E] bg-[#FFF6C2]" : "border-[#E6E6E6]"}`}>
+                    {d.toLocaleDateString("en-NG", { weekday: "short", day: "numeric" })}, {timeLabel(d)}<span className="block text-[12.5px] text-[#7A6300]">★ Best time</span>
                   </button>
                 ))}
-                <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} aria-label="New date and time" className="min-h-11 flex-1 rounded-xl border border-[#E4E1D8] px-3 text-[13px] font-semibold" />
+                <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} aria-label="New date and time" className="min-h-11 flex-1 rounded-xl border border-[#E6E6E6] px-3 text-[13px] font-semibold" />
               </div>
               <div className="mt-3 flex gap-2">
-                <button type="button" onClick={() => setMoving(false)} className={`${btn} flex-1 border border-[#E4E1D8]`}>Cancel</button>
+                <button type="button" onClick={() => setMoving(false)} className={`${btn} flex-1 border border-[#E6E6E6]`}>Cancel</button>
                 <button type="button" disabled={!!busy || new Date(when).getTime() < openedAt + 60_000} onClick={() => void run("move", async () => { await onMove(new Date(when)); setMoving(false); })} className={`${btn} flex-[2] bg-[#0E0E0E] text-white`}>{busy === "move" ? "Moving…" : "Move post"}</button>
               </div>
             </div>
           )}
         </div>
 
-        <footer className="border-t border-[#E4E1D8] px-5 pt-3" style={{ paddingBottom: "max(14px, env(safe-area-inset-bottom))" }}>
+        <footer className="border-t border-[#E6E6E6] px-5 pt-3" style={{ paddingBottom: "max(14px, env(safe-area-inset-bottom))" }}>
           {confirmDelete ? (
             <div className="flex flex-col gap-2">
               <p className="text-[13px] font-semibold">{post.status === "DRAFT" ? "Delete this draft? It cannot be brought back." : "Cancel this post? It will not go out, and it cannot be brought back."}</p>
               <div className="flex gap-2">
-                <button type="button" onClick={() => setConfirmDelete(false)} className={`${btn} flex-1 border border-[#E4E1D8]`}>Keep it</button>
+                <button type="button" onClick={() => setConfirmDelete(false)} className={`${btn} flex-1 border border-[#E6E6E6]`}>Keep it</button>
                 <button type="button" disabled={!!busy} onClick={() => void run("delete", onDelete)} className={`${btn} flex-1 bg-[#B42318] text-white`}>{busy === "delete" ? "Removing…" : post.status === "DRAFT" ? "Delete draft" : "Cancel post"}</button>
               </div>
             </div>
@@ -206,8 +206,8 @@ export default function PostSheet({
             <div className="grid grid-cols-2 gap-2">
               {editable && <button type="button" onClick={onEdit} className={`${btn} col-span-2 bg-[#0E0E0E] text-white`}>{post.status === "DRAFT" ? "Continue editing" : "Edit post"}</button>}
               {post.status === "FAILED" && <button type="button" disabled={!!busy} onClick={() => void run("retry", onRetry)} className={`${btn} col-span-2 bg-[#0E0E0E] text-[#FFD701]`}>{busy === "retry" ? "Retrying…" : "Retry now"}</button>}
-              {post.status === "SCHEDULED" && !moving && <button type="button" onClick={() => setMoving(true)} className={`${btn} border border-[#E4E1D8]`}>Move</button>}
-              <button type="button" onClick={onDuplicate} className={`${btn} border border-[#E4E1D8] ${post.status === "SCHEDULED" ? "" : post.status === "PUBLISHED" || post.status === "PUBLISHING" ? "col-span-2" : ""}`}>Duplicate</button>
+              {post.status === "SCHEDULED" && !moving && <button type="button" onClick={() => setMoving(true)} className={`${btn} border border-[#E6E6E6]`}>Move</button>}
+              <button type="button" onClick={onDuplicate} className={`${btn} border border-[#E6E6E6] ${post.status === "SCHEDULED" ? "" : post.status === "PUBLISHED" || post.status === "PUBLISHING" ? "col-span-2" : ""}`}>Duplicate</button>
               {(post.status === "DRAFT" || post.status === "SCHEDULED" || post.status === "FAILED") && (
                 <button type="button" onClick={() => setConfirmDelete(true)} className={`${btn} ${post.status === "SCHEDULED" ? "col-span-2" : ""} text-[#B42318]`}>{post.status === "DRAFT" ? "Delete draft" : post.status === "FAILED" ? "Remove" : "Cancel post"}</button>
               )}

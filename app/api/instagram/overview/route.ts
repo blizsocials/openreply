@@ -145,7 +145,7 @@ export async function GET(request: NextRequest) {
     const untilMs = untilParam ? Date.parse(`${untilParam}T23:59:59Z`) : NaN;
     const windowed = Number.isFinite(sinceMs) || Number.isFinite(untilMs);
 
-    const allMedia = await getAllUserMedia({ context: accessToken, max: windowed ? MAX_POSTS : target });
+    const allMedia = await getAllUserMedia({ context: accessToken, max: windowed ? MAX_POSTS : target, since: Number.isFinite(sinceMs) ? sinceMs : undefined });
     const media = windowed
       ? allMedia.filter((m) => {
           const t = m.timestamp ? Date.parse(m.timestamp) : NaN;

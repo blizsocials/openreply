@@ -458,7 +458,7 @@ export default function Composer({
     });
   };
 
-  const field = "w-full rounded-xl border border-[#E4E1D8] bg-white px-3 py-2.5 text-[14px] outline-none transition focus:border-[#0E0E0E] focus:ring-2 focus:ring-[#FFD701]/60";
+  const field = "w-full rounded-xl border border-[#E6E6E6] bg-white px-3 py-2.5 text-[14px] outline-none transition focus:border-[#0E0E0E] focus:ring-2 focus:ring-[#FFD701]/60";
 
   const approval = start.post?.approval ?? null;
   const form = (
@@ -503,26 +503,26 @@ export default function Composer({
                   aria-pressed={on}
                   onClick={() => toggle(d)}
                   title={f.state === "block" ? f.detail : `${PLATFORM_LABEL[d.platform]}: ${d.name}`}
-                  className={`flex min-h-11 items-center gap-2 rounded-full border-[1.5px] py-1 pl-1 pr-3.5 text-[13px] font-semibold transition active:scale-[0.98] ${on ? "border-[#0E0E0E] bg-[#0E0E0E] text-white" : off ? "border-dashed border-[#D6D2C7] text-[#9A988F]" : "border-[#E4E1D8] bg-white hover:border-[#9A988F]"}`}
+                  className={`flex min-h-11 items-center gap-2 rounded-full border-[1.5px] py-1 pl-1 pr-3.5 text-[13px] font-semibold transition active:scale-[0.98] ${on ? "border-[#0E0E0E] bg-[#0E0E0E] text-white" : off ? "border-dashed border-[#D2D2D2] text-[#858585]" : "border-[#E6E6E6] bg-white hover:border-[#858585]"}`}
                 >
-                  <span className="relative flex h-8 w-8 items-center justify-center rounded-full bg-[#F5F5F5] text-[10px] font-bold text-[#0E0E0E]">
+                  <span className="relative flex h-8 w-8 items-center justify-center rounded-full bg-[#F5F5F5] text-[12.5px] font-bold text-[#0E0E0E]">
                     {d.name.replace(/[^A-Za-z0-9]/g, "").slice(0, 2).toUpperCase()}
                     <span className="absolute -bottom-0.5 -right-0.5 rounded-full bg-white p-[2px]"><PlatformIcon id={d.platform} size={12} /></span>
                   </span>
                   <span className="max-w-[150px] truncate">{d.platform === "facebook" ? "Facebook Page" : d.name}</span>
-                  {on && started && f.state === "block" && <span className="text-[11px] font-bold text-[#FFB4AB]">{f.label.toLowerCase()}</span>}
-                  {off && <span className="text-[11px] font-medium">· {f.label.toLowerCase()}</span>}
+                  {on && started && f.state === "block" && <span className="text-[12px] font-bold text-[#FFB4AB]">{f.label.toLowerCase()}</span>}
+                  {off && <span className="text-[12px] font-medium">· {f.label.toLowerCase()}</span>}
                 </button>
               );
             })}
           </div>
         ) : (
-          <p className="rounded-xl border border-dashed border-[#D6D2C7] p-3 text-[13px] text-[#6B6A66]">No accounts are connected for this client yet. Connect them from Clients.</p>
+          <p className="rounded-xl border border-dashed border-[#D2D2D2] p-3 text-[13px] text-[#5F5F5F]">No accounts are connected for this client yet. Connect them from Clients.</p>
         )}
-        <div className="mt-2 flex items-center gap-2 rounded-xl border border-dashed border-[#D6D2C7] bg-[#F8F7F3] px-3 py-2 text-[12px] text-[#555]" role="note">
+        <div className="mt-2 flex items-center gap-2 rounded-xl border border-dashed border-[#D2D2D2] bg-[#F8F7F3] px-3 py-2 text-[12px] text-[#555]" role="note">
           <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white font-bold text-[#4285F4]">G</span>
           <span className="flex-1"><b>Google Business Profile</b> · Posting setup awaits Google API access.</span>
-          <span className="rounded-full bg-[#FFF3C4] px-2 py-0.5 text-[10px] font-bold text-[#6B5A00]">Pending</span>
+          <span className="rounded-full bg-[#FFF3C4] px-2 py-0.5 text-[12.5px] font-bold text-[#6B5A00]">Pending</span>
         </div>
         {started && dests.some((d) => fits.get(d.key)?.state !== "ok") && (
           <div className="mt-3 grid gap-1.5" role="status">
@@ -541,9 +541,9 @@ export default function Composer({
           <h3 className="text-[12px] font-bold text-[#444]">Media</h3>
           {!video && (
             <div className="ml-auto flex items-center gap-1" role="group" aria-label="Crop new images to">
-              <span className="mr-1 hidden text-[11.5px] font-semibold text-[#6B6A66] sm:inline">Crop to</span>
+              <span className="mr-1 hidden text-[12.5px] font-semibold text-[#5F5F5F] sm:inline">Crop to</span>
               {SHAPES.map((s) => (
-                <button key={s.id} type="button" aria-pressed={shape === s.id} title={s.label} onClick={() => setShape(s.id)} className={`flex h-8 items-center gap-1.5 rounded-lg px-2 text-[11.5px] font-bold transition ${shape === s.id ? "bg-[#0E0E0E] text-white" : "text-[#555] hover:bg-[#EEEEEE]"}`}>
+                <button key={s.id} type="button" aria-pressed={shape === s.id} title={s.label} onClick={() => setShape(s.id)} className={`flex h-8 items-center gap-1.5 rounded-lg px-2 text-[12.5px] font-bold transition ${shape === s.id ? "bg-[#0E0E0E] text-white" : "text-[#555] hover:bg-[#EEEEEE]"}`}>
                   <i className={`block rounded-[2px] border-[1.5px] ${shape === s.id ? "border-[#FFD701]" : "border-current"}`} style={{ width: s.w > s.h ? 13 : Math.round(13 * (s.w / s.h)), height: s.w > s.h ? Math.round(13 * (s.h / s.w)) : 13 }} />
                   {s.label.split(" ")[1]}
                 </button>
@@ -552,18 +552,18 @@ export default function Composer({
           )}
         </div>
         {video ? (
-          <div className="grid gap-3 rounded-2xl border border-[#E4E1D8] p-2.5 sm:grid-cols-[180px_1fr] sm:items-center">
+          <div className="grid gap-3 rounded-2xl border border-[#E6E6E6] p-2.5 sm:grid-cols-[180px_1fr] sm:items-center">
             <div className="relative overflow-hidden rounded-xl bg-black" style={{ aspectRatio: video.facts.width && video.facts.height ? `${video.facts.width}/${video.facts.height}` : "16/9", maxHeight: 220 }}>
               <video src={video.preview} poster={cover?.preview} muted playsInline preload="metadata" className="h-full w-full object-contain" />
-              {video.facts.seconds != null && <span className="absolute bottom-1.5 right-1.5 rounded bg-black/75 px-1.5 text-[10.5px] font-bold text-white">{durationLabel(video.facts.seconds)}</span>}
+              {video.facts.seconds != null && <span className="absolute bottom-1.5 right-1.5 rounded bg-black/75 px-1.5 text-[12.5px] font-bold text-white">{durationLabel(video.facts.seconds)}</span>}
             </div>
             <div>
               <p className="text-[15px] font-semibold" style={{ fontFamily: "var(--font-display)" }}>{describeMedia(facts)}</p>
               <div className="my-2 flex flex-wrap gap-1.5">
                 {[ratioLabel(video.facts.width, video.facts.height), durationLabel(video.facts.seconds), video.facts.width ? `${video.facts.width} × ${video.facts.height}` : "", sizeLabel(video.facts.bytes)].filter(Boolean).map((t) => (
-                  <span key={t} className="rounded-full border border-[#E4E1D8] bg-[#FAF9F6] px-2 py-0.5 text-[11.5px] font-semibold">{t}</span>
+                  <span key={t} className="rounded-full border border-[#E6E6E6] bg-[#FAFAFA] px-2 py-0.5 text-[12.5px] font-semibold">{t}</span>
                 ))}
-                <span className="rounded-full border border-[#CFE9D6] bg-[#E7F5EA] px-2 py-0.5 text-[11.5px] font-semibold text-[#1F7A3A]">Uploaded</span>
+                <span className="rounded-full border border-[#CFE9D6] bg-[#E7F5EA] px-2 py-0.5 text-[12.5px] font-semibold text-[#1F7A3A]">Uploaded</span>
               </div>
               <div className="flex flex-wrap gap-4 text-[13px] font-semibold">
                 <button type="button" className="underline underline-offset-4" onClick={() => fileInput.current?.click()}>Replace</button>
@@ -577,7 +577,7 @@ export default function Composer({
             onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
             onDragLeave={() => setDragging(false)}
             onDrop={(e) => { e.preventDefault(); setDragging(false); void addFiles(e.dataTransfer.files); }}
-            className={`rounded-2xl border-[1.5px] border-dashed p-3 transition ${dragging ? "border-[#0E0E0E] bg-[#FFFBE6]" : "border-[#D6D2C7] bg-[#FAF9F6]"}`}
+            className={`rounded-2xl border-[1.5px] border-dashed p-3 transition ${dragging ? "border-[#0E0E0E] bg-[#FFFBE6]" : "border-[#D2D2D2] bg-[#FAFAFA]"}`}
           >
             {images.length ? (
               <div className="flex flex-wrap gap-2">
@@ -585,7 +585,7 @@ export default function Composer({
                   <div key={img.id} className="group relative h-24 w-[76px] overflow-hidden rounded-xl bg-[#111]">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={img.preview} alt={`Image ${i + 1}`} className="h-full w-full object-cover" />
-                    <span className="absolute left-1 top-1 rounded bg-black/60 px-1 text-[10px] font-bold text-white">{i + 1}</span>
+                    <span className="absolute left-1 top-1 rounded bg-black/60 px-1 text-[12.5px] font-bold text-white">{i + 1}</span>
                     <div className="absolute inset-x-0 bottom-0 flex justify-between bg-black/55 p-0.5 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100">
                       <button type="button" aria-label="Move left" disabled={!i} onClick={() => setImages((c) => { const n = [...c]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; return n; })} className="h-6 w-6 text-white disabled:opacity-30">‹</button>
                       <button type="button" aria-label="Remove image" onClick={() => setImages((c) => c.filter((x) => x.id !== img.id))} className="h-6 w-6 text-white">✕</button>
@@ -594,20 +594,20 @@ export default function Composer({
                   </div>
                 ))}
                 {images.length < 10 && (
-                  <button type="button" onClick={() => fileInput.current?.click()} className="flex h-24 w-[76px] flex-col items-center justify-center rounded-xl border-[1.5px] border-dashed border-[#BDB9AE] text-[22px] text-[#6B6A66]">+<span className="text-[10.5px] font-semibold">Add</span></button>
+                  <button type="button" onClick={() => fileInput.current?.click()} className="flex h-24 w-[76px] flex-col items-center justify-center rounded-xl border-[1.5px] border-dashed border-[#BDBDBD] text-[22px] text-[#5F5F5F]">+<span className="text-[12.5px] font-semibold">Add</span></button>
                 )}
               </div>
             ) : (
               <button type="button" onClick={() => fileInput.current?.click()} className="flex w-full flex-col items-center gap-1 py-6 text-center">
                 <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#0E0E0E] text-[22px] text-[#FFD701]">+</span>
                 <b className="mt-1 text-[14px]">Add images or a video</b>
-                <span className="max-w-[320px] text-[12px] text-[#6B6A66]">1 image makes a post, 2 to 10 make a carousel, one video makes a video. Drop files here or tap to choose.</span>
+                <span className="max-w-[320px] text-[12px] text-[#5F5F5F]">1 image makes a post, 2 to 10 make a carousel, one video makes a video. Drop files here or tap to choose.</span>
               </button>
             )}
             {(progress != null || busy) && (
               <div className="mt-3">
-                <div className="h-1.5 overflow-hidden rounded-full bg-[#E4E1D8]"><div className="h-full rounded-full bg-[#0E0E0E] transition-all" style={{ width: `${progress ?? 60}%` }} /></div>
-                <p className="mt-1 text-[11.5px] font-semibold text-[#6B6A66]">{progress != null ? `Uploading video, ${progress}%` : "Uploading…"}</p>
+                <div className="h-1.5 overflow-hidden rounded-full bg-[#E6E6E6]"><div className="h-full rounded-full bg-[#0E0E0E] transition-all" style={{ width: `${progress ?? 60}%` }} /></div>
+                <p className="mt-1 text-[12.5px] font-semibold text-[#5F5F5F]">{progress != null ? `Uploading video, ${progress}%` : "Uploading…"}</p>
               </div>
             )}
           </div>
@@ -620,20 +620,20 @@ export default function Composer({
         <section aria-labelledby="trial-reel-title">
           <div className="mb-2.5 flex flex-wrap items-center gap-2">
             <h3 id="trial-reel-title" className="text-[12px] font-bold text-[#444]">Instagram trial reel</h3>
-            <span className="text-[11.5px] text-[#6B6A66]">Shown to people who do not follow you first, to test it</span>
+            <span className="text-[12.5px] text-[#5F5F5F]">Shown to people who do not follow you first, to test it</span>
           </div>
           <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Instagram trial reel">
             {([[undefined, "Normal reel"], ["SS_PERFORMANCE", "Trial, share if it does well"], ["MANUAL", "Trial, we decide"]] as const).map(([v, label]) => {
               const on = (settings.instagram?.trial ?? undefined) === v;
               const blocked = !video && v !== undefined;
               return (
-                <button key={label} type="button" role="radio" aria-checked={on} disabled={blocked} onClick={() => patch((x) => { x.instagram = { ...(x.instagram ?? {}), trial: v }; })} className="min-h-[40px] rounded-full border px-3.5 text-[13px] font-semibold disabled:cursor-not-allowed disabled:opacity-45" style={on ? { background: "#0E0E0E", color: "#fff", borderColor: "#0E0E0E" } : { background: "#fff", borderColor: "#E4E1D8" }}>
+                <button key={label} type="button" role="radio" aria-checked={on} disabled={blocked} onClick={() => patch((x) => { x.instagram = { ...(x.instagram ?? {}), trial: v }; })} className="min-h-[40px] rounded-full border px-3.5 text-[13px] font-semibold disabled:cursor-not-allowed disabled:opacity-45" style={on ? { background: "#0E0E0E", color: "#fff", borderColor: "#0E0E0E" } : { background: "#fff", borderColor: "#E6E6E6" }}>
                   {label}
                 </button>
               );
             })}
           </div>
-          <p className="mt-1.5 text-[12px] text-[#6B6A66]">
+          <p className="mt-1.5 text-[12px] text-[#5F5F5F]">
             {!video
               ? "Add a video above to post it as a trial reel. Photos and carousels cannot be trials."
               : settings.instagram?.trial === "SS_PERFORMANCE"
@@ -648,9 +648,9 @@ export default function Composer({
       <section>
         <div className="mb-2.5 flex items-center gap-2">
           <h3 className="text-[12px] font-bold text-[#444]">Caption</h3>
-          <span className="text-[11.5px] text-[#6B6A66]">{Object.keys(settings.captions ?? {}).some((k) => settings.captions?.[k as SchedulePlatform]?.trim()) ? "Used everywhere except where a platform has its own" : "Used on every platform. Give one its own from its preview."}</span>
+          <span className="text-[12.5px] text-[#5F5F5F]">{Object.keys(settings.captions ?? {}).some((k) => settings.captions?.[k as SchedulePlatform]?.trim()) ? "Used everywhere except where a platform has its own" : "Used on every platform. Give one its own from its preview."}</span>
         </div>
-        <div className="rounded-2xl border border-[#E4E1D8] bg-white transition focus-within:border-[#0E0E0E] focus-within:ring-2 focus-within:ring-[#FFD701]/60">
+        <div className="rounded-2xl border border-[#E6E6E6] bg-white transition focus-within:border-[#0E0E0E] focus-within:ring-2 focus-within:ring-[#FFD701]/60">
           <textarea
             ref={captionRef}
             value={caption}
@@ -659,13 +659,13 @@ export default function Composer({
             placeholder="Write the caption, hashtags included"
             className="block w-full resize-none rounded-2xl bg-transparent px-4 pt-3 text-[14px] leading-relaxed outline-none"
           />
-          <div className="flex flex-wrap items-center gap-2 border-t border-[#F0F0F0] px-3 py-2 text-[12px] font-semibold text-[#6B6A66]">
+          <div className="flex flex-wrap items-center gap-2 border-t border-[#F0F0F0] px-3 py-2 text-[12px] font-semibold text-[#5F5F5F]">
             <button type="button" disabled={!caption.trim() || rewriting} onClick={() => void rewrite()} className="rounded-full bg-[#FFF6C2] px-3 py-1.5 text-[#0E0E0E] disabled:opacity-40">{rewriting ? "Rewriting…" : "✦ Rewrite in our voice"}</button>
             <span className={`ml-auto ${caption.length > strictest ? "text-[#B42318]" : ""}`}>{caption.length.toLocaleString("en-NG")} / {strictest.toLocaleString("en-NG")}</span>
           </div>
         </div>
         {chosenDests.some((d) => settings.captions?.[d.platform]?.trim()) && (
-          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11.5px] font-semibold text-[#6B6A66]">
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[12.5px] font-semibold text-[#5F5F5F]">
             Own caption on
             {[...new Set(chosenDests.filter((d) => settings.captions?.[d.platform]?.trim()).map((d) => d.platform))].map((pl) => (
               <button key={pl} type="button" onClick={() => { setTab(pl); setPhoneView("preview"); }} className="flex items-center gap-1 rounded-full bg-[#F5F5F5] px-2 py-0.5 text-[#0E0E0E]"><PlatformIcon id={pl} size={11} />{PLATFORM_LABEL[pl]}</button>
@@ -673,8 +673,8 @@ export default function Composer({
           </div>
         )}
         {chosenDests.some((d) => d.platform === "instagram") && formatFor(settings, "instagram") !== "STORY" && (
-        <label className="mt-3 flex flex-col gap-1.5 rounded-2xl border border-[#E4E1D8] bg-white p-3.5 text-[12px] font-bold text-[#444]">
-                <span className="flex justify-between gap-3"><span className="flex items-center gap-1.5"><PlatformIcon id="instagram" size={13} />Collaborators</span> <span className="text-right font-medium text-[#9A988F]">Up to 3. They accept on Instagram.</span></span>
+        <label className="mt-3 flex flex-col gap-1.5 rounded-2xl border border-[#E6E6E6] bg-white p-3.5 text-[12px] font-bold text-[#444]">
+                <span className="flex justify-between gap-3"><span className="flex items-center gap-1.5"><PlatformIcon id="instagram" size={13} />Collaborators</span> <span className="text-right font-medium text-[#858585]">Up to 3. They accept on Instagram.</span></span>
                 <input
                   defaultValue={(settings.instagram?.collaborators ?? []).map((u) => `@${u}`).join(" ")}
                   onBlur={(e) => {
@@ -690,16 +690,16 @@ export default function Composer({
                 />
               </label>
         )}
-        {keywordHit && <p className="mt-2 text-[12px] text-[#6B6A66]">The word <b className="text-[#0E0E0E]">{keywordHit.keyword.toUpperCase()}</b> triggers your “{keywordHit.name}” automation.</p>}
+        {keywordHit && <p className="mt-2 text-[12px] text-[#5F5F5F]">The word <b className="text-[#0E0E0E]">{keywordHit.keyword.toUpperCase()}</b> triggers your “{keywordHit.name}” automation.</p>}
         {rewrites && (
           <div className="mt-3 flex flex-col gap-2">
             {rewrites.map((r, i) => (
-              <div key={i} className="rounded-xl border border-[#E4E1D8] bg-[#FAF9F6] p-3 text-[13px] leading-relaxed">
+              <div key={i} className="rounded-xl border border-[#E6E6E6] bg-[#FAFAFA] p-3 text-[13px] leading-relaxed">
                 <p className="whitespace-pre-line">{r}</p>
                 <div className="mt-2 flex gap-3 text-[12px] font-bold"><button type="button" onClick={() => { setCaption(r); setRewrites(null); }} className="underline underline-offset-4">Use this</button></div>
               </div>
             ))}
-            <button type="button" onClick={() => setRewrites(null)} className="self-start text-[12px] font-semibold text-[#6B6A66] underline">Keep mine</button>
+            <button type="button" onClick={() => setRewrites(null)} className="self-start text-[12px] font-semibold text-[#5F5F5F] underline">Keep mine</button>
           </div>
         )}
       </section>
@@ -707,7 +707,7 @@ export default function Composer({
       <section>
         <div className="mb-2.5 flex flex-wrap items-center gap-2">
           <h3 className="text-[12px] font-bold text-[#444]">When</h3>
-          <span className="text-[11.5px] text-[#6B6A66]">{abroad ? `${zoneName(tz)} time, the client's clock` : "Lagos time"}</span>
+          <span className="text-[12.5px] text-[#5F5F5F]">{abroad ? `${zoneName(tz)} time, the client's clock` : "Lagos time"}</span>
         </div>
         <div className="flex flex-col gap-3">
           <div className="flex w-full max-w-[260px] rounded-xl bg-[#EEEEEE] p-1" role="group" aria-label="When to post">
@@ -720,24 +720,24 @@ export default function Composer({
               {slots.map((s) => {
                 const on = Math.abs(s.getTime() - whenDate.getTime()) < 60_000;
                 return (
-                  <button key={s.toISOString()} type="button" onClick={() => setWhen(dateToZonedInput(s, tz))} className={`min-h-11 rounded-xl border px-3 py-1.5 text-left text-[12.5px] font-semibold leading-tight transition ${on ? "border-[#0E0E0E] bg-[#FFF6C2] shadow-[inset_0_0_0_1px_#0E0E0E]" : "border-[#E4E1D8] bg-white"}`}>
+                  <button key={s.toISOString()} type="button" onClick={() => setWhen(dateToZonedInput(s, tz))} className={`min-h-11 rounded-xl border px-3 py-1.5 text-left text-[12.5px] font-semibold leading-tight transition ${on ? "border-[#0E0E0E] bg-[#FFF6C2] shadow-[inset_0_0_0_1px_#0E0E0E]" : "border-[#E6E6E6] bg-white"}`}>
                     {s.toLocaleDateString("en-NG", { weekday: "short", day: "numeric", timeZone: tz })}, {zonedTimeLabel(s, tz)}
-                    <span className="block text-[10.5px] font-medium text-[#7A6300]">★ Best time</span>
+                    <span className="block text-[12.5px] font-medium text-[#7A6300]">★ Best time</span>
                   </button>
                 );
               })}
-              <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} aria-label="Date and time" className="min-h-11 rounded-xl border border-[#E4E1D8] bg-white px-3 text-[13px] font-semibold" />
+              <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} aria-label="Date and time" className="min-h-11 rounded-xl border border-[#E6E6E6] bg-white px-3 text-[13px] font-semibold" />
             </div>
           )}
           {mode === "schedule" && abroad && !Number.isNaN(whenDate.getTime()) && (
-            <p className="text-[12px] text-[#6B6A66]">That is <b className="text-[#0E0E0E]">{zonedTimeLabel(whenDate, LAGOS)} in Lagos</b>{whenDate.toLocaleDateString("en-NG", { timeZone: LAGOS }) !== whenDate.toLocaleDateString("en-NG", { timeZone: tz }) ? ` on ${whenDate.toLocaleDateString("en-NG", { weekday: "long", timeZone: LAGOS })}` : ""}. {zoneName(tz)} is {relativeToLagos(tz, whenDate)}.</p>
+            <p className="text-[12px] text-[#5F5F5F]">That is <b className="text-[#0E0E0E]">{zonedTimeLabel(whenDate, LAGOS)} in Lagos</b>{whenDate.toLocaleDateString("en-NG", { timeZone: LAGOS }) !== whenDate.toLocaleDateString("en-NG", { timeZone: tz }) ? ` on ${whenDate.toLocaleDateString("en-NG", { weekday: "long", timeZone: LAGOS })}` : ""}. {zoneName(tz)} is {relativeToLagos(tz, whenDate)}.</p>
           )}
-          {mode === "schedule" && !slots.length && <p className="text-[11.5px] text-[#6B6A66]">Best times appear once this client has at least 8 Instagram posts to learn from.</p>}
+          {mode === "schedule" && !slots.length && <p className="text-[12.5px] text-[#5F5F5F]">Best times appear once this client has at least 8 Instagram posts to learn from.</p>}
 
-          <div className="rounded-2xl border border-[#E4E1D8] p-3">
+          <div className="rounded-2xl border border-[#E6E6E6] p-3">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[12.5px] font-bold">Repeat</span>
-              <select value={repeatEvery ?? ""} onChange={(e) => setRepeatEvery(e.target.value ? Number(e.target.value) : null)} aria-label="Repeat this post" className="h-10 rounded-xl border border-[#E4E1D8] bg-white px-2.5 text-[13px] font-semibold">
+              <select value={repeatEvery ?? ""} onChange={(e) => setRepeatEvery(e.target.value ? Number(e.target.value) : null)} aria-label="Repeat this post" className="h-10 rounded-xl border border-[#E6E6E6] bg-white px-2.5 text-[13px] font-semibold">
                 <option value="">Don&apos;t repeat</option>
                 <option value="7">Every week</option>
                 <option value="14">Every 2 weeks</option>
@@ -749,26 +749,26 @@ export default function Composer({
               {repeatEvery && (
                 <label className="flex items-center gap-2 text-[12.5px] font-semibold text-[#444]">
                   until
-                  <input type="date" value={repeatUntil} min={when.slice(0, 10)} onChange={(e) => setRepeatUntil(e.target.value)} aria-label="Stop repeating after" className="h-10 rounded-xl border border-[#E4E1D8] bg-white px-2.5 text-[13px] font-semibold" />
+                  <input type="date" value={repeatUntil} min={when.slice(0, 10)} onChange={(e) => setRepeatUntil(e.target.value)} aria-label="Stop repeating after" className="h-10 rounded-xl border border-[#E6E6E6] bg-white px-2.5 text-[13px] font-semibold" />
                 </label>
               )}
             </div>
             {repeatEvery ? (
-              <p className="mt-2 text-[11.5px] leading-relaxed text-[#6B6A66]">After it goes out, the same post is scheduled again {repeatEvery === 7 ? "a week" : `${repeatEvery} days`} later{repeatUntil ? `, until ${new Date(`${repeatUntil}T12:00`).toLocaleDateString("en-NG", { day: "numeric", month: "long", year: "numeric" })}` : ", with no end date"}. Good for evergreen posts like offers, FAQs and testimonials.{!repeatUntil ? " Set an end date so it never runs forgotten." : ""}</p>
+              <p className="mt-2 text-[12.5px] leading-relaxed text-[#5F5F5F]">After it goes out, the same post is scheduled again {repeatEvery === 7 ? "a week" : `${repeatEvery} days`} later{repeatUntil ? `, until ${new Date(`${repeatUntil}T12:00`).toLocaleDateString("en-NG", { day: "numeric", month: "long", year: "numeric" })}` : ", with no end date"}. Good for evergreen posts like offers, FAQs and testimonials.{!repeatUntil ? " Set an end date so it never runs forgotten." : ""}</p>
             ) : null}
           </div>
         </div>
       </section>
 
       <section>
-        <div className="mb-2.5 flex items-center gap-2"><h3 className="text-[12px] font-bold text-[#444]">For the team</h3><span className="text-[11.5px] text-[#6B6A66]">Never posted</span></div>
+        <div className="mb-2.5 flex items-center gap-2"><h3 className="text-[12px] font-bold text-[#444]">For the team</h3><span className="text-[12.5px] text-[#5F5F5F]">Never posted</span></div>
         <div className="flex flex-col gap-3">
           <div>
-            <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#E4E1D8] bg-white px-2 py-1.5 focus-within:border-[#0E0E0E]">
+            <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#E6E6E6] bg-white px-2 py-1.5 focus-within:border-[#0E0E0E]">
               {tags.map((t) => (
                 <span key={t} className="flex items-center gap-1 rounded-full bg-[#0E0E0E] py-1 pl-2.5 pr-1 text-[12px] font-semibold text-white">
                   {t}
-                  <button type="button" aria-label={`Remove tag ${t}`} onClick={() => setTags((c) => c.filter((x) => x !== t))} className="flex h-5 w-5 items-center justify-center rounded-full text-[11px] text-white/70 hover:bg-white/15">✕</button>
+                  <button type="button" aria-label={`Remove tag ${t}`} onClick={() => setTags((c) => c.filter((x) => x !== t))} className="flex h-5 w-5 items-center justify-center rounded-full text-[12px] text-white/70 hover:bg-white/15">✕</button>
                 </span>
               ))}
               <input
@@ -794,7 +794,7 @@ export default function Composer({
             {allTags.filter((t) => !tags.includes(t)).length > 0 && tags.length < 10 && (
               <div className="mt-1.5 flex flex-wrap gap-1.5">
                 {allTags.filter((t) => !tags.includes(t)).slice(0, 8).map((t) => (
-                  <button key={t} type="button" onClick={() => addTag(t)} className="rounded-full border border-dashed border-[#BDB9AE] px-2.5 py-1 text-[11.5px] font-semibold text-[#555] hover:border-[#0E0E0E]">+ {t}</button>
+                  <button key={t} type="button" onClick={() => addTag(t)} className="rounded-full border border-dashed border-[#BDBDBD] px-2.5 py-1 text-[12.5px] font-semibold text-[#555] hover:border-[#0E0E0E]">+ {t}</button>
                 ))}
               </div>
             )}
@@ -818,7 +818,7 @@ export default function Composer({
           })}
         </div>
       ) : (
-        <p className="rounded-2xl border border-dashed border-[#D6D2C7] p-6 text-center text-[13px] text-[#6B6A66]">Choose an account to see how the post will look.</p>
+        <p className="rounded-2xl border border-dashed border-[#D2D2D2] p-6 text-center text-[13px] text-[#5F5F5F]">Choose an account to see how the post will look.</p>
       )}
       {activeDest && (
         <>
@@ -844,8 +844,8 @@ export default function Composer({
             return f.detail ? <p className={`rounded-xl px-3 py-2 text-[12px] leading-snug ${tone}`}><b>{f.label}.</b> {f.detail}</p> : null;
           })()}
           {(activeDest.platform === "instagram" || activeDest.platform === "facebook") && (
-            <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E4E1D8] bg-white p-3.5">
-              <span className="text-[12.5px]"><b>Post as</b><span className="block text-[11.5px] text-[#6B6A66]">{formatFor(settings, activeDest.platform) === "STORY" ? "A Story disappears after 24 hours and shows no caption." : "Stays on the profile with its caption."}</span></span>
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E6E6E6] bg-white p-3.5">
+              <span className="text-[12.5px]"><b>Post as</b><span className="block text-[12.5px] text-[#5F5F5F]">{formatFor(settings, activeDest.platform) === "STORY" ? "A Story disappears after 24 hours and shows no caption." : "Stays on the profile with its caption."}</span></span>
               <div className="flex rounded-xl bg-[#EEEEEE] p-1" role="group" aria-label={`${PLATFORM_LABEL[activeDest.platform]} format`}>
                 {(["POST", "STORY"] as PostFormat[]).map((f) => {
                   const on = formatFor(settings, activeDest.platform) === f;
@@ -875,39 +875,39 @@ export default function Composer({
           )}
 
           {activeDest.platform === "instagram" && formatFor(settings, "instagram") !== "STORY" && (
-            <div className="flex flex-col gap-3 rounded-2xl border border-[#E4E1D8] bg-white p-3.5">
+            <div className="flex flex-col gap-3 rounded-2xl border border-[#E6E6E6] bg-white p-3.5">
               <p className="flex items-center gap-2 text-[13px] font-semibold" style={{ fontFamily: "var(--font-display)" }}><PlatformIcon id="instagram" size={15} />Instagram extras</p>
               <label className="flex flex-col gap-1.5 text-[12px] font-bold text-[#444]">
-                <span className="flex justify-between gap-3">First comment <span className="text-right font-medium text-[#9A988F]">Posted right after, e.g. hashtags</span></span>
+                <span className="flex justify-between gap-3">First comment <span className="text-right font-medium text-[#858585]">Posted right after, e.g. hashtags</span></span>
                 <textarea value={settings.instagram?.firstComment ?? ""} maxLength={2200} rows={2} onChange={(e) => patch((x) => { x.instagram = { ...(x.instagram ?? {}), firstComment: e.target.value }; })} placeholder="#lagos #smallbusiness #blizsocials" className={`${field} resize-none font-normal`} />
               </label>
 
               <div className="flex flex-col gap-1.5 text-[12px] font-bold text-[#444]">
-                <span className="flex justify-between gap-3">Cover options for the client <span className="text-right font-medium text-[#9A988F]">They pick one in their portal feed</span></span>
+                <span className="flex justify-between gap-3">Cover options for the client <span className="text-right font-medium text-[#858585]">They pick one in their portal feed</span></span>
                 {settings.instagram?.coverByClient && <span className="font-semibold text-[#1F7A3A]">The client chose the {video ? "cover" : "picture"} in their portal.</span>}
                 <div className="flex flex-wrap gap-2">
                   {(settings.instagram?.coverOptions ?? []).map((id) => (
                     <span key={id} className="relative h-20 w-16 overflow-hidden rounded-lg bg-[#111]">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={`/api/media/${id}`} alt="Cover option" className="h-full w-full object-cover" />
-                      {(video ? cover?.id : images[0]?.id) === id && <span className="absolute inset-x-0 bottom-0 bg-[#FFD701] text-center text-[9.5px] font-extrabold">Chosen</span>}
-                      <button type="button" aria-label="Remove option" onClick={() => patch((x) => { x.instagram = { ...(x.instagram ?? {}), coverOptions: (x.instagram?.coverOptions ?? []).filter((o) => o !== id) }; })} className="absolute right-0.5 top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-black/60 text-[10px] text-white">✕</button>
+                      {(video ? cover?.id : images[0]?.id) === id && <span className="absolute inset-x-0 bottom-0 bg-[#FFD701] text-center text-[12px] font-extrabold">Chosen</span>}
+                      <button type="button" aria-label="Remove option" onClick={() => patch((x) => { x.instagram = { ...(x.instagram ?? {}), coverOptions: (x.instagram?.coverOptions ?? []).filter((o) => o !== id) }; })} className="absolute right-0.5 top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-black/60 text-[12.5px] text-white">✕</button>
                     </span>
                   ))}
                   {(settings.instagram?.coverOptions?.length ?? 0) < 6 && (
-                    <label className="flex h-20 w-16 cursor-pointer flex-col items-center justify-center rounded-lg border-[1.5px] border-dashed border-[#BDB9AE] text-[18px] font-normal text-[#6B6A66]">
-                      +<span className="text-[10px] font-semibold">Add</span>
+                    <label className="flex h-20 w-16 cursor-pointer flex-col items-center justify-center rounded-lg border-[1.5px] border-dashed border-[#BDBDBD] text-[18px] font-normal text-[#5F5F5F]">
+                      +<span className="text-[12.5px] font-semibold">Add</span>
                       <input type="file" accept="image/*" multiple hidden onChange={(e) => { void addCoverOptions(e.target.files); e.target.value = ""; }} />
                     </label>
                   )}
                 </div>
-                <span className="font-medium text-[#9A988F]">Only for clients who see their feed. Until they pick, the {video ? "cover" : "first image"} stays as it is.</span>
+                <span className="font-medium text-[#858585]">Only for clients who see their feed. Until they pick, the {video ? "cover" : "first image"} stays as it is.</span>
               </div>
             </div>
           )}
 
           {activeDest.platform === "pinterest" && (
-            <div className="flex flex-col gap-3 rounded-2xl border border-[#E4E1D8] bg-white p-3.5">
+            <div className="flex flex-col gap-3 rounded-2xl border border-[#E6E6E6] bg-white p-3.5">
               <p className="flex items-center gap-2 text-[13px] font-semibold" style={{ fontFamily: "var(--font-display)" }}><PlatformIcon id="pinterest" size={15} />Pinterest settings</p>
               <label className="flex flex-col gap-1.5 text-[12px] font-bold text-[#444]">
                 Board
@@ -924,25 +924,25 @@ export default function Composer({
                 {boards?.error && <span className="font-medium text-[#B42318]">{boards.error}. Reconnect Pinterest on Clients if this continues. <button type="button" className="underline" onClick={() => setBoards(null)}>Try again</button></span>}
               </label>
               <label className="flex flex-col gap-1.5 text-[12px] font-bold text-[#444]">
-                <span className="flex justify-between">Title <span className="font-medium text-[#9A988F]">{(settings.pinterest?.title ?? "").length} / 100</span></span>
+                <span className="flex justify-between">Title <span className="font-medium text-[#858585]">{(settings.pinterest?.title ?? "").length} / 100</span></span>
                 <input value={settings.pinterest?.title ?? ""} maxLength={100} onChange={(e) => patch((x) => { x.pinterest = { ...(x.pinterest ?? {}), title: e.target.value }; })} placeholder="What people search for, e.g. Lagos small business marketing tips" className={`${field} font-normal`} />
               </label>
               <label className="flex flex-col gap-1.5 text-[12px] font-bold text-[#444]">
-                Link <span className="-mt-1 font-medium text-[#9A988F]">Where a tap on the Pin goes</span>
+                Link <span className="-mt-1 font-medium text-[#858585]">Where a tap on the Pin goes</span>
                 <input value={settings.pinterest?.link ?? ""} inputMode="url" autoCapitalize="none" onChange={(e) => patch((x) => { x.pinterest = { ...(x.pinterest ?? {}), link: e.target.value }; })} placeholder="https://blizsocials.com" className={`${field} font-normal`} />
               </label>
               <label className="flex flex-col gap-1.5 text-[12px] font-bold text-[#444]">
-                Alt text <span className="-mt-1 font-medium text-[#9A988F]">Describes the image for people using screen readers</span>
+                Alt text <span className="-mt-1 font-medium text-[#858585]">Describes the image for people using screen readers</span>
                 <input value={settings.pinterest?.altText ?? ""} maxLength={500} onChange={(e) => patch((x) => { x.pinterest = { ...(x.pinterest ?? {}), altText: e.target.value }; })} placeholder="A woman holding a phone showing a growing Instagram page" className={`${field} font-normal`} />
               </label>
             </div>
           )}
 
           {activeDest.platform === "youtube" && (
-            <div className="flex flex-col gap-3 rounded-2xl border border-[#E4E1D8] bg-white p-3.5">
+            <div className="flex flex-col gap-3 rounded-2xl border border-[#E6E6E6] bg-white p-3.5">
               <p className="flex items-center gap-2 text-[13px] font-semibold" style={{ fontFamily: "var(--font-display)" }}><PlatformIcon id="youtube" size={15} />YouTube settings</p>
               <label className="flex flex-col gap-1.5 text-[12px] font-bold text-[#444]">
-                <span className="flex justify-between">Title <span className="font-medium text-[#9A988F]">{(ytTitle || caption.split("\n")[0]).length} / 100</span></span>
+                <span className="flex justify-between">Title <span className="font-medium text-[#858585]">{(ytTitle || caption.split("\n")[0]).length} / 100</span></span>
                 <input value={ytTitle} maxLength={100} onChange={(e) => setYtTitle(e.target.value)} placeholder={caption.split("\n").find((l) => l.trim())?.slice(0, 100) || "Video title"} className={field} />
               </label>
               <div className="flex items-center justify-between gap-2 text-[12px] font-bold text-[#444]">
@@ -953,16 +953,16 @@ export default function Composer({
                   ))}
                 </div>
               </div>
-              {ytFit?.state === "ok" && <p className="text-[11.5px] text-[#6B6A66]">Posts as a <b>{ytFit.label.toLowerCase()}</b>. Unlisted means only people with the link can watch.</p>}
+              {ytFit?.state === "ok" && <p className="text-[12.5px] text-[#5F5F5F]">Posts as a <b>{ytFit.label.toLowerCase()}</b>. Unlisted means only people with the link can watch.</p>}
             </div>
           )}
           {activeDest.platform === "tiktok" && video && (
             <TiktokPostPanel connectionIds={tiktokIds} videoSeconds={video.facts.seconds} value={tiktok} onChange={setTiktok} onReady={onTiktokReady} />
           )}
           {activeDest.platform === "instagram" && video && formatFor(settings, "instagram") !== "STORY" && (
-            <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E4E1D8] bg-white p-3.5 text-[12.5px]">
-              <span><b>Reel cover</b><span className="block text-[11.5px] text-[#6B6A66]">{cover ? "Used on Instagram and Facebook." : "Optional. Without one, Instagram picks a frame."}</span></span>
-              <button type="button" onClick={() => coverInput.current?.click()} className="rounded-xl border border-[#E4E1D8] px-3 py-2 font-semibold">{cover ? "Change" : "Add cover"}</button>
+            <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E6E6E6] bg-white p-3.5 text-[12.5px]">
+              <span><b>Reel cover</b><span className="block text-[12.5px] text-[#5F5F5F]">{cover ? "Used on Instagram and Facebook." : "Optional. Without one, Instagram picks a frame."}</span></span>
+              <button type="button" onClick={() => coverInput.current?.click()} className="rounded-xl border border-[#E6E6E6] px-3 py-2 font-semibold">{cover ? "Change" : "Add cover"}</button>
             </div>
           )}
         </>
@@ -989,11 +989,11 @@ export default function Composer({
     <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={editing ? "Edit post" : "New post"}>
       <button type="button" aria-label="Close" onClick={onClose} className="absolute inset-0 hidden bg-[#0E0E0E]/45 backdrop-blur-[1px] sm:block" />
       <div className="relative flex h-full w-full flex-col overflow-hidden bg-white sm:m-3 sm:h-[calc(100%-24px)] sm:max-w-[1120px] sm:rounded-[22px] sm:shadow-[0_30px_80px_-20px_#0008]">
-        <header className="flex items-center gap-3 border-b border-[#E4E1D8] px-4 py-3 sm:px-6 sm:py-4" style={{ paddingTop: "max(12px, env(safe-area-inset-top))" }}>
-          <button type="button" onClick={onClose} aria-label="Close" className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E4E1D8] text-[16px] sm:order-last sm:ml-auto">✕</button>
+        <header className="flex items-center gap-3 border-b border-[#E6E6E6] px-4 py-3 sm:px-6 sm:py-4" style={{ paddingTop: "max(12px, env(safe-area-inset-top))" }}>
+          <button type="button" onClick={onClose} aria-label="Close" className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E6E6E6] text-[16px] sm:order-last sm:ml-auto">✕</button>
           <div className="min-w-0">
             <h2 className="text-[17px] font-bold" style={{ fontFamily: "var(--font-display)" }}>{editing ? (status === "DRAFT" ? "Edit draft" : "Edit post") : start.copy ? "Duplicate post" : "New post"}</h2>
-            <p className="flex items-center gap-1.5 text-[11.5px] text-[#6B6A66]">
+            <p className="flex items-center gap-1.5 text-[12.5px] text-[#5F5F5F]">
               {status === "DRAFT" && saved ? <><i className="h-1.5 w-1.5 rounded-full bg-[#1F7A3A]" />Draft saved {timeLabel(saved)}</> : status === "DRAFT" ? "Saves as a draft as you work" : `Scheduled for ${new Date(source?.scheduledAt ?? whenDate).toLocaleString("en-NG", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true, timeZone: tz })}${abroad ? ` ${zoneName(tz)} time` : ""}`}
             </p>
           </div>
@@ -1003,7 +1003,7 @@ export default function Composer({
           <div className="p-6 text-[14px]">This post is already {status.toLowerCase()} and can no longer be changed. Duplicate it to post again.</div>
         ) : (
           <>
-            <div className="flex border-b border-[#E4E1D8] p-2 lg:hidden" role="tablist">
+            <div className="flex border-b border-[#E6E6E6] p-2 lg:hidden" role="tablist">
               {(["edit", "preview"] as const).map((v) => (
                 <button key={v} type="button" role="tab" aria-selected={phoneView === v} onClick={() => setPhoneView(v)} className={`h-10 flex-1 rounded-xl text-[13.5px] font-bold transition ${phoneView === v ? "bg-[#0E0E0E] text-white" : "text-[#555]"}`}>
                   {v === "edit" ? "Edit" : `Preview${platformsShown.length ? ` · ${platformsShown.length}` : ""}`}
@@ -1012,19 +1012,19 @@ export default function Composer({
             </div>
             <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_430px]">
               <div className={`min-h-0 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6 ${phoneView === "edit" ? "block" : "hidden"} lg:block`}>{form}</div>
-              <aside className={`min-h-0 overflow-y-auto overscroll-contain border-[#E4E1D8] bg-[#FAF9F6] px-4 py-5 sm:px-5 lg:border-l ${phoneView === "preview" ? "block" : "hidden"} lg:block`}>{preview}</aside>
+              <aside className={`min-h-0 overflow-y-auto overscroll-contain border-[#E6E6E6] bg-[#FAFAFA] px-4 py-5 sm:px-5 lg:border-l ${phoneView === "preview" ? "block" : "hidden"} lg:block`}>{preview}</aside>
             </div>
           </>
         )}
 
         {canEdit && (
-          <footer className="border-t border-[#E4E1D8] bg-white px-4 pt-3 sm:px-6" style={{ paddingBottom: "max(12px, env(safe-area-inset-bottom))" }}>
+          <footer className="border-t border-[#E6E6E6] bg-white px-4 pt-3 sm:px-6" style={{ paddingBottom: "max(12px, env(safe-area-inset-bottom))" }}>
             {error && <p className="mb-2 rounded-xl bg-[#FDECEA] px-3 py-2 text-[12.5px] font-semibold text-[#8A1C1C]" role="alert">{error}</p>}
             {tiktokIds.length > 0 && <div className="mb-2"><TiktokDeclaration s={tiktok} /></div>}
             <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
               <div className="-mx-1 flex w-full min-w-0 gap-1.5 overflow-x-auto px-1 pb-1 sm:w-auto sm:flex-1 sm:pb-0">{chips}</div>
               {(status === "DRAFT" || !editing) && (
-                <button type="button" disabled={busy || progress != null} onClick={() => void saveDraft()} className="h-12 flex-1 rounded-xl border border-[#E4E1D8] px-4 text-[13.5px] font-bold disabled:opacity-50 sm:h-11 sm:flex-none">Save draft</button>
+                <button type="button" disabled={busy || progress != null} onClick={() => void saveDraft()} className="h-12 flex-1 rounded-xl border border-[#E6E6E6] px-4 text-[13.5px] font-bold disabled:opacity-50 sm:h-11 sm:flex-none">Save draft</button>
               )}
               <button
                 type="button"
@@ -1038,7 +1038,7 @@ export default function Composer({
                 {mode === "schedule" && !busy && !Number.isNaN(whenDate.getTime()) && <span className="text-[12px] font-medium text-[#FFD701]">{whenDate.toLocaleDateString("en-NG", { weekday: "short", day: "numeric", timeZone: tz })}, {zonedTimeLabel(whenDate, tz)}{abroad ? ` ${zoneName(tz)}` : ""}</span>}
               </button>
             </div>
-            {problem && !error && started && !blocks.length && <p className="mt-1.5 text-[11.5px] text-[#6B6A66]">{problem}</p>}
+            {problem && !error && started && !blocks.length && <p className="mt-1.5 text-[12.5px] text-[#5F5F5F]">{problem}</p>}
           </footer>
         )}
       </div>
@@ -1055,9 +1055,9 @@ function CaptionOverride({ platform, main, value, limit, onChange }: { platform:
   const over = length > limit;
   if (!own) {
     return (
-      <div className={`flex items-center justify-between gap-3 rounded-2xl border bg-white p-3.5 text-[12.5px] ${over ? "border-[#F3C2BC]" : "border-[#E4E1D8]"}`}>
-        <span><b>{name} {word}</b><span className={`block text-[11.5px] ${over ? "font-semibold text-[#B42318]" : "text-[#6B6A66]"}`}>{over ? `The main caption is ${length.toLocaleString("en-NG")} characters; ${name} takes ${limit.toLocaleString("en-NG")}. Write a shorter one here.` : "Uses the main caption."}</span></span>
-        <button type="button" onClick={() => onChange(over ? main.slice(0, limit) : main)} className={`shrink-0 rounded-xl px-3 py-2 font-semibold ${over ? "bg-[#0E0E0E] text-white" : "border border-[#E4E1D8]"}`}>Write its own</button>
+      <div className={`flex items-center justify-between gap-3 rounded-2xl border bg-white p-3.5 text-[12.5px] ${over ? "border-[#F3C2BC]" : "border-[#E6E6E6]"}`}>
+        <span><b>{name} {word}</b><span className={`block text-[12.5px] ${over ? "font-semibold text-[#B42318]" : "text-[#5F5F5F]"}`}>{over ? `The main caption is ${length.toLocaleString("en-NG")} characters; ${name} takes ${limit.toLocaleString("en-NG")}. Write a shorter one here.` : "Uses the main caption."}</span></span>
+        <button type="button" onClick={() => onChange(over ? main.slice(0, limit) : main)} className={`shrink-0 rounded-xl px-3 py-2 font-semibold ${over ? "bg-[#0E0E0E] text-white" : "border border-[#E6E6E6]"}`}>Write its own</button>
       </div>
     );
   }
@@ -1065,10 +1065,10 @@ function CaptionOverride({ platform, main, value, limit, onChange }: { platform:
     <div className="flex flex-col gap-2 rounded-2xl border border-[#0E0E0E] bg-white p-3.5">
       <div className="flex items-center justify-between gap-2 text-[12.5px]">
         <b className="flex items-center gap-1.5"><PlatformIcon id={platform} size={13} />{name}&apos;s own {word}</b>
-        <button type="button" onClick={() => onChange(undefined)} className="text-[12px] font-semibold text-[#6B6A66] underline underline-offset-4">Use the main caption</button>
+        <button type="button" onClick={() => onChange(undefined)} className="text-[12px] font-semibold text-[#5F5F5F] underline underline-offset-4">Use the main caption</button>
       </div>
-      <textarea value={value} onChange={(e) => onChange(e.target.value)} rows={4} className="w-full resize-y rounded-xl border border-[#E4E1D8] px-3 py-2.5 text-[13.5px] leading-relaxed outline-none focus:border-[#0E0E0E] focus:ring-2 focus:ring-[#FFD701]/60" />
-      <span className={`self-end text-[11.5px] font-semibold ${over ? "text-[#B42318]" : "text-[#9A988F]"}`}>{length.toLocaleString("en-NG")} / {limit.toLocaleString("en-NG")}</span>
+      <textarea value={value} onChange={(e) => onChange(e.target.value)} rows={4} className="w-full resize-y rounded-xl border border-[#E6E6E6] px-3 py-2.5 text-[13.5px] leading-relaxed outline-none focus:border-[#0E0E0E] focus:ring-2 focus:ring-[#FFD701]/60" />
+      <span className={`self-end text-[12.5px] font-semibold ${over ? "text-[#B42318]" : "text-[#858585]"}`}>{length.toLocaleString("en-NG")} / {limit.toLocaleString("en-NG")}</span>
     </div>
   );
 }

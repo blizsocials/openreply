@@ -111,12 +111,14 @@ export async function getUserMedia({
 export async function getAllUserMedia({
   context,
   max = 500,
+  since,
 }: {
   context: InstagramContext;
   max?: number;
+  since?: number;
 }) {
   return context.provider === "META"
-    ? meta.getAllUserMedia(context.accessToken, max)
+    ? meta.getAllUserMedia(context.accessToken, max, since)
     : getUserMedia({ context, limit: max });
 }
 

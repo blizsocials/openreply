@@ -13,10 +13,15 @@ import CrossPlatformResults from "@/components/cross-platform-results";
 import LinkedInGrowthResults from "@/components/linkedin-growth-results";
 
 type Post = { timestamp: string; reach: number | null; likes: number; comments: number; saved: number | null; shares: number | null };
-type Ov = { followers: number | null; followerHistory: Array<{ date: string; followers: number }>; totals: { posts: number; reach: number; interactions: number }; posts: Post[] };
+type Ov = { truncated?: boolean; followers: number | null; followerHistory: Array<{ date: string; followers: number }>; totals: { posts: number; reach: number; interactions: number }; posts: Post[] };
 type Account = { id: string; username: string; name?: string | null };
 
 const DAY = 86_400_000;
+/** One answer covering both periods, cut in two by date. */
+function part(d: Ov, from: string, to: string): Ov {
+  const posts = d.posts.filter((p) => { const day = new Date(p.timestamp).toISOString().slice(0, 10); return day >= from && day <= to; });
+  return { ...d, posts, totals: { posts: posts.length, reach: posts.reduce((t, p) => t + (p.reach ?? 0), 0), interactions: posts.reduce((t, p) => t + p.likes + p.comments + (p.saved ?? 0) + (p.shares ?? 0), 0) } };
+}
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const fmt = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(2).replace(/\.?0+$/, "")}M` : n >= 1e4 ? `${(n / 1e3).toFixed(1).replace(/\.0$/, "")}K` : n.toLocaleString("en-NG"));
 const pct = (a: number, b: number) => (b ? Math.round(((a - b) / b) * 1000) / 10 : null);
@@ -40,7 +45,7 @@ export default function ResultsOverview({ accounts, range, dmsDelivered, dmsChan
       fetch(`/api/instagram/overview?instagramAccountId=${id}&since=${r.from}&until=${r.to}`, { signal: AbortSignal.timeout(60_000) }).then((x) => x.json()).then((p) => (p.success ? (p.data as Ov) : null)).catch(() => null);
     // All-clients reporting used to fire two requests per account at once.
     // On Aiven Free, a single Results visit could exhaust the connection cap.
-    // Keep at most two overview requests in flight while still showing each
+    // Keep at most three overview requests in flight while still showing each
     // client's results as soon as they arrive.
     let next = 0;
     let completed = 0;
@@ -48,16 +53,16 @@ export default function ResultsOverview({ accounts, range, dmsDelivered, dmsChan
     async function worker() {
       while (live && next < list.length) {
         const id = list[next++];
-        const a = await get(id, cur);
+        const all = await get(id, { from: prev.from, to: cur.to });
+        // A very busy client can be too much in one go. Then at least show this period.
+        const now = all ? part(all, cur.from, cur.to) : await get(id, cur);
         if (!live) return;
-        const b = await get(id, prev);
-        if (!live) return;
-        setData((d) => ({ ...d, [id]: { a, b } }));
+        setData((d) => ({ ...d, [id]: { a: now, b: all && !all.truncated ? part(all, prev.from, prev.to) : null } }));
         completed += 1;
         if (completed === list.length) setLoading(false);
       }
     }
-    for (let i = 0; i < Math.min(2, list.length); i++) void worker();
+    for (let i = 0; i < Math.min(3, list.length); i++) void worker();
     return () => { live = false; };
   }, [ids, cur, prev, platform]);
 

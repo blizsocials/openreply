@@ -48,6 +48,10 @@ export default function SchedulePage() {
   const [links, setLinks] = useState<ClientLink[]>([]);
   const [clientKey, setClientKey] = useState("");
   const [allClients, setAllClients] = useState(false);
+  /** Drafts beside the calendar: open by itself on wide screens, a tap away on laptops. */
+  const [sideOpen, setSideOpen] = useState(() => typeof window !== "undefined" && window.innerWidth >= 1560);
+  /** "Who is this post for?", asked only while all clients are showing. */
+  const [asking, setAsking] = useState<{ at?: Date } | null>(null);
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [bestFor, setBestFor] = useState<{ id: string; slots: BestSlot[] }>({ id: "", slots: [] });
   const [autoKeywords, setAutoKeywords] = useState<Array<{ keyword: string; name: string; accountId: string }>>([]);
@@ -84,6 +88,8 @@ export default function SchedulePage() {
       const q = new URLSearchParams(window.location.search).get("client");
       const saved = q ?? readClient();
       const grouped = groupScheduleClients(list, conns, c?.success ? c.data.links ?? [] : []);
+      // The side menu says "All" until somebody picks a client, so this page must too.
+      if (!saved || saved === "all") setAllClients(true);
       setClientKey((cur) => cur || (saved && grouped.some((item) => item.key === saved) ? saved : grouped[0]?.key ?? ""));
     });
     return onClientChange((id) => {
@@ -190,7 +196,7 @@ export default function SchedulePage() {
       if (composer || sheet || e.metaKey || e.ctrlKey || e.altKey) return;
       const t = e.target as HTMLElement;
       if (t.closest("input, textarea, select, [contenteditable=true]")) return;
-      if (e.key === "n" || e.key === "N") { e.preventDefault(); if (allClients) say("Choose a client above before creating a post"); else setComposer({}); }
+      if (e.key === "n" || e.key === "N") { e.preventDefault(); create(); }
       if (view === "calendar" && e.key === "ArrowLeft") step(-1);
       if (view === "calendar" && e.key === "ArrowRight") step(1);
       if (view === "calendar" && (e.key === "t" || e.key === "T")) setCursor(new Date());
@@ -310,8 +316,9 @@ export default function SchedulePage() {
     loadPosts();
   }
 
+  function create(at?: Date) { if (allClients) setAsking({ at }); else setComposer(at ? { at } : {}); }
   const onOpen = (p: Post) => setSheet(p);
-  const onCreate = (at: Date) => allClients ? say("Choose a client above before creating a post") : setComposer({ at });
+  const onCreate = (at: Date) => create(at);
 
   // Header range label.
   const weekStart = startOfWeek(cursor);
@@ -328,6 +335,9 @@ export default function SchedulePage() {
   const failed = planned.filter((p) => p.status === "FAILED");
   const upcoming = planned.filter((p) => p.status === "SCHEDULED" && new Date(p.scheduledAt) > now).sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
   const nextUp = upcoming[0];
+  const count = (st: string) => thisWeek.filter((p) => p.status === st).length;
+  const summary = mode === "week" ? [[count("SCHEDULED"), "scheduled"], [count("PUBLISHED"), "published"]].filter(([k]) => k).map(([k, t]) => `${k} ${t}`) : [];
+  const hasSide = drafts.length > 0 || !!nextUp || (!allClients && working.measured > 0), side = hasSide && sideOpen;
   const composerClient = composer?.post || composer?.copy ? clients.find((c) => belongs((composer.post ?? composer.copy)!, c)) ?? client : client;
 
   const tabs: Array<{ id: View; label: string; count?: number }> = [
@@ -343,41 +353,41 @@ export default function SchedulePage() {
       {/* Header */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
         <div className="flex items-center gap-3">
-          <h1 className="sr-only">Schedule</h1>
+          <h1 className="sr-only text-[22px] font-semibold tracking-tight lg:not-sr-only lg:mr-2">Schedule</h1>
           <label className="relative min-w-0 flex-1 lg:flex-none">
             <span className="sr-only">Client</span>
             <select
               value={allClients ? "all" : clientKey}
               onChange={(e) => pickClient(e.target.value)}
-              className="h-11 w-full appearance-none lg:h-10 lg:max-w-[260px] truncate rounded-full border border-[#E4E1D8] bg-white pl-4 pr-9 text-[13.5px] font-semibold shadow-[0_1px_2px_#0000000d] lg:w-auto"
+              className="h-11 w-full appearance-none truncate rounded-xl border border-border bg-white pl-4 pr-9 text-[14px] font-medium lg:w-auto lg:max-w-[220px]"
             >
               <option value="all">All clients</option>
               {clients.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
             </select>
-            <span aria-hidden className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[11px]">▼</span>
+            <svg aria-hidden width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2"><path d="M6 9.500l6 6 6-6" /></svg>
           </label>
           {!allClients && client && (
             <div className="relative shrink-0">
-              <button type="button" onClick={() => setZoneOpen((o) => !o)} aria-expanded={zoneOpen} aria-label={`Client time zone: ${zoneName(clientZone)}`} className={`flex h-11 items-center gap-1.5 rounded-full border px-3 text-[12.5px] font-semibold lg:h-10 ${clientZone !== LAGOS ? "border-[#0E0E0E] bg-[#FFF6C2]" : "border-[#E4E1D8] bg-white"}`}>
+              <button type="button" onClick={() => setZoneOpen((o) => !o)} aria-expanded={zoneOpen} aria-label={`Client time zone: ${zoneName(clientZone)}`} className={`flex h-11 items-center gap-1.5 rounded-xl border px-3 text-[13.5px] font-medium ${clientZone !== LAGOS ? "border-[#0E0E0E] bg-[#FFF6C2]" : "border-[#E6E6E6] bg-white"}`}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
-                <span className="max-w-[90px] truncate">{zoneName(clientZone)}</span>
+                <span className={`max-w-[90px] truncate ${clientZone === LAGOS ? "lg:hidden min-[1500px]:inline" : ""}`}>{zoneName(clientZone)}</span>
               </button>
               {zoneOpen && (
-                <div className="absolute left-0 top-full z-40 mt-2 w-[280px] rounded-2xl bg-white p-3 shadow-[0_20px_50px_-15px_#0006] ring-1 ring-[#E4E1D8] max-lg:-left-24">
+                <div className="absolute left-0 top-full z-40 mt-2 w-[280px] rounded-2xl bg-white p-3 shadow-[0_20px_50px_-15px_#0006] ring-1 ring-[#E6E6E6] max-lg:-left-24">
                   <p className="text-[13px] font-semibold" style={{ fontFamily: "var(--font-display)" }}>{client.label}&apos;s time zone</p>
-                  <p className="mt-0.5 text-[11.5px] leading-relaxed text-[#6B6A66]">Post times for this client are set on their clock. The calendar stays in Lagos time.</p>
-                  <select value={clientZone} onChange={(e) => void saveZone(e.target.value)} aria-label="Time zone" className="mt-2.5 h-11 w-full rounded-xl border border-[#E4E1D8] bg-white px-2.5 text-[13px] font-semibold">
+                  <p className="mt-0.5 text-[12.5px] leading-relaxed text-[#5F5F5F]">Post times for this client are set on their clock. The calendar stays in Lagos time.</p>
+                  <select value={clientZone} onChange={(e) => void saveZone(e.target.value)} aria-label="Time zone" className="mt-2.5 h-11 w-full rounded-xl border border-[#E6E6E6] bg-white px-2.5 text-[13px] font-semibold">
                     <optgroup label="Common">{COMMON_ZONES.map((z) => <option key={z.id} value={z.id}>{z.label}</option>)}</optgroup>
                     <optgroup label="All time zones">{(typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : []).filter((z) => !COMMON_ZONES.some((c) => c.id === z)).map((z) => <option key={z} value={z}>{z.replace(/_/g, " ")}</option>)}</optgroup>
                   </select>
-                  {clientZone !== LAGOS && <p className="mt-2 text-[11.5px] font-semibold text-[#7A6300]">{zoneName(clientZone)} is {relativeToLagos(clientZone)} right now.</p>}
+                  {clientZone !== LAGOS && <p className="mt-2 text-[12.5px] font-semibold text-[#7A6300]">{zoneName(clientZone)} is {relativeToLagos(clientZone)} right now.</p>}
                 </div>
               )}
             </div>
           )}
         </div>
 
-        <div className="-mx-4 flex gap-1 overflow-x-auto px-4 lg:mx-0 lg:ml-2 lg:rounded-full lg:bg-[#ECEAE3] lg:p-1 lg:px-1" role="tablist" aria-label="Schedule views">
+        <div className="-mx-4 flex gap-1 overflow-x-auto px-4 lg:mx-0 lg:rounded-xl lg:bg-[#EBEBEB] lg:p-[3px]" role="tablist" aria-label="Schedule views">
           {tabs.map((t) => (
             <button
               key={t.id}
@@ -385,51 +395,38 @@ export default function SchedulePage() {
               role="tab"
               aria-selected={view === t.id}
               onClick={() => setView(t.id)}
-              className={`flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 text-[13px] font-semibold transition ${view === t.id ? "bg-[#0E0E0E] text-white lg:bg-white lg:text-[#0E0E0E] lg:shadow-[0_1px_3px_#0000001f]" : "bg-white text-[#555] ring-1 ring-[#E4E1D8] lg:bg-transparent lg:ring-0"}`}
+              className={`flex h-10 shrink-0 items-center gap-1.5 rounded-[9px] px-3.5 text-[13.5px] font-medium transition ${view === t.id ? "bg-[#0E0E0E] text-white lg:bg-white lg:text-[#0E0E0E] lg:shadow-[0_1px_3px_#0000001f]" : "bg-white text-[#555] ring-1 ring-[#E6E6E6] lg:bg-transparent lg:ring-0"}`}
             >
               {t.label}
-              {t.count ? <span className={`rounded-full px-1.5 text-[10.5px] font-bold ${t.id === "queue" ? "bg-[#B42318] text-white" : "bg-[#FFD701] text-[#0E0E0E]"}`}>{t.count}</span> : null}
+              {t.count ? <span className={`rounded-full px-1.5 text-[12.5px] font-bold ${t.id === "queue" ? "bg-[#B42318] text-white" : "bg-[#FFD701] text-[#0E0E0E]"}`}>{t.count}</span> : null}
             </button>
           ))}
         </div>
 
-        <button type="button" onClick={() => allClients ? say("Choose a client above before creating a post") : setComposer({})} className="ml-auto hidden h-11 items-center gap-2 rounded-xl bg-[#0E0E0E] px-5 text-[14px] font-bold text-white shadow-[0_8px_20px_-10px_#000a] transition hover:-translate-y-px lg:flex" style={{ fontFamily: "var(--font-display)" }}>
-          <span className="text-[18px] leading-none text-[#FFD701]">+</span> {allClients ? "Choose client to post" : "Create post"} <kbd className="ml-1 rounded bg-white/15 px-1.5 text-[10.5px] font-semibold text-white/80">N</kbd>
+        <button type="button" onClick={() => create()} title="Create a post (N)" className="ml-auto hidden h-11 items-center gap-2 rounded-xl bg-[#FFD701] px-5 text-[14px] font-semibold text-[#0E0E0E] transition hover:bg-[#F5CD00] lg:flex">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><path d="M12 5v14M5 12h14" /></svg>Create post
         </button>
       </div>
 
       {posts === null ? (
         <div className="grid gap-3 lg:grid-cols-[250px_1fr]">
-          <div className="hidden h-[420px] animate-pulse rounded-[18px] bg-[#ECEAE3] lg:block" />
-          <div className="h-[520px] animate-pulse rounded-[18px] bg-[#ECEAE3]" />
+          <div className="hidden h-[420px] animate-pulse rounded-[18px] bg-[#EDEDED] lg:block" />
+          <div className="h-[520px] animate-pulse rounded-[18px] bg-[#EDEDED]" />
         </div>
       ) : view === "calendar" ? (
-        <div className="grid gap-4 lg:grid-cols-[250px_minmax(0,1fr)]">
-          {/* Side: the week at a glance and drafts (computers) */}
-          <aside className="hidden flex-col gap-3 lg:flex">
-            <div className="grid grid-cols-2 gap-2">
-              {[
-                { n: thisWeek.filter((p) => p.status === "SCHEDULED").length, label: "Scheduled this week" },
-                { n: thisWeek.filter((p) => p.status === "PUBLISHED").length, label: "Published this week" },
-                { n: drafts.length, label: "Drafts" },
-                { n: failed.length, label: "Need attention", warn: failed.length > 0 },
-              ].map((s) => (
-                <button key={s.label} type="button" onClick={() => s.warn && setView("queue")} className={`rounded-2xl p-3 text-left ring-1 ${s.warn ? "bg-[#FDECEA] ring-[#F3C2BC]" : "bg-white ring-[#E4E1D8]"}`}>
-                  <b className="block text-[22px] leading-none" style={{ fontFamily: "var(--font-display)", color: s.warn ? "#B42318" : undefined }}>{s.n}</b>
-                  <span className="mt-1 block text-[11px] font-semibold leading-tight text-[#6B6A66]">{s.label}</span>
-                </button>
-              ))}
-            </div>
+        <div className={`grid gap-4 ${side ? "lg:grid-cols-[236px_minmax(0,1fr)]" : ""}`}>
+          {/* Side (computers): only when there is something in it, so the calendar gets the room. */}
+          {side && <aside className="hidden flex-col gap-3 lg:flex">
             {nextUp && (
               <button type="button" onClick={() => onOpen(nextUp)} className="flex items-center gap-2.5 rounded-2xl bg-[#0E0E0E] p-3 text-left text-white">
                 <PostThumb post={nextUp} size={40} />
-                <span className="min-w-0"><span className="block text-[10.5px] font-semibold text-[#FFD701]">Next up · {nextUp.scheduledAt.slice(0, 10) === now.toISOString().slice(0, 10) ? "today" : new Date(nextUp.scheduledAt).toLocaleDateString("en-NG", { weekday: "short" })}, {timeLabel(new Date(nextUp.scheduledAt))}</span><span className="block truncate text-[12.5px] font-semibold">{firstLine(nextUp.caption)}</span></span>
+                <span className="min-w-0"><span className="block text-[12.5px] font-semibold text-[#FFD701]">Next up · {nextUp.scheduledAt.slice(0, 10) === now.toISOString().slice(0, 10) ? "today" : new Date(nextUp.scheduledAt).toLocaleDateString("en-NG", { weekday: "short" })}, {timeLabel(new Date(nextUp.scheduledAt))}</span><span className="block truncate text-[12.5px] font-semibold">{firstLine(nextUp.caption)}</span></span>
               </button>
             )}
-            <section className="flex min-h-0 flex-col rounded-[18px] bg-white p-3 ring-1 ring-[#E4E1D8]">
+            <section className="flex min-h-0 flex-col rounded-[18px] bg-white p-3 ring-1 ring-[#E6E6E6]">
               <div className="mb-2 flex items-baseline justify-between px-1">
                 <h2 className="text-[14px] font-semibold" style={{ fontFamily: "var(--font-display)" }}>Drafts</h2>
-                <span className="text-[11px] text-[#6B6A66]">Drag onto the calendar</span>
+                <span className="text-[12px] text-[#5F5F5F]">Drag onto the calendar</span>
               </div>
               {drafts.length ? (
                 <div className="-mx-1 flex max-h-[380px] flex-col gap-1.5 overflow-y-auto px-1">
@@ -440,53 +437,56 @@ export default function SchedulePage() {
                       draggable
                       onDragStart={(e) => { e.dataTransfer.setData("text/plain", `draft:${d.id}`); e.dataTransfer.effectAllowed = "move"; }}
                       onClick={() => setComposer({ post: d })}
-                      className="flex cursor-grab items-center gap-2.5 rounded-xl border border-dashed border-[#D6D2C7] bg-[#FAF9F6] p-2 text-left transition hover:border-[#0E0E0E] active:cursor-grabbing"
+                      className="flex cursor-grab items-center gap-2.5 rounded-xl border border-dashed border-[#D2D2D2] bg-[#FAFAFA] p-2 text-left transition hover:border-[#0E0E0E] active:cursor-grabbing"
                     >
                       <PostThumb post={d} size={36} />
                       <span className="min-w-0 flex-1">
-                        <span className="line-clamp-2 text-[11.5px] font-semibold leading-tight">{firstLine(d.caption)}</span>
-                        <span className="mt-0.5 flex items-center gap-1">{postPlatforms(d, channelOf).map((pl) => <PlatformIcon key={pl} id={pl} size={11} />)}{allClients && <span className="truncate text-[10px] text-[#6B6A66]">{whoOf(d)}</span>}</span>
+                        <span className="line-clamp-2 text-[12.5px] font-semibold leading-tight">{firstLine(d.caption)}</span>
+                        <span className="mt-0.5 flex items-center gap-1">{postPlatforms(d, channelOf).map((pl) => <PlatformIcon key={pl} id={pl} size={11} />)}{allClients && <span className="truncate text-[12.5px] text-[#5F5F5F]">{whoOf(d)}</span>}</span>
                       </span>
                     </button>
                   ))}
                 </div>
               ) : (
-                <p className="px-1 pb-1 text-[12px] leading-relaxed text-[#6B6A66]">Posts you start save here as drafts until they are scheduled.</p>
+                <p className="px-1 pb-1 text-[12px] leading-relaxed text-[#5F5F5F]">Posts you start save here as drafts until they are scheduled.</p>
               )}
             </section>
             {!allClients && <WorkingPanel working={working} onTag={(t) => setTagFilter(t)} />}
-            <div className="flex flex-wrap gap-x-3 gap-y-1.5 px-1 text-[11px] font-semibold text-[#6B6A66]">
+            <div className="flex flex-wrap gap-x-3 gap-y-1.5 px-1 text-[12px] font-semibold text-[#5F5F5F]">
               {(["SCHEDULED", "PUBLISHED", "FAILED", "DRAFT"] as const).map((k) => <span key={k} className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full" style={{ background: STATUS[k].color }} />{STATUS[k].label}</span>)}
               {best.length > 0 && <span className="flex items-center gap-1.5"><i className="h-2 w-3 rounded-sm bg-[repeating-linear-gradient(135deg,#FFD70066_0_3px,transparent_3px_6px)]" />Best time</span>}
             </div>
-          </aside>
+          </aside>}
 
           <div className="flex min-w-0 flex-col gap-3">
             {phone ? (
               <div className="flex items-center gap-1.5">
                 <h2 className="min-w-0 flex-1 text-[19px] font-semibold leading-none" style={{ fontFamily: "var(--font-display)" }}>
-                  {cursor.toLocaleDateString("en-NG", { month: "long" })} <span className="text-[#9A988F]">{cursor.getFullYear()}</span>
+                  {cursor.toLocaleDateString("en-NG", { month: "long" })} <span className="text-[#858585]">{cursor.getFullYear()}</span>
                 </h2>
-                {!sameDay(startOfWeek(cursor), startOfWeek(now)) && <button type="button" onClick={() => setCursor(new Date())} className="h-9 rounded-full bg-white px-3 text-[12.5px] font-bold ring-1 ring-[#E4E1D8] active:scale-95">Today</button>}
-                <button type="button" aria-label={phoneMonth ? "Previous month" : "Previous week"} onClick={() => step(-1)} className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-[18px] ring-1 ring-[#E4E1D8] active:scale-95">‹</button>
-                <button type="button" aria-label={phoneMonth ? "Next month" : "Next week"} onClick={() => step(1)} className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-[18px] ring-1 ring-[#E4E1D8] active:scale-95">›</button>
-                <button type="button" aria-pressed={phoneMonth} aria-label={phoneMonth ? "Show day" : "Show month"} onClick={() => setPhoneMonth((m) => !m)} className={`flex h-9 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-bold ring-1 active:scale-95 ${phoneMonth ? "bg-[#0E0E0E] text-white ring-[#0E0E0E]" : "bg-white ring-[#E4E1D8]"}`}>
+                {!sameDay(startOfWeek(cursor), startOfWeek(now)) && <button type="button" onClick={() => setCursor(new Date())} className="h-9 rounded-full bg-white px-3 text-[12.5px] font-bold ring-1 ring-[#E6E6E6] active:scale-95">Today</button>}
+                <button type="button" aria-label={phoneMonth ? "Previous month" : "Previous week"} onClick={() => step(-1)} className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-[18px] ring-1 ring-[#E6E6E6] active:scale-95">‹</button>
+                <button type="button" aria-label={phoneMonth ? "Next month" : "Next week"} onClick={() => step(1)} className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-[18px] ring-1 ring-[#E6E6E6] active:scale-95">›</button>
+                <button type="button" aria-pressed={phoneMonth} aria-label={phoneMonth ? "Show day" : "Show month"} onClick={() => setPhoneMonth((m) => !m)} className={`flex h-9 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-bold ring-1 active:scale-95 ${phoneMonth ? "bg-[#0E0E0E] text-white ring-[#0E0E0E]" : "bg-white ring-[#E6E6E6]"}`}>
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>Month
                 </button>
               </div>
             ) : (
             <div className="flex items-center gap-2">
-              <div className="flex items-center rounded-full bg-white ring-1 ring-[#E4E1D8]">
+              <div className="flex items-center rounded-xl bg-white ring-1 ring-border">
                 <button type="button" aria-label="Previous" onClick={() => step(-1)} className="flex h-10 w-10 items-center justify-center rounded-full text-[18px] hover:bg-[#F5F5F5]">‹</button>
                 <button type="button" onClick={() => setCursor(new Date())} className="h-10 px-2 text-[13px] font-bold">Today</button>
                 <button type="button" aria-label="Next" onClick={() => step(1)} className="flex h-10 w-10 items-center justify-center rounded-full text-[18px] hover:bg-[#F5F5F5]">›</button>
               </div>
-              <h2 className="min-w-0 truncate text-[16px] font-semibold sm:text-[18px]" style={{ fontFamily: "var(--font-display)" }}>{rangeLabel}</h2>
-              <div className="ml-auto flex rounded-full bg-[#ECEAE3] p-1">
+              <h2 className="shrink-0 text-[16px] font-semibold sm:text-[18px]" style={{ fontFamily: "var(--font-display)" }}>{rangeLabel}</h2>
+              {summary.length > 0 && <p className="hidden truncate text-[13.5px] text-muted xl:block">{summary.join(", ")}</p>}
+              {failed.length > 0 && <button type="button" onClick={() => setView("queue")} className="h-9 shrink-0 rounded-[10px] bg-[#FDECEA] px-3 text-[13px] font-medium text-[#B42318] hover:bg-[#FBDEDA]">{failed.length} {failed.length === 1 ? "needs" : "need"} attention</button>}
+              {hasSide && <button type="button" aria-pressed={sideOpen} onClick={() => setSideOpen(!sideOpen)} className={`ml-auto h-[42px] shrink-0 rounded-xl border px-3.5 text-[13.5px] font-medium ${sideOpen ? "border-[#0E0E0E] bg-white" : "border-border bg-white hover:bg-surface-hover"}`}>{drafts.length ? `Drafts ${drafts.length}` : "Next up"}</button>}
+              <div className={`flex shrink-0 rounded-xl bg-[#EBEBEB] p-[3px] ${hasSide ? "" : "ml-auto"}`}>
                 {(["week", "month"] as const).map((m) => {
                   const on = mode === m;
                   return (
-                    <button key={m} type="button" aria-pressed={on} onClick={() => setMode(m)} className={`h-8 rounded-full px-3 text-[12.5px] font-semibold capitalize ${on ? "bg-white shadow-[0_1px_3px_#0000001f]" : "text-[#555]"}`}>{m}</button>
+                    <button key={m} type="button" aria-pressed={on} onClick={() => setMode(m)} className={`h-9 rounded-[9px] px-3.5 text-[13.5px] font-medium capitalize ${on ? "bg-white shadow-[0_1px_3px_#0000001f]" : "text-[#555]"}`}>{m}</button>
                   );
                 })}
               </div>
@@ -496,41 +496,41 @@ export default function SchedulePage() {
 
             {allTags.length > 0 && (
               <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5 lg:mx-0 lg:flex-wrap lg:px-0" role="group" aria-label="Filter by tag">
-                <button type="button" aria-pressed={!activeTag} onClick={() => setTagFilter(null)} className={`h-8 shrink-0 rounded-full px-3 text-[12px] font-semibold ${!activeTag ? "bg-[#0E0E0E] text-white" : "bg-white ring-1 ring-[#E4E1D8]"}`}>All posts</button>
+                <button type="button" aria-pressed={!activeTag} onClick={() => setTagFilter(null)} className={`h-8 shrink-0 rounded-full px-3 text-[12px] font-semibold ${!activeTag ? "bg-[#0E0E0E] text-white" : "bg-white ring-1 ring-[#E6E6E6]"}`}>All posts</button>
                 {allTags.map((t) => (
-                  <button key={t} type="button" aria-pressed={activeTag === t} onClick={() => setTagFilter(activeTag === t ? null : t)} className={`h-8 shrink-0 rounded-full px-3 text-[12px] font-semibold ${activeTag === t ? "bg-[#0E0E0E] text-white" : "bg-white ring-1 ring-[#E4E1D8]"}`}>{t}</button>
+                  <button key={t} type="button" aria-pressed={activeTag === t} onClick={() => setTagFilter(activeTag === t ? null : t)} className={`h-8 shrink-0 rounded-full px-3 text-[12px] font-semibold ${activeTag === t ? "bg-[#0E0E0E] text-white" : "bg-white ring-1 ring-[#E6E6E6]"}`}>{t}</button>
                 ))}
               </div>
             )}
             {clientZone !== LAGOS && (
-              <p className="flex items-center gap-1.5 text-[12px] text-[#6B6A66]"><span className="h-1.5 w-1.5 rounded-full bg-[#E0B400]" />The calendar is in Lagos time. {client?.label} is in {zoneName(clientZone)}, {relativeToLagos(clientZone)}.</p>
+              <p className="flex items-center gap-1.5 text-[12px] text-[#5F5F5F]"><span className="h-1.5 w-1.5 rounded-full bg-[#E0B400]" />The calendar is in Lagos time. {client?.label} is in {zoneName(clientZone)}, {relativeToLagos(clientZone)}.</p>
             )}
             {phone ? (
               <>
                 {phoneMonth && <PhoneMonth month={cursor} posts={planned} selected={cursor} onPick={(d) => { setCursor(d); setPhoneMonth(false); }} />}
                 {!phoneMonth && <PhoneDay day={cursor} onDay={setCursor} posts={planned} channelOf={channelOf} best={allClients ? [] : best} onOpen={onOpen} onCreate={onCreate} />}
                 {!phoneMonth && drafts.length > 0 && (
-                  <button type="button" onClick={() => setView("drafts")} className="flex items-center gap-3 rounded-2xl bg-white p-3 text-left ring-1 ring-[#E4E1D8]">
+                  <button type="button" onClick={() => setView("drafts")} className="flex items-center gap-3 rounded-2xl bg-white p-3 text-left ring-1 ring-[#E6E6E6]">
                     <span className="flex -space-x-3">{drafts.slice(0, 3).map((d) => <span key={d.id} className="rounded-[9px] ring-2 ring-white"><PostThumb post={d} size={34} /></span>)}</span>
-                    <span className="flex-1 text-[13px] font-semibold">{drafts.length} draft{drafts.length > 1 ? "s" : ""} waiting<span className="block text-[11.5px] font-medium text-[#6B6A66]">Tap to finish and schedule</span></span>
+                    <span className="flex-1 text-[13px] font-semibold">{drafts.length} draft{drafts.length > 1 ? "s" : ""} waiting<span className="block text-[12.5px] font-medium text-[#5F5F5F]">Tap to finish and schedule</span></span>
                     <span className="text-[18px]">›</span>
                   </button>
                 )}
                 {!phoneMonth && !allClients && <WorkingPanel working={working} onTag={(t) => setTagFilter(t)} />}
               </>
             ) : mode === "week" ? (
-              <div className="flex h-[calc(100dvh-190px)] min-h-[560px] flex-col">
-              <WeekView weekStart={weekStart} posts={planned} channelOf={channelOf} best={allClients ? [] : best} onOpen={onOpen} onCreate={onCreate} onMove={(p, at) => void patchTime(p, at)} onDropDraft={(id, at) => void scheduleDraft(id, at)} />
+              <div className="flex h-[calc(100dvh-168px)] min-h-[420px] flex-col">
+              <WeekView whoOf={allClients ? whoOf : undefined} weekStart={weekStart} posts={planned} channelOf={channelOf} best={allClients ? [] : best} onOpen={onOpen} onCreate={onCreate} onMove={(p, at) => void patchTime(p, at)} onDropDraft={(id, at) => void scheduleDraft(id, at)} />
               </div>
             ) : (
-              <div className="flex h-[calc(100dvh-190px)] min-h-[560px] flex-col">
-                <MonthView month={cursor} posts={planned} channelOf={channelOf} onOpen={onOpen} onCreate={onCreate} onMove={(p, at) => void patchTime(p, at)} onDropDraft={(id, at) => void scheduleDraft(id, at)} />
+              <div className="flex h-[calc(100dvh-168px)] min-h-[420px] flex-col">
+                <MonthView whoOf={allClients ? whoOf : undefined} month={cursor} posts={planned} channelOf={channelOf} onOpen={onOpen} onCreate={onCreate} onMove={(p, at) => void patchTime(p, at)} onDropDraft={(id, at) => void scheduleDraft(id, at)} />
               </div>
             )}
           </div>
         </div>
       ) : view === "feed" ? (
-        allClients ? <p className="rounded-3xl bg-white p-8 text-center text-[13.5px] text-[#6B6A66] ring-1 ring-[#E4E1D8]">Choose one client to plan their Instagram grid.</p> : <FeedGrid account={client?.account ?? null} posts={shown} onSwapped={loadPosts} onOpen={onOpen} portalFeed={!!zones[clientKey]?.portalFeed} onPortalFeed={setPortalFeed} />
+        allClients ? <p className="rounded-3xl bg-white p-8 text-center text-[13.5px] text-[#5F5F5F] ring-1 ring-[#E6E6E6]">Choose one client to plan their Instagram grid.</p> : <FeedGrid account={client?.account ?? null} posts={shown} onSwapped={loadPosts} onOpen={onOpen} portalFeed={!!zones[clientKey]?.portalFeed} onPortalFeed={setPortalFeed} />
       ) : view === "trends" && client?.account && !allClients ? (
         <Trends key={client.key} clientId={client.account.id} clientLabel={client.label} onCount={setNewTrends} onDrafted={loadPosts} />
       ) : view === "drafts" ? (
@@ -539,7 +539,7 @@ export default function SchedulePage() {
           {planDrafts.length > 0 && (
             <section>
               <h2 className="mb-2 px-1 text-[15px] font-semibold" style={{ fontFamily: "var(--font-display)" }}>From approved plans · {planDrafts.length}</h2>
-              <p className="mb-2.5 px-1 text-[12.5px] text-[#6B6A66]">Already on the calendar at their planned times. Add the media and schedule each one.</p>
+              <p className="mb-2.5 px-1 text-[12.5px] text-[#5F5F5F]">Already on the calendar at their planned times. Add the media and schedule each one.</p>
               <DraftList drafts={planDrafts} channelOf={channelOf} who={allClients ? whoOf : null} onOpen={(d) => setComposer({ post: d })} />
             </section>
           )}
@@ -553,13 +553,25 @@ export default function SchedulePage() {
       {!composer && !sheet && (
         <button
           type="button"
-          onClick={() => allClients ? say("Choose a client above before creating a post") : setComposer(view === "calendar" && cursor > now && !sameDay(cursor, now) ? { at: (() => { const t = new Date(cursor); t.setHours(10, 0, 0, 0); return t; })() } : {})}
+          onClick={() => create(view === "calendar" && cursor > now && !sameDay(cursor, now) ? (() => { const t = new Date(cursor); t.setHours(10, 0, 0, 0); return t; })() : undefined)}
           aria-label="Create post"
-          className="fixed right-4 z-30 flex h-14 items-center gap-2 rounded-full bg-[#0E0E0E] pl-4 pr-5 text-[14.5px] font-bold text-white shadow-[0_14px_30px_-10px_#000c] active:scale-95 lg:hidden"
+          className="fixed right-4 z-30 flex h-14 items-center gap-2 rounded-full bg-[#FFD701] pl-4 pr-5 text-[15px] font-semibold text-[#0E0E0E] shadow-[0_14px_30px_-10px_#0008] active:scale-95 lg:hidden"
           style={{ bottom: "calc(76px + env(safe-area-inset-bottom))", fontFamily: "var(--font-display)" }}
         >
-          <span className="text-[24px] leading-none text-[#FFD701]">+</span> {allClients ? "Choose client" : "Post"}
+          <span className="text-[24px] leading-none">+</span> Post
         </button>
+      )}
+
+      {asking && (
+        <div className="fixed inset-0 z-[55] flex items-end justify-center bg-black/35 sm:items-center sm:p-6" onClick={() => setAsking(null)} onKeyDown={(e) => e.key === "Escape" && setAsking(null)}>
+          <div role="dialog" aria-modal="true" aria-label="Choose a client" onClick={(e) => e.stopPropagation()} className="w-full rounded-t-[22px] bg-white p-5 pb-[calc(20px+env(safe-area-inset-bottom))] sm:max-w-[440px] sm:rounded-[20px]">
+            <div className="flex items-center justify-between"><h2 className="text-[18px] font-semibold">Who is this post for?</h2><button type="button" aria-label="Close" onClick={() => setAsking(null)} className="flex h-10 w-10 items-center justify-center rounded-xl hover:bg-surface-hover"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>
+            {asking.at && <p className="text-[13.5px] text-muted">{asking.at.toLocaleDateString("en-NG", { weekday: "long", day: "numeric", month: "long" })}, {timeLabel(asking.at)}</p>}
+            <div className="mt-3 grid max-h-[52dvh] gap-1 overflow-y-auto">
+              {clients.map((c, i) => <button key={c.key} type="button" autoFocus={i === 0} onClick={() => { setClientKey(c.key); setComposer(asking.at ? { at: asking.at } : {}); setAsking(null); }} className="flex min-h-12 items-center gap-3 rounded-xl px-3 text-left text-[14.5px] font-medium hover:bg-[#FFF6C9] focus-visible:bg-[#FFF6C9] focus-visible:outline-none"><span aria-hidden className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F0F0F0] text-[13px] font-semibold">{c.label.replace(/^@/, "").slice(0, 1).toUpperCase()}</span>{c.label}</button>)}
+            </div>
+          </div>
+        </div>
       )}
 
       {toast && (
@@ -615,26 +627,26 @@ export default function SchedulePage() {
 function DraftList({ drafts, channelOf, who, onOpen }: { drafts: Post[]; channelOf: Map<string, Channel>; who: ((p: Post) => string) | null; onOpen: (p: Post) => void }) {
   if (!drafts.length) {
     return (
-      <div className="flex flex-col items-center rounded-3xl bg-white px-6 py-12 text-center ring-1 ring-[#E4E1D8]">
+      <div className="flex flex-col items-center rounded-3xl bg-white px-6 py-12 text-center ring-1 ring-[#E6E6E6]">
         <span className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F5F5F5] text-[24px]">📝</span>
         <b className="text-[15px]" style={{ fontFamily: "var(--font-display)" }}>No drafts</b>
-        <p className="mt-1 max-w-[260px] text-[12.5px] leading-relaxed text-[#6B6A66]">Anything you start saves here on its own, so you can finish it later on any device.</p>
+        <p className="mt-1 max-w-[260px] text-[12.5px] leading-relaxed text-[#5F5F5F]">Anything you start saves here on its own, so you can finish it later on any device.</p>
       </div>
     );
   }
   return (
     <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
       {drafts.map((d) => (
-        <button key={d.id} type="button" onClick={() => onOpen(d)} className="flex items-center gap-3 rounded-2xl bg-white p-3 text-left ring-1 ring-[#E4E1D8] active:scale-[0.99]">
+        <button key={d.id} type="button" onClick={() => onOpen(d)} className="flex items-center gap-3 rounded-2xl bg-white p-3 text-left ring-1 ring-[#E6E6E6] active:scale-[0.99]">
           <PostThumb post={d} size={56} />
           <span className="min-w-0 flex-1">
             <span className="line-clamp-2 text-[13.5px] font-semibold leading-snug">{firstLine(d.caption)}</span>
-            <span className="mt-1 flex items-center gap-1.5 text-[11.5px] text-[#6B6A66]">
+            <span className="mt-1 flex items-center gap-1.5 text-[12.5px] text-[#5F5F5F]">
               {postPlatforms(d, channelOf).map((pl) => <PlatformIcon key={pl} id={pl} size={13} />)}
               <span className="truncate">{who ? `${who(d)} · ` : ""}Edited {new Date(d.updatedAt ?? d.scheduledAt).toLocaleDateString("en-NG", { day: "numeric", month: "short" })}</span>
             </span>
           </span>
-          <span className="text-[18px] text-[#9A988F]">›</span>
+          <span className="text-[18px] text-[#858585]">›</span>
         </button>
       ))}
     </div>
@@ -658,12 +670,12 @@ function Queue({ posts, channelOf, whoOf, showWho, onOpen, onRetry }: { posts: P
     const s = STATUS[p.status] ?? STATUS.SCHEDULED;
     const links = postLinks(p, channelOf);
     return (
-      <div className="flex items-center gap-3 rounded-2xl bg-white p-2.5 pr-3 ring-1 ring-[#E9E6DD]">
+      <div className="flex items-center gap-3 rounded-2xl bg-white p-2.5 pr-3 ring-1 ring-[#EAEAEA]">
         <button type="button" onClick={() => onOpen(p)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
           <PostThumb post={p} size={52} />
           <span className="min-w-0 flex-1">
             <span className="line-clamp-1 text-[13.5px] font-semibold">{firstLine(p.caption)}</span>
-            <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[11.5px] text-[#6B6A66]">
+            <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[12.5px] text-[#5F5F5F]">
               <b className="text-[#0E0E0E]">{timeLabel(new Date(p.scheduledAt))}</b>
               {postPlatforms(p, channelOf).map((pl) => <PlatformIcon key={pl} id={pl} size={13} />)}
               <PostMarks post={p} size={12} />
@@ -674,9 +686,9 @@ function Queue({ posts, channelOf, whoOf, showWho, onOpen, onRetry }: { posts: P
         {retry ? (
           <button type="button" onClick={() => onRetry(p)} className="h-10 shrink-0 rounded-xl bg-[#0E0E0E] px-3.5 text-[12.5px] font-bold text-[#FFD701]">Retry</button>
         ) : links[0] ? (
-          <a href={links[0].href} target="_blank" rel="noopener noreferrer" className="hidden h-9 shrink-0 items-center rounded-xl border border-[#E4E1D8] px-3 text-[12px] font-bold sm:flex">View ↗</a>
+          <a href={links[0].href} target="_blank" rel="noopener noreferrer" className="hidden h-9 shrink-0 items-center rounded-xl border border-[#E6E6E6] px-3 text-[12px] font-bold sm:flex">View ↗</a>
         ) : (
-          <span className="hidden shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold sm:inline" style={{ background: s.bg, color: s.color }}>{s.label}</span>
+          <span className="hidden shrink-0 rounded-full px-2.5 py-1 text-[12px] font-bold sm:inline" style={{ background: s.bg, color: s.color }}>{s.label}</span>
         )}
       </div>
     );
@@ -697,19 +709,19 @@ function Queue({ posts, channelOf, whoOf, showWho, onOpen, onRetry }: { posts: P
             <div className="flex flex-col gap-4">
               {[...groups].map(([day, list]) => (
                 <div key={day}>
-                  <p className="mb-1.5 px-1 text-[12px] font-bold text-[#6B6A66]">{day}</p>
+                  <p className="mb-1.5 px-1 text-[12px] font-bold text-[#5F5F5F]">{day}</p>
                   <div className="flex flex-col gap-2">{list.map((p) => <Row key={p.id} p={p} />)}</div>
                 </div>
               ))}
             </div>
           ) : (
-            <p className="rounded-2xl bg-white p-5 text-[13px] text-[#6B6A66] ring-1 ring-[#E4E1D8]">Nothing is scheduled yet.</p>
+            <p className="rounded-2xl bg-white p-5 text-[13px] text-[#5F5F5F] ring-1 ring-[#E6E6E6]">Nothing is scheduled yet.</p>
           )}
         </section>
       </div>
       <section>
         <h2 className="mb-2.5 px-1 text-[15px] font-semibold" style={{ fontFamily: "var(--font-display)" }}>Published</h2>
-        {done.length ? <div className="flex flex-col gap-2">{done.map((p) => <Row key={p.id} p={p} />)}</div> : <p className="rounded-2xl bg-white p-5 text-[13px] text-[#6B6A66] ring-1 ring-[#E4E1D8]">Published posts appear here with links to them.</p>}
+        {done.length ? <div className="flex flex-col gap-2">{done.map((p) => <Row key={p.id} p={p} />)}</div> : <p className="rounded-2xl bg-white p-5 text-[13px] text-[#5F5F5F] ring-1 ring-[#E6E6E6]">Published posts appear here with links to them.</p>}
       </section>
     </div>
   );
@@ -717,25 +729,25 @@ function Queue({ posts, channelOf, whoOf, showWho, onOpen, onRetry }: { posts: P
 
 function WorkingPanel({ working, onTag }: { working: ReturnType<typeof whatsWorking>; onTag: (t: string) => void }) {
   if (working.measured < 4) {
-    return working.measured ? <p className="rounded-2xl bg-white p-3 text-[12px] leading-relaxed text-[#6B6A66] ring-1 ring-[#E4E1D8]">What&apos;s working appears once {4 - working.measured} more published post{4 - working.measured === 1 ? " has" : "s have"} results. Results are measured once a day.</p> : null;
+    return working.measured ? <p className="rounded-2xl bg-white p-3 text-[12px] leading-relaxed text-[#5F5F5F] ring-1 ring-[#E6E6E6]">What&apos;s working appears once {4 - working.measured} more published post{4 - working.measured === 1 ? " has" : "s have"} results. Results are measured once a day.</p> : null;
   }
   return (
-    <section className="rounded-[18px] bg-white p-3.5 ring-1 ring-[#E4E1D8]">
+    <section className="rounded-[18px] bg-white p-3.5 ring-1 ring-[#E6E6E6]">
       <h2 className="text-[14px] font-semibold" style={{ fontFamily: "var(--font-display)" }}>What&apos;s working</h2>
-      <p className="mt-0.5 text-[11.5px] text-[#6B6A66]">From {working.measured} published posts, average reach {shortNumber(working.average)}.</p>
+      <p className="mt-0.5 text-[12.5px] text-[#5F5F5F]">From {working.measured} published posts, average reach {shortNumber(working.average)}.</p>
       {working.best.length ? (
         <ul className="mt-2.5 flex flex-col gap-1.5">
           {working.best.map((b) => (
             <li key={`${b.kind}:${b.label}`}>
               <button type="button" disabled={b.kind !== "tag"} onClick={() => onTag(b.label)} className="flex w-full items-center gap-2 rounded-xl bg-[#E7F5EA] px-2.5 py-2 text-left disabled:cursor-default">
                 <b className="text-[15px] text-[#1F7A3A]" style={{ fontFamily: "var(--font-display)" }}>{b.vsAverage}×</b>
-                <span className="min-w-0 flex-1 text-[12px] leading-tight"><b>{b.label}</b><span className="block text-[11px] text-[#3D6B4B]">{b.posts} posts · {shortNumber(b.avgReach)} reach · {b.engagementRate}% engaged</span></span>
+                <span className="min-w-0 flex-1 text-[12px] leading-tight"><b>{b.label}</b><span className="block text-[12px] text-[#3D6B4B]">{b.posts} posts · {shortNumber(b.avgReach)} reach · {b.engagementRate}% engaged</span></span>
               </button>
             </li>
           ))}
         </ul>
-      ) : <p className="mt-2 text-[12px] text-[#6B6A66]">No tag or format clearly beats the average yet. Tag posts by pillar to see what wins.</p>}
-      {working.weakest && <p className="mt-2 text-[11.5px] leading-relaxed text-[#6B6A66]"><b className="text-[#0E0E0E]">{working.weakest.label}</b> reach {working.weakest.vsAverage}× the average. Worth rethinking.</p>}
+      ) : <p className="mt-2 text-[12px] text-[#5F5F5F]">No tag or format clearly beats the average yet. Tag posts by pillar to see what wins.</p>}
+      {working.weakest && <p className="mt-2 text-[12.5px] leading-relaxed text-[#5F5F5F]"><b className="text-[#0E0E0E]">{working.weakest.label}</b> reach {working.weakest.vsAverage}× the average. Worth rethinking.</p>}
     </section>
   );
 }

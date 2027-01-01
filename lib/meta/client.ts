@@ -761,7 +761,9 @@ export async function getUserMedia(
  */
 export async function getAllUserMedia(
   accessToken: string,
-  max = 500
+  max = 500,
+  /** Newest posts come first, so a page that ends before this moment is the last one needed. */
+  since?: number
 ): Promise<InstagramMedia[]> {
   const results: InstagramMedia[] = [];
 
@@ -779,7 +781,8 @@ export async function getAllUserMedia(
       paging?: { next?: string };
     }>(response);
     results.push(...page.data);
-    nextUrl = page.paging?.next ?? null;
+    const oldest = Date.parse(page.data[page.data.length - 1]?.timestamp ?? "");
+    nextUrl = since !== undefined && oldest < since ? null : page.paging?.next ?? null;
   }
 
   return results.slice(0, max);

@@ -115,3 +115,9 @@ Calm by default. One yellow action per area, black panels only for the single mo
 ## Results and Content studio (1 January 2027)
 
 Results opens on the numbers: one slim toolbar, then totals, chart and clients, then goals. Goals are one quiet line until a client has some. In `results-overview.tsx`, a client is only compared when both of its periods loaded, and the page says how many clients are counted. The client picker shows on phones only, because the side menu has one on a computer. The staff app uses neutral greys (#F6F6F6 page, #E6E6E6 lines), not the old beige.
+
+## Schedule (1 January 2027)
+
+Follows the side menu, so "All" there means all clients here; then each post names its client and "Create post" asks who it is for. The calendar takes the full width on a laptop and drafts open from a button (open by itself from 1560px). Week cards hide the picture when the column is narrow (container query). The month shows one line per post and scrolls.
+
+Speed: `getAllUserMedia` takes `since` and stops paging once posts are older. Results asks once per client for both periods and cuts the answer in two.

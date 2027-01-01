@@ -59,7 +59,7 @@ function firstLine(text: string) {
   return (text.split("\n").find((l) => l.trim()) ?? "").trim() || "No caption yet";
 }
 
-function Card({ post, channelOf, onOpen, compact }: { post: Post; channelOf: Map<string, Channel>; onOpen: (p: Post) => void; compact?: boolean }) {
+function Card({ post, channelOf, onOpen, compact, who }: { who?: string; post: Post; channelOf: Map<string, Channel>; onOpen: (p: Post) => void; compact?: boolean }) {
   const at = new Date(post.scheduledAt);
   const movable = post.status === "SCHEDULED" || post.status === "DRAFT";
   const draft = post.status === "DRAFT";
@@ -72,20 +72,29 @@ function Card({ post, channelOf, onOpen, compact }: { post: Post; channelOf: Map
       onDragStart={(e) => { e.dataTransfer.setData("text/plain", `post:${post.id}`); e.dataTransfer.effectAllowed = "move"; }}
       onClick={(e) => { e.stopPropagation(); onOpen(post); }}
       title={`${STATUS[post.status]?.label ?? post.status}: ${firstLine(post.caption)}`}
-      className={`group relative flex w-full items-center gap-2 overflow-hidden rounded-[11px] border border-[#E4E1D8] bg-white p-1.5 pl-2.5 text-left shadow-[0_1px_2px_#0000000d,0_4px_12px_-6px_#00000026] transition hover:-translate-y-px hover:shadow-[0_2px_4px_#0000000f,0_8px_18px_-8px_#00000040] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0E0E0E] ${movable ? "cursor-grab active:cursor-grabbing" : ""} ${post.status === "FAILED" ? "bg-[#FFF6F5]" : ""} ${draft ? "border-dashed border-[#BDB9AE] bg-[#FAF9F6] shadow-none" : ""}`}
+      className={`group relative flex w-full items-center gap-2 overflow-hidden rounded-[11px] border border-[#E6E6E6] bg-white p-1.5 pl-2.5 text-left shadow-[0_1px_2px_#0000000d,0_4px_12px_-6px_#00000026] transition hover:-translate-y-px hover:shadow-[0_2px_4px_#0000000f,0_8px_18px_-8px_#00000040] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0E0E0E] ${movable ? "cursor-grab active:cursor-grabbing" : ""} ${post.status === "FAILED" ? "bg-[#FFF6F5]" : ""} ${draft ? "border-dashed border-[#BDBDBD] bg-[#FAFAFA] shadow-none" : ""}`}
     >
       <span className="absolute inset-y-0 left-0 w-[3px]" style={{ background: STATUS_BAR[post.status] ?? "#999" }} />
-      {!compact && <PostThumb post={post} />}
+      {!compact && <span className="hidden shrink-0 @[132px]:block"><PostThumb post={post} /></span>}
       <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 text-[11px] font-semibold leading-[1.25]">{firstLine(post.caption)}</span>
-        <span className="mt-0.5 flex items-center gap-[3px] text-[10px] font-semibold text-[#6B6A66]">
+        <span className="line-clamp-2 text-[12px] font-semibold leading-[1.25]">{firstLine(post.caption)}</span>
+        <span className="mt-0.5 flex items-center gap-[3px] text-[12.5px] font-semibold text-[#5F5F5F]">
           {postPlatforms(post, channelOf).map((pl) => <PlatformIcon key={pl} id={pl} size={11} />)}
-          <span className="ml-0.5 truncate" style={post.status === "FAILED" ? { color: "#B42318" } : undefined}>{label}</span>
+          <span className={`ml-0.5 ${who ? "shrink-0" : "truncate"}`} style={post.status === "FAILED" ? { color: "#B42318" } : undefined}>{label}</span>
           <PostMarks post={post} size={10.5} />
         </span>
+        {who && <span className="mt-px block truncate text-[11.5px] text-[#5F5F5F]">{who}</span>}
       </span>
     </button>
   );
+}
+
+/** One line in the month: when, and the first words. */
+function MonthPost({ post, onOpen, who }: { who?: string; post: Post; onOpen: (p: Post) => void }) {
+  const movable = post.status === "SCHEDULED" || post.status === "DRAFT";
+  return <button type="button" draggable={movable} onDragStart={(e) => { e.dataTransfer.setData("text/plain", `post:${post.id}`); e.dataTransfer.effectAllowed = "move"; }} onClick={(e) => { e.stopPropagation(); onOpen(post); }} title={`${who ? `${who}, ` : ""}${STATUS[post.status]?.label ?? post.status}: ${firstLine(post.caption)}`} className={`flex w-full shrink-0 items-center gap-1.5 rounded-md px-1.5 py-[3px] text-left text-[12px] hover:bg-[#F1F1F1] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0E0E0E] ${post.status === "FAILED" ? "bg-[#FFF1EF] text-[#B42318]" : "bg-[#F7F7F7]"} ${movable ? "cursor-grab" : ""}`}>
+    <i aria-hidden className="h-[7px] w-[7px] shrink-0 rounded-full" style={{ background: STATUS_BAR[post.status] ?? "#999" }} /><span className="shrink-0 font-medium">{timeLabel(new Date(post.scheduledAt)).replace(":00", "").replace(/\s/g, "")}</span><span className="truncate">{who ?? firstLine(post.caption)}</span>
+  </button>;
 }
 
 /** 1234 → "1.2k", 1500000 → "1.5M". */
@@ -110,7 +119,7 @@ function dropTarget(e: React.DragEvent): { kind: "post" | "draft"; id: string } 
   return (kind === "post" || kind === "draft") && id ? { kind, id } : null;
 }
 
-export function WeekView({ weekStart, posts, channelOf, best, ...h }: Handlers & { weekStart: Date; posts: Post[]; channelOf: Map<string, Channel>; best: BestSlot[] }) {
+export function WeekView({ weekStart, posts, channelOf, best, whoOf, ...h }: Handlers & { /** Set while all clients are showing. */ whoOf?: (p: Post) => string; weekStart: Date; posts: Post[]; channelOf: Map<string, Channel>; best: BestSlot[] }) {
   const now = useNow();
   const scroller = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<{ day: number; minutes: number } | null>(null);
@@ -138,24 +147,24 @@ export function WeekView({ weekStart, posts, channelOf, best, ...h }: Handlers &
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[18px] border border-[#E4E1D8] bg-white">
-      <div className="grid border-b border-[#E4E1D8]" style={{ gridTemplateColumns: "56px repeat(7, minmax(0,1fr))" }}>
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[18px] border border-[#E6E6E6] bg-white">
+      <div className="overflow-hidden border-b border-[#E6E6E6] [scrollbar-gutter:stable]"><div className="grid" style={{ gridTemplateColumns: "56px repeat(7, minmax(0,1fr))" }}>
         <div />
         {days.map((d) => {
           const today = sameDay(d, now);
           return (
-            <div key={d.toISOString()} className="border-l border-[#E4E1D8] px-2.5 py-2">
-              <p className="text-[11px] font-semibold text-[#6B6A66]">{d.toLocaleDateString("en-NG", { weekday: "short" })}</p>
-              <p className={`mt-0.5 inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-1 text-[18px] font-semibold ${today ? "bg-[#0E0E0E] text-[#FFD701]" : ""}`} style={{ fontFamily: "var(--font-display)" }}>{d.getDate()}</p>
+            <div key={d.toISOString()} className="flex items-center gap-2 border-l border-[#E6E6E6] px-2.5 py-1.5">
+              <p className="text-[13px] font-medium text-[#5F5F5F]">{d.toLocaleDateString("en-NG", { weekday: "short" })}</p>
+              <p className={`inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-1 text-[17px] font-semibold ${today ? "bg-[#0E0E0E] text-[#FFD701]" : ""}`} style={{ fontFamily: "var(--font-display)" }}>{d.getDate()}</p>
             </div>
           );
         })}
-      </div>
-      <div ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto">
+      </div></div>
+      <div ref={scroller} className="relative min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
         <div className="relative grid" style={{ gridTemplateColumns: "56px repeat(7, minmax(0,1fr))", height: (LAST_HOUR - FIRST_HOUR + 1) * ROW }}>
           <div>
             {Array.from({ length: LAST_HOUR - FIRST_HOUR + 1 }, (_, i) => (
-              <div key={i} className="pr-2 pt-0.5 text-right text-[10.5px] text-[#9A988F]" style={{ height: ROW }}>
+              <div key={i} className="pr-2 pt-0.5 text-right text-[12.5px] text-[#858585]" style={{ height: ROW }}>
                 {(() => { const h = FIRST_HOUR + i; return h === 12 ? "12 pm" : h > 12 ? `${h - 12} pm` : `${h} am`; })()}
               </div>
             ))}
@@ -174,7 +183,7 @@ export function WeekView({ weekStart, posts, channelOf, best, ...h }: Handlers &
             return (
               <div
                 key={day.toISOString()}
-                className={`relative border-l border-[#E4E1D8] ${dragOver === di ? "bg-[#FFFBE6]" : past ? "bg-[#FCFBF8]" : ""}`}
+                className={`relative border-l border-[#E6E6E6] ${dragOver === di ? "bg-[#FFFBE6]" : past ? "bg-[#FBFBFB]" : ""}`}
                 style={{ backgroundImage: `repeating-linear-gradient(to bottom, transparent 0 ${ROW - 1}px, #F0F0F0 ${ROW - 1}px ${ROW}px)` }}
                 onMouseMove={(e) => { if ((e.target as HTMLElement) === e.currentTarget) setHover({ day: di, minutes: minutesAt(e) }); }}
                 onMouseLeave={() => setHover(null)}
@@ -194,11 +203,11 @@ export function WeekView({ weekStart, posts, channelOf, best, ...h }: Handlers &
               >
                 {best.filter((s) => s.weekday === day.getDay() && s.hour >= FIRST_HOUR && s.hour <= LAST_HOUR).map((s) => (
                   <div key={s.hour} data-slot="1" className="absolute inset-x-[3px] rounded-[10px] border border-dashed border-[#E8CF55]" style={{ top: (s.hour - FIRST_HOUR) * ROW + 2, height: ROW - 4, background: "repeating-linear-gradient(135deg,#FFF9DA 0 6px,#FFF3B8 6px 12px)" }}>
-                    <span data-slot="1" className="absolute left-1.5 top-1 text-[9.5px] font-bold text-[#7A6300]">★ Best time</span>
+                    <span data-slot="1" className="absolute left-1.5 top-1 text-[12px] font-bold text-[#7A6300]">★ Best time</span>
                   </div>
                 ))}
                 {hover?.day === di && at(day, hover.minutes).getTime() > now.getTime() && (
-                  <div data-slot="1" className="pointer-events-none absolute inset-x-[3px] flex items-center justify-center rounded-[10px] border-[1.5px] border-dashed border-[#0E0E0E] bg-white/85 text-[11px] font-bold" style={{ top: ((hover.minutes - FIRST_HOUR * 60) / 60) * ROW + 2, height: ROW / 2 + 12 }}>
+                  <div data-slot="1" className="pointer-events-none absolute inset-x-[3px] flex items-center justify-center rounded-[10px] border-[1.5px] border-dashed border-[#0E0E0E] bg-white/85 text-[12px] font-bold" style={{ top: ((hover.minutes - FIRST_HOUR * 60) / 60) * ROW + 2, height: ROW / 2 + 12 }}>
                     + Post at {timeLabel(at(day, hover.minutes))}
                   </div>
                 )}
@@ -207,8 +216,8 @@ export function WeekView({ weekStart, posts, channelOf, best, ...h }: Handlers &
                   const top = Math.max(0, ((t.getHours() * 60 + t.getMinutes() - FIRST_HOUR * 60) / 60) * ROW) + 2;
                   const lane = lanes.get(p.id) ?? { lane: 0, of: 1 };
                   return (
-                    <div key={p.id} className="absolute z-[2]" style={{ top, left: `calc(${(lane.lane / lane.of) * 100}% + 3px)`, width: `calc(${100 / lane.of}% - 6px)` }}>
-                      <Card post={p} channelOf={channelOf} onOpen={h.onOpen} compact={lane.of > 2} />
+                    <div key={p.id} className="absolute z-[2] @container" style={{ top, left: `calc(${(lane.lane / lane.of) * 100}% + 3px)`, width: `calc(${100 / lane.of}% - 6px)` }}>
+                      <Card post={p} channelOf={channelOf} onOpen={h.onOpen} compact={lane.of > 2} who={whoOf?.(p)} />
                     </div>
                   );
                 })}
@@ -226,19 +235,21 @@ export function WeekView({ weekStart, posts, channelOf, best, ...h }: Handlers &
   );
 }
 
-export function MonthView({ month, posts, channelOf, ...h }: Handlers & { month: Date; posts: Post[]; channelOf: Map<string, Channel> }) {
+export function MonthView({ month, posts, whoOf, ...h }: Handlers & { whoOf?: (p: Post) => string; month: Date; posts: Post[]; channelOf: Map<string, Channel> }) {
   const now = useNow();
   const first = new Date(month.getFullYear(), month.getMonth(), 1);
   const start = addDays(first, -((first.getDay() + 6) % 7));
-  const cells = Array.from({ length: 42 }, (_, i) => addDays(start, i));
+  // Only the weeks this month touches, so no row of next month takes up room.
+  const weeks = Math.ceil((((first.getDay() + 6) % 7) + new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()) / 7);
+  const cells = Array.from({ length: weeks * 7 }, (_, i) => addDays(start, i));
   const byId = new Map(posts.map((p) => [p.id, p]));
   const [over, setOver] = useState<number | null>(null);
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[18px] border border-[#E4E1D8] bg-white">
-      <div className="grid grid-cols-7 border-b border-[#E4E1D8]">
-        {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => <p key={d} className="px-3 py-2 text-[11px] font-semibold text-[#6B6A66]">{d}</p>)}
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[18px] border border-[#E6E6E6] bg-white">
+      <div className="grid grid-cols-7 overflow-hidden border-b border-[#E6E6E6] [scrollbar-gutter:stable]">
+        {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => <p key={d} className="px-3 py-2 text-[12px] font-semibold text-[#5F5F5F]">{d}</p>)}
       </div>
-      <div className="grid min-h-0 flex-1 grid-cols-7 grid-rows-6">
+      <div className="grid min-h-0 flex-1 auto-rows-[minmax(112px,1fr)] grid-cols-7 overflow-y-auto [scrollbar-gutter:stable]">
         {cells.map((d, i) => {
           const list = posts.filter((p) => sameDay(new Date(p.scheduledAt), d)).sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
           const inMonth = d.getMonth() === month.getMonth();
@@ -246,7 +257,7 @@ export function MonthView({ month, posts, channelOf, ...h }: Handlers & { month:
           return (
             <div
               key={i}
-              className={`group relative flex min-h-0 flex-col gap-1 overflow-hidden border-b border-l border-[#EEEBE3] p-1.5 ${inMonth ? "" : "bg-[#FAF9F6]"} ${over === i ? "bg-[#FFFBE6]" : ""}`}
+              className={`group relative flex min-h-0 flex-col gap-1 overflow-hidden border-b border-l border-[#EEEEEE] p-1.5 ${inMonth ? "" : "bg-[#FAFAFA]"} ${over === i ? "bg-[#FFFBE6]" : ""}`}
               onClick={() => { const t = new Date(d); t.setHours(10, 0, 0, 0); if (t.getTime() > now.getTime()) h.onCreate(t); }}
               onDragOver={(e) => { e.preventDefault(); setOver(i); }}
               onDragLeave={() => setOver(null)}
@@ -264,10 +275,10 @@ export function MonthView({ month, posts, channelOf, ...h }: Handlers & { month:
                 if (t > now) h.onMove(p, t);
               }}
             >
-              <span className={`text-[12px] font-semibold ${inMonth ? "" : "text-[#B5B2A9]"} ${today ? "inline-flex h-6 w-6 items-center justify-center rounded-md bg-[#0E0E0E] text-[#FFD701]" : ""}`}>{d.getDate()}</span>
-              {list.slice(0, 3).map((p) => <Card key={p.id} post={p} channelOf={channelOf} onOpen={h.onOpen} compact />)}
-              {list.length > 3 && <span className="text-[10.5px] font-semibold text-[#6B6A66]">+{list.length - 3} more</span>}
-              {!list.length && inMonth && d > now && <span className="pointer-events-none mt-auto hidden text-center text-[10.5px] font-bold text-[#6B6A66] group-hover:block">+ Add post</span>}
+              <span className={`text-[12px] font-semibold ${inMonth ? "" : "text-[#A8A8A8]"} ${today ? "inline-flex h-6 w-6 items-center justify-center rounded-md bg-[#0E0E0E] text-[#FFD701]" : ""}`}>{d.getDate()}</span>
+              {list.slice(0, list.length > 3 ? 2 : 3).map((p) => <MonthPost key={p.id} post={p} onOpen={h.onOpen} who={whoOf?.(p)} />)}
+              {list.length > 3 && <span className="px-1.5 text-[12px] font-medium text-[#5F5F5F]">{list.length - 2} more</span>}
+              {!list.length && inMonth && d > now && <span className="pointer-events-none mt-auto hidden text-center text-[12.5px] font-bold text-[#5F5F5F] group-hover:block">+ Add post</span>}
             </div>
           );
         })}
@@ -327,7 +338,7 @@ export function PhoneDay({ day, onDay, posts, channelOf, best, onOpen, onCreate 
                 onClick={() => onDay(d)}
                 className={`flex flex-col items-center gap-1 rounded-2xl py-2 transition active:scale-95 ${on ? "bg-[#0E0E0E] text-white shadow-[0_8px_18px_-8px_#0009]" : ""}`}
               >
-                <span className={`text-[10.5px] font-semibold ${on ? "text-white/70" : "text-[#6B6A66]"}`}>{d.toLocaleDateString("en-NG", { weekday: "short" }).slice(0, 3)}</span>
+                <span className={`text-[12.5px] font-semibold ${on ? "text-white/70" : "text-[#5F5F5F]"}`}>{d.toLocaleDateString("en-NG", { weekday: "short" }).slice(0, 3)}</span>
                 <span className={`text-[17px] font-semibold leading-none ${on ? "text-[#FFD701]" : today ? "text-[#0E0E0E] underline decoration-[#FFD701] decoration-[3px] underline-offset-4" : ""}`} style={{ fontFamily: "var(--font-display)" }}>{d.getDate()}</span>
                 <span className="flex h-1.5 gap-[3px]">
                   {dayPosts.slice(0, 3).map((p) => <i key={p.id} className="h-1.5 w-1.5 rounded-full" style={{ background: on && p.status === "SCHEDULED" ? "#FFD701" : STATUS_BAR[p.status] ?? "#999" }} />)}
@@ -343,9 +354,9 @@ export function PhoneDay({ day, onDay, posts, channelOf, best, onOpen, onCreate 
           <h2 className="text-[20px] font-semibold leading-tight" style={{ fontFamily: "var(--font-display)" }}>
             {sameDay(day, now) ? "Today" : sameDay(day, addDays(now, 1)) ? "Tomorrow" : day.toLocaleDateString("en-NG", { weekday: "long" })}
           </h2>
-          <p className="text-[12.5px] text-[#6B6A66]">{day.toLocaleDateString("en-NG", { day: "numeric", month: "long" })} · {list.length ? `${list.length} post${list.length > 1 ? "s" : ""}` : "nothing planned"}</p>
+          <p className="text-[12.5px] text-[#5F5F5F]">{day.toLocaleDateString("en-NG", { day: "numeric", month: "long" })} · {list.length ? `${list.length} post${list.length > 1 ? "s" : ""}` : "nothing planned"}</p>
         </div>
-        {future && <button type="button" onClick={() => onCreate(nextHour())} className="h-10 rounded-full bg-white px-4 text-[13px] font-bold shadow-[0_1px_2px_#0000001a] ring-1 ring-[#E4E1D8] active:scale-95">+ Add</button>}
+        {future && <button type="button" onClick={() => onCreate(nextHour())} className="h-10 rounded-full bg-white px-4 text-[13px] font-bold shadow-[0_1px_2px_#0000001a] ring-1 ring-[#E6E6E6] active:scale-95">+ Add</button>}
       </div>
 
       {rows.length ? (
@@ -355,7 +366,7 @@ export function PhoneDay({ day, onDay, posts, channelOf, best, onOpen, onCreate 
             const past = r.at.getTime() < now.getTime();
             return (
               <li key={r.post?.id ?? `open-${i}`} className="relative">
-                <span className={`absolute -left-[62px] top-3 w-[44px] text-right text-[11.5px] font-bold leading-tight ${past ? "text-[#9A988F]" : ""}`}>{timeLabel(r.at).replace(/\s?(am|pm)$/i, "")}<span className="block text-[10px] font-semibold text-[#9A988F]">{r.at.getHours() < 12 ? "am" : "pm"}</span></span>
+                <span className={`absolute -left-[62px] top-3 w-[44px] text-right text-[12.5px] font-bold leading-tight ${past ? "text-[#858585]" : ""}`}>{timeLabel(r.at).replace(/\s?(am|pm)$/i, "")}<span className="block text-[12.5px] font-semibold text-[#858585]">{r.at.getHours() < 12 ? "am" : "pm"}</span></span>
                 <span aria-hidden className="absolute -left-[13.5px] top-[17px] h-[9px] w-[9px] rounded-full ring-[3px] ring-[#F5F5F5]" style={{ background: r.post ? STATUS_BAR[r.post.status] ?? "#999" : "#FFD701" }} />
                 {r.post ? (
                   <PhoneCard post={r.post} channelOf={channelOf} onOpen={onOpen} />
@@ -371,10 +382,10 @@ export function PhoneDay({ day, onDay, posts, channelOf, best, onOpen, onCreate 
           })}
         </ol>
       ) : (
-        <div className="flex flex-col items-center rounded-3xl border border-[#E4E1D8] bg-white px-6 py-10 text-center">
+        <div className="flex flex-col items-center rounded-3xl border border-[#E6E6E6] bg-white px-6 py-10 text-center">
           <span className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F5F5F5] text-[24px]">🗓️</span>
           <b className="text-[15px]" style={{ fontFamily: "var(--font-display)" }}>{future ? "A free day" : "Nothing went out this day"}</b>
-          <p className="mt-1 max-w-[250px] text-[12.5px] leading-relaxed text-[#6B6A66]">{future ? "Plan something so the client keeps showing up for their audience." : "Swipe or tap another day to see its posts."}</p>
+          <p className="mt-1 max-w-[250px] text-[12.5px] leading-relaxed text-[#5F5F5F]">{future ? "Plan something so the client keeps showing up for their audience." : "Swipe or tap another day to see its posts."}</p>
           {future && <button type="button" onClick={() => onCreate(nextHour())} className="mt-4 h-11 rounded-xl bg-[#0E0E0E] px-5 text-[13.5px] font-bold text-white active:scale-95">Plan a post</button>}
         </div>
       )}
@@ -386,20 +397,20 @@ export function PhoneDay({ day, onDay, posts, channelOf, best, onOpen, onCreate 
 function PhoneCard({ post, channelOf, onOpen }: { post: Post; channelOf: Map<string, Channel>; onOpen: (p: Post) => void }) {
   const s = STATUS[post.status] ?? STATUS.SCHEDULED;
   return (
-    <button type="button" onClick={() => onOpen(post)} className={`flex w-full items-center gap-3 rounded-2xl p-2.5 pr-3 text-left transition active:scale-[0.99] ${post.status === "DRAFT" ? "border-[1.5px] border-dashed border-[#C9C5BA] bg-[#FAF9F6]" : "bg-white shadow-[0_1px_2px_#0000000f,0_6px_16px_-10px_#0000004d] ring-1 ring-[#E9E6DD]"} ${post.status === "FAILED" ? "ring-[#F3C2BC]" : ""}`}>
+    <button type="button" onClick={() => onOpen(post)} className={`flex w-full items-center gap-3 rounded-2xl p-2.5 pr-3 text-left transition active:scale-[0.99] ${post.status === "DRAFT" ? "border-[1.5px] border-dashed border-[#C9C5BA] bg-[#FAFAFA]" : "bg-white shadow-[0_1px_2px_#0000000f,0_6px_16px_-10px_#0000004d] ring-1 ring-[#EAEAEA]"} ${post.status === "FAILED" ? "ring-[#F3C2BC]" : ""}`}>
       <span className="relative">
         <PostThumb post={post} size={58} />
         {post.mediaKind === "REEL" && postThumb(post) && <span className="absolute bottom-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-black/70 text-white"><svg width="7" height="7" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4v16l14-8z" /></svg></span>}
-        {post.mediaAssetIds.length > 1 && <span className="absolute bottom-1 right-1 rounded bg-black/70 px-1 text-[9.5px] font-bold text-white">1/{post.mediaAssetIds.length}</span>}
+        {post.mediaAssetIds.length > 1 && <span className="absolute bottom-1 right-1 rounded bg-black/70 px-1 text-[12px] font-bold text-white">1/{post.mediaAssetIds.length}</span>}
       </span>
       <span className="min-w-0 flex-1">
         <span className="line-clamp-2 text-[13.5px] font-semibold leading-snug">{firstLine(post.caption)}</span>
         <span className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1">
           <span className="flex items-center gap-1">{postPlatforms(post, channelOf).map((pl) => <PlatformIcon key={pl} id={pl} size={14} />)}</span>
-          <span className="flex items-center gap-1 text-[#6B6A66]"><PostMarks post={post} size={12} /></span>
+          <span className="flex items-center gap-1 text-[#5F5F5F]"><PostMarks post={post} size={12} /></span>
           {post.status === "PUBLISHED" && post.results && (post.results.reach != null || post.results.views != null)
-            ? <span className="ml-auto text-[11.5px] font-bold text-[#1F7A3A]">{shortNumber(post.results.reach ?? post.results.views ?? 0)} reach · {shortNumber((post.results.likes ?? 0) + (post.results.comments ?? 0) + (post.results.saves ?? 0) + (post.results.shares ?? 0))} engaged</span>
-            : <span className="ml-auto rounded-full px-2 py-0.5 text-[10.5px] font-bold" style={{ background: s.bg, color: s.color }}>{post.status === "DRAFT" && post.planId ? "Planned" : s.label}</span>}
+            ? <span className="ml-auto text-[12.5px] font-bold text-[#1F7A3A]">{shortNumber(post.results.reach ?? post.results.views ?? 0)} reach · {shortNumber((post.results.likes ?? 0) + (post.results.comments ?? 0) + (post.results.saves ?? 0) + (post.results.shares ?? 0))} engaged</span>
+            : <span className="ml-auto rounded-full px-2 py-0.5 text-[12.5px] font-bold" style={{ background: s.bg, color: s.color }}>{post.status === "DRAFT" && post.planId ? "Planned" : s.label}</span>}
         </span>
       </span>
     </button>
@@ -413,8 +424,8 @@ export function PhoneMonth({ month, posts, selected, onPick }: { month: Date; po
   const start = addDays(first, -((first.getDay() + 6) % 7));
   const cells = Array.from({ length: 42 }, (_, i) => addDays(start, i));
   return (
-    <div className="rounded-3xl bg-white p-3 ring-1 ring-[#E4E1D8]">
-      <div className="mb-1 grid grid-cols-7 text-center text-[10.5px] font-semibold text-[#6B6A66]">{["M", "T", "W", "T", "F", "S", "S"].map((d, i) => <span key={i}>{d}</span>)}</div>
+    <div className="rounded-3xl bg-white p-3 ring-1 ring-[#E6E6E6]">
+      <div className="mb-1 grid grid-cols-7 text-center text-[12.5px] font-semibold text-[#5F5F5F]">{["M", "T", "W", "T", "F", "S", "S"].map((d, i) => <span key={i}>{d}</span>)}</div>
       <div className="grid grid-cols-7 gap-y-1">
         {cells.map((d) => {
           const list = posts.filter((p) => sameDay(new Date(p.scheduledAt), d));
