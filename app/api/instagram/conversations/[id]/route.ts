@@ -5,6 +5,7 @@ import {
   getConversationMessages,
   MetaApiError,
 } from "@/lib/instagram/provider";
+import { messageMedia, type MessageMedia } from "@/lib/meta/client";
 import { createInstagramContext } from "@/lib/instagram/provider";
 
 export interface ThreadMessage {
@@ -13,6 +14,7 @@ export interface ThreadMessage {
   fromMe: boolean;
   fromUsername: string | null;
   createdTime: string | null;
+  media: MessageMedia[];
 }
 
 export interface ThreadResponse {
@@ -59,6 +61,7 @@ export async function GET(request: NextRequest, { params }: RouteProps) {
         fromMe: m.from?.id === account.instagramId,
         fromUsername: m.from?.username ?? null,
         createdTime: m.created_time ?? null,
+        media: messageMedia(m),
       }))
       .reverse();
 

@@ -3,6 +3,7 @@
  * read and answered with the Page token inside the Facebook Login composite
  * token. Needs pages_messaging, pages_read_user_content, pages_manage_engagement.
  */
+import { messageMedia } from "@/lib/meta/client";
 import { getMetaGraphApiVersion } from "@/lib/env";
 import { decodeFacebookLoginToken } from "@/lib/meta/facebook-login";
 
@@ -51,13 +52,16 @@ export async function listMessengerConversations(composite: string) {
 
 export async function getMessengerThread(composite: string, conversationId: string) {
   const { pageId, token } = pageCredentials(composite);
-  const r = await graph<{ messages?: { data: Msg[] } }>(conversationId, token, { fields: "messages.limit(30){message,from,created_time}" });
+  type Full = Msg & Parameters<typeof messageMedia>[0];
+  const read = (extra: string) => graph<{ messages?: { data: Full[] } }>(conversationId, token, { fields: `messages.limit(30){message,from,created_time${extra}}` });
+  const r = await read(",attachments,shares{link}").catch(() => read(""));
   return (r.messages?.data ?? []).reverse().map((m) => ({
     id: m.id,
     text: m.message ?? "",
     fromMe: m.from?.id === pageId,
     fromUsername: m.from?.name ?? null,
     createdTime: m.created_time ?? null,
+    media: messageMedia(m),
   }));
 }
 

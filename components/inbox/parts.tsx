@@ -1,6 +1,8 @@
 "use client";
 
 /** Shared pieces of the three inboxes: the frame, the title row, people and times. */
+/* eslint-disable @next/next/no-img-element */
+import { useState } from "react";
 import Link from "next/link";
 import "@/components/flows/flows.css";
 import { PlatformIcon, type PlatformId } from "@/components/platform-icon";
@@ -43,13 +45,21 @@ export function dayOf(iso: string | null, now: number) {
   return it === d(now) ? "Today" : it === d(now - 86_400_000) ? "Yesterday" : it;
 }
 
-export type Line = { id: string; text: string; mine: boolean; at: string | null; foot?: string };
+export type Media = { kind: "image" | "video" | "audio" | "file" | "link"; url: string; preview?: string };
+export type Line = { id: string; text: string; media?: Media[]; mine: boolean; at: string | null; foot?: string };
+const SAY = { image: "Open the picture", video: "Open the video", audio: "Voice note", file: "Open the file", link: "See the post they shared" };
+function Shown({ x }: { x: Media }) {
+  const [bad, setBad] = useState(false);
+  if (x.kind === "audio" && !bad) return <audio className="ib-audio" controls preload="none" src={x.url} onError={() => setBad(true)} />;
+  const pic = x.preview || (x.kind === "image" ? x.url : "");
+  return <a className={pic && !bad ? "ib-pic" : "ib-file"} href={x.url} target="_blank" rel="noopener noreferrer" aria-label={SAY[x.kind]}>{pic && !bad ? <><img src={pic} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBad(true)} />{x.kind === "video" && <i><svg width="18" height="18" viewBox="0 0 24 24" fill="#fff" aria-hidden><path d="M8 5l11 7-11 7z" /></svg></i>}</> : <><Ico n="out" size={16} />{SAY[x.kind]}</>}</a>;
+}
 /** A conversation: a date when the day changes, and the time only on the last line of a run. */
 export function Lines({ items, now, tone = "" }: { items: Line[]; now: number; tone?: string }) {
   return <>{items.map((m, i) => {
     const day = dayOf(m.at, now), next = items[i + 1];
     const last = !next || next.mine !== m.mine || dayOf(next.at, now) !== day || Date.parse(next.at ?? "") - Date.parse(m.at ?? "") > 600_000;
-    return <div key={m.id} className="contents">{day && day !== dayOf(items[i - 1]?.at ?? null, now) && <p className="ib-day">{day}</p>}<div className={`ib-msg ${m.mine ? "me" : "them"} ${tone}${last ? " last" : ""}`}><p>{m.text}</p>{last && <span>{clock(m.at)}{m.foot ? `, ${m.foot}` : ""}</span>}</div></div>;
+    return <div key={m.id} className="contents">{day && day !== dayOf(items[i - 1]?.at ?? null, now) && <p className="ib-day">{day}</p>}<div className={`ib-msg ${m.mine ? "me" : "them"} ${tone}${last ? " last" : ""}`}>{m.media?.map((x) => <Shown key={x.url} x={x} />)}{m.text && <p>{m.text}</p>}{last && <span>{clock(m.at)}{m.foot ? `, ${m.foot}` : ""}</span>}</div></div>;
   })}</>;
 }
 

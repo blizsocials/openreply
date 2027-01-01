@@ -12,7 +12,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AccountOption } from "@/components/account-select";
-import { Ico, Lines, Nobody, Places, short, Who } from "@/components/inbox/parts";
+import { Ico, type Media, Lines, Nobody, Places, short, Who } from "@/components/inbox/parts";
 import { PlatformIcon } from "@/components/platform-icon";
 import { onClientChange, readClient, writeClient } from "@/lib/client-selection";
 
@@ -34,7 +34,7 @@ type Thread = {
   media?: { id: string; thumb: string | null; permalink: string | null; caption: string | null };
   fullText?: string;
 };
-type Msg = { id: string; text: string; fromMe: boolean; createdTime: string | null };
+type Msg = { id: string; text: string; fromMe: boolean; createdTime: string | null; media?: Media[] };
 type State = { key: string; assigneeId: string | null; priority: boolean; followUp: boolean; note: string | null; labels?: string[] };
 
 /** Labels the team puts on conversations, so leads and complaints are found in one tap. */
@@ -51,6 +51,7 @@ function friendlyError(raw: string): string {
   if (/pages_messaging|pages_read_user_content|pages_manage_engagement|permission|\(#10\)|\(#200\)/i.test(raw))
     return "Facebook needs one more permission for this. Open Clients, sign in again and approve the new Messenger and comments access.";
   if (/not connected through Facebook/i.test(raw)) return raw;
+  if (/validating access token|session has been invalidated|signin/i.test(raw)) return "This client is signed out. Open Clients and press Sign in again.";
   if (/timeout|aborted|Failed to load/i.test(raw)) return "The platform took too long to answer. Press refresh to try again.";
   return raw;
 }
@@ -194,7 +195,7 @@ export default function MetaInbox() {
             key: `ig:${c.id}`, platform: "ig", kind: "dm", id: c.id,
             name: c.detailsUnavailable ? "Details unavailable" : `@${c.contact.username ?? "unknown"}`,
             contactId: c.contact.id, time: c.updatedTime,
-            preview: c.lastMessage ? c.lastMessage.text || "📎 Attachment" : "No messages", fromMe: !!c.lastMessage?.fromMe,
+            preview: c.lastMessage ? c.lastMessage.text || "Sent a picture or post" : "No messages", fromMe: !!c.lastMessage?.fromMe,
           })))
         )
       ),
@@ -211,7 +212,7 @@ export default function MetaInbox() {
           setFbDms((fb.data.conversations as FbConv[]).map((c) => ({
             key: `fb:${c.id}`, platform: "fb", kind: "dm", id: c.id, name: c.contact.name ?? "Facebook user",
             contactId: c.contact.id, time: c.updatedTime,
-            preview: c.lastMessage ? c.lastMessage.text || "📎 Attachment" : "No messages", fromMe: !!c.lastMessage?.fromMe,
+            preview: c.lastMessage ? c.lastMessage.text || "Sent a picture or post" : "No messages", fromMe: !!c.lastMessage?.fromMe,
           })))
         )
       ),
@@ -423,7 +424,7 @@ export default function MetaInbox() {
             </> : threadLoading && !messages.length ? <div className="ib-load" role="status" aria-label="Loading"><i /><i /><i /></div>
               : threadErr ? <p className="ib-err">{threadErr} <button type="button" className="fx-link" onClick={() => void loadThread(active, false)}>Try again</button></p>
               : !messages.length ? <p className="fx-g text-center">No messages</p>
-              : <Lines now={now} items={messages.map((m) => ({ id: m.id, text: m.text || "Attachment. Open the app to see it.", mine: m.fromMe, at: m.createdTime }))} />}
+              : <Lines now={now} items={messages.map((m) => ({ id: m.id, text: m.text || (m.media?.length ? "" : "Something only the app can show"), media: m.media, mine: m.fromMe, at: m.createdTime }))} />}
           </div>
 
           {closed ? <div className="ib-shut"><span><Ico n="clock" size={20} /></span><div><b>Too late to answer from here</b><p className="fx-s fx-g">{where} allows 24 hours after their last message. You can still answer in the app.</p></div><a className="fx-btn k sm" target="_blank" rel="noopener noreferrer" href={active.platform === "ig" ? `https://ig.me/m/${encodeURIComponent(handle)}` : "https://business.facebook.com/latest/inbox"}>Open {where}</a></div>

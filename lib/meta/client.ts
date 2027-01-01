@@ -541,8 +541,26 @@ export interface InstagramParticipant {
   username?: string;
 }
 
+type MetaAttachment = { mime_type?: string; name?: string; file_url?: string; image_data?: { url?: string; preview_url?: string }; video_data?: { url?: string; preview_url?: string } };
+export type MessageMedia = { kind: "image" | "video" | "audio" | "file" | "link"; url: string; preview?: string };
+
+/** Pictures, videos and shared posts inside a message, in one plain shape. */
+export function messageMedia(m: { attachments?: { data?: MetaAttachment[] }; shares?: { data?: { link?: string }[] }; story?: InstagramMessage["story"] }): MessageMedia[] {
+  const out: MessageMedia[] = [];
+  for (const a of m.attachments?.data ?? []) {
+    if (a.image_data?.url) out.push({ kind: "image", url: a.image_data.url, preview: a.image_data.preview_url });
+    else if (a.video_data?.url) out.push({ kind: "video", url: a.video_data.url, preview: a.video_data.preview_url });
+    else if (a.file_url) out.push({ kind: a.mime_type?.startsWith("audio") ? "audio" : "file", url: a.file_url });
+  }
+  for (const link of [...(m.shares?.data ?? []).map((x) => x.link), m.story?.mention?.link, m.story?.reply_to?.link]) if (link) out.push({ kind: "link", url: link });
+  return out.filter((x) => x.url.startsWith("https://")).slice(0, 6);
+}
+
 export interface InstagramMessage {
   id: string;
+  attachments?: { data?: MetaAttachment[] };
+  shares?: { data?: { link?: string }[] };
+  story?: { mention?: { link?: string }; reply_to?: { link?: string } };
   created_time?: string;
   message?: string;
   from?: InstagramParticipant;
@@ -576,6 +594,7 @@ export async function getConversations(
     data?: InstagramConversation[];
     paging?: { next?: string; cursors?: { after?: string } };
   };
+  const began = Date.now();
   const results: InstagramConversation[] = [];
   const seenIds = new Set<string>();
   const seenCursors = new Set<string>();
@@ -593,7 +612,7 @@ export async function getConversations(
     return handleResponse<Page>(
       await metaFetch(url.toString(), {
         headers: { Authorization: `Bearer ${accessToken}` },
-        signal: AbortSignal.timeout(25_000),
+        signal: AbortSignal.timeout(results.length || limit < 50 ? 12_000 : 14_000),
       })
     );
   }
@@ -608,6 +627,11 @@ export async function getConversations(
         page = await readPage(limit, fields);
         break;
       } catch (error) {
+        // Busy accounts can be too slow for 50 at once. Show what has arrived, or ask for the newest ten.
+        if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) {
+          if (results.length) return results;
+          if (limit > 10) { limit = 10; continue; }
+        }
         if (!(error instanceof MetaApiError) || error.code !== 1) throw error;
         if (limit > 1) {
           limit = Math.max(1, Math.floor(limit / 2));
@@ -634,6 +658,8 @@ export async function getConversations(
       if (results.length === 50) return results;
     }
     if (!page.paging?.next || rows.length === 0) return results;
+    // The inbox screen waits 30 seconds, so a slow account stops here with what it has.
+    if (Date.now() - began > 14_000) return results;
     const nextAfter = page.paging.cursors?.after;
     if (!nextAfter || seenCursors.has(nextAfter)) {
       throw new Error("Instagram conversation pagination did not advance");
@@ -655,14 +681,18 @@ export async function getConversationMessages(
   accessToken: string,
   conversationId: string
 ): Promise<InstagramMessage[]> {
-  const url = new URL(`${instagramGraphBase()}/${conversationId}`);
-  url.searchParams.set("fields", "messages{id,created_time,from,to,message}");
-  url.searchParams.set("access_token", accessToken);
-
-  const response = await metaFetch(url.toString());
-  const data = await handleResponse<{ messages?: { data: InstagramMessage[] } }>(
-    response
-  );
+  const read = async (fields: string) => {
+    const url = new URL(`${instagramGraphBase()}/${conversationId}`);
+    url.searchParams.set("fields", `messages{${fields}}`);
+    url.searchParams.set("access_token", accessToken);
+    return handleResponse<{ messages?: { data: InstagramMessage[] } }>(await metaFetch(url.toString()));
+  };
+  const basic = "id,created_time,from,to,message";
+  // Some conversations refuse the picture fields. The words matter most, so ask again without them.
+  const data = await read(`${basic},attachments,shares,story`).catch((e) => {
+    if (e instanceof TokenExpiredError) throw e;
+    return read(basic);
+  });
   return data.messages?.data ?? [];
 }
 
