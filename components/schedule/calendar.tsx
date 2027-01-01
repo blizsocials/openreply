@@ -64,7 +64,7 @@ function Card({ post, channelOf, onOpen, compact, who }: { who?: string; post: P
   const movable = post.status === "SCHEDULED" || post.status === "DRAFT";
   const draft = post.status === "DRAFT";
   const reach = post.status === "PUBLISHED" ? post.results?.reach ?? post.results?.views ?? null : null;
-  const label = post.status === "FAILED" ? "Needs attention" : post.status === "PUBLISHED" ? (reach != null ? `${shortNumber(reach)} reach` : "Published") : post.status === "PUBLISHING" ? "Publishing" : draft ? `Draft · ${timeLabel(at)}` : timeLabel(at);
+  const label = post.status === "FAILED" ? "Not posted" : post.status === "PUBLISHED" ? (reach != null ? `${shortNumber(reach)} reach` : "Published") : post.status === "PUBLISHING" ? "Publishing" : draft ? `Draft · ${timeLabel(at)}` : timeLabel(at);
   return (
     <button
       type="button"
@@ -222,7 +222,7 @@ export function WeekView({ weekStart, posts, channelOf, best, whoOf, ...h }: Han
                   );
                 })}
                 {sameDay(day, now) && now.getHours() >= FIRST_HOUR && now.getHours() <= LAST_HOUR && (
-                  <div className="pointer-events-none absolute inset-x-0 z-[3] h-[2px]" style={{ top: ((now.getHours() * 60 + now.getMinutes() - FIRST_HOUR * 60) / 60) * ROW, background: BLACK }}>
+                  <div className="pointer-events-none absolute inset-x-0 z-[1] h-[2px]" style={{ top: ((now.getHours() * 60 + now.getMinutes() - FIRST_HOUR * 60) / 60) * ROW, background: BLACK }}>
                     <span className="absolute -left-[5px] -top-[4px] h-[10px] w-[10px] rounded-full border-2 border-[#0E0E0E] bg-[#FFD701]" />
                   </div>
                 )}

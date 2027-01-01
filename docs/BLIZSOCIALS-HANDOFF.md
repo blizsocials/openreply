@@ -142,3 +142,5 @@ Speed: `getAllUserMedia` takes `since` and stops paging once posts are older. Re
 - `lib/schedule/sheet.ts` reads pasted cells, .csv and .xlsx (no library). `spread.ts` finds free times. `best-posts.ts` ranks.
 - Trends = days coming up (`lib/growth/moments.ts`, add the Islamic dates for each new year), trends that fit a client, and Google's public search feed for Nigeria (`lib/growth/searches.ts`, no key).
 - **Daily jobs must use `onceADay` (`lib/growth/once.ts`).** They used to remember the last run in memory, so each release ran them again and used up YouTube's free daily searches, which left Trends empty.
+
+- Schedule, Diana's choices (1 Jan 2027): Create post is black with a soft shadow. Next up and Drafts can sit beside the calendar: tap Drafts in the strip. Closed at first on laptops, because it takes a quarter of each day's width and every post's picture; the choice is remembered per browser.
