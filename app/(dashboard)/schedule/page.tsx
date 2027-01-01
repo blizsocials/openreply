@@ -51,7 +51,7 @@ export default function SchedulePage() {
   /** Drafts beside the calendar: open by itself on wide screens, a tap away on laptops. */
   const [sideOpen, setSideOpen] = useState(() => typeof window !== "undefined" && window.innerWidth >= 1560);
   /** "Who is this post for?", asked only while all clients are showing. */
-  const [asking, setAsking] = useState<{ at?: Date } | null>(null);
+  const [asking, setAsking] = useState<{ at?: Date; quiet?: boolean } | null>(null);
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [bestFor, setBestFor] = useState<{ id: string; slots: BestSlot[] }>({ id: "", slots: [] });
   const [autoKeywords, setAutoKeywords] = useState<Array<{ keyword: string; name: string; accountId: string }>>([]);
@@ -336,8 +336,12 @@ export default function SchedulePage() {
   const upcoming = planned.filter((p) => p.status === "SCHEDULED" && new Date(p.scheduledAt) > now).sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
   const nextUp = upcoming[0];
   const count = (st: string) => thisWeek.filter((p) => p.status === st).length;
-  const summary = mode === "week" ? [[count("SCHEDULED"), "scheduled"], [count("PUBLISHED"), "published"]].filter(([k]) => k).map(([k, t]) => `${k} ${t}`) : [];
-  const hasSide = drafts.length > 0 || !!nextUp || (!allClients && working.measured > 0), side = hasSide && sideOpen;
+  // Clients with no post going out in the next seven days: the gap nobody notices until the client does.
+  const soon = addDays(now, 7), quietClients = clients.filter((c) => !(posts ?? []).some((p) => p.status === "SCHEDULED" && new Date(p.scheduledAt) > now && new Date(p.scheduledAt) < soon && belongs(p, c)));
+  // The next good hour for this client that nothing is planned near.
+  const nextBest = allClients ? null : best.flatMap((b) => [0, 7].map((add) => { const t = addDays(now, ((b.weekday - now.getDay() + 7) % 7) + add); t.setHours(b.hour, 0, 0, 0); return t; })).filter((t) => t.getTime() > now.getTime() + 15 * 60_000 && !clientPosts.some((p) => p.status === "SCHEDULED" && Math.abs(new Date(p.scheduledAt).getTime() - t.getTime()) < 90 * 60_000)).sort((a, b) => a.getTime() - b.getTime())[0] ?? null;
+  const dayWord = (d: Date) => (sameDay(d, now) ? "Today" : sameDay(d, addDays(now, 1)) ? "Tomorrow" : d.toLocaleDateString("en-NG", { weekday: "short", day: "numeric" }));
+  const side = sideOpen && (drafts.length > 0 || (!allClients && working.measured > 0));
   const composerClient = composer?.post || composer?.copy ? clients.find((c) => belongs((composer.post ?? composer.copy)!, c)) ?? client : client;
 
   const tabs: Array<{ id: View; label: string; count?: number }> = [
@@ -413,16 +417,36 @@ export default function SchedulePage() {
           <div className="hidden h-[420px] animate-pulse rounded-[18px] bg-[#EDEDED] lg:block" />
           <div className="h-[520px] animate-pulse rounded-[18px] bg-[#EDEDED]" />
         </div>
-      ) : view === "calendar" ? (
+      ) : view === "calendar" ? (<>
+        {/* The week in one line. Each part opens what it counts, and its dot is the colour used on the calendar. */}
+        <div className="-mb-1 hidden overflow-hidden rounded-2xl border border-border bg-white lg:flex" aria-label="This week at a glance">
+          {([
+            ["Scheduled", count("SCHEDULED"), "#E0B400", () => setView("queue")], ["Published", count("PUBLISHED"), "#1F7A3A", () => setView("queue")],
+            ["Drafts", drafts.length, "#9A9A9A", () => setSideOpen(!sideOpen)], ["Needs attention", failed.length, "#B42318", () => setView("queue")],
+          ] as const).map(([t, n, c, go]) => (
+            <button key={t} type="button" onClick={go} aria-pressed={t === "Drafts" ? side : undefined} className={`flex h-[54px] shrink-0 items-center gap-2 border-r border-border px-4 hover:bg-surface-hover ${t === "Needs attention" && n ? "bg-[#FFF1EF]" : t === "Drafts" && side ? "bg-[#FFF9DB]" : ""}`}>
+              <b className={`text-[19px] font-semibold ${!n ? "text-[#9A9A9A]" : t === "Needs attention" ? "text-[#B42318]" : ""}`}>{n}</b><span className="flex items-center gap-1.5 text-[13px] text-[#555]"><i aria-hidden className="h-[7px] w-[7px] rounded-full" style={{ background: c }} />{t}</span>
+            </button>
+          ))}
+          <button type="button" disabled={!nextUp} onClick={() => nextUp && onOpen(nextUp)} className="min-w-0 flex-1 border-r border-border px-4 text-left enabled:hover:bg-surface-hover">
+            <span className="block truncate text-[12.5px] text-[#666]">{nextUp ? `Next up, ${dayWord(new Date(nextUp.scheduledAt)).toLowerCase() === "today" ? "today" : dayWord(new Date(nextUp.scheduledAt))} ${timeLabel(new Date(nextUp.scheduledAt))}` : "Next up"}</span>
+            <span className="block truncate text-[13.5px] font-medium">{nextUp ? firstLine(nextUp.caption) : "Nothing is scheduled"}</span>
+          </button>
+          {allClients ? (
+            <button type="button" disabled={!quietClients.length} onClick={() => setAsking({ quiet: true })} className={`min-w-0 max-w-[250px] shrink-0 px-4 text-left ${quietClients.length ? "bg-[#FFF9DB] hover:bg-[#FFF3B8]" : ""}`}>
+              <span className="block text-[12.5px] text-[#666]">Next 7 days</span>
+              <span className="block truncate text-[13.5px] font-medium">{quietClients.length ? `${quietClients.length} ${quietClients.length === 1 ? "client has" : "clients have"} nothing planned` : "Every client has a post"}</span>
+            </button>
+          ) : nextBest && (
+            <button type="button" onClick={() => create(nextBest)} className="shrink-0 bg-[#FFF9DB] px-4 text-left hover:bg-[#FFF3B8]">
+              <span className="block text-[12.5px] text-[#666]">Best free time</span>
+              <span className="block text-[13.5px] font-medium">{dayWord(nextBest)}, {timeLabel(nextBest)}</span>
+            </button>
+          )}
+        </div>
         <div className={`grid gap-4 ${side ? "lg:grid-cols-[236px_minmax(0,1fr)]" : ""}`}>
           {/* Side (computers): only when there is something in it, so the calendar gets the room. */}
           {side && <aside className="hidden flex-col gap-3 lg:flex">
-            {nextUp && (
-              <button type="button" onClick={() => onOpen(nextUp)} className="flex items-center gap-2.5 rounded-2xl bg-[#0E0E0E] p-3 text-left text-white">
-                <PostThumb post={nextUp} size={40} />
-                <span className="min-w-0"><span className="block text-[12.5px] font-semibold text-[#FFD701]">Next up · {nextUp.scheduledAt.slice(0, 10) === now.toISOString().slice(0, 10) ? "today" : new Date(nextUp.scheduledAt).toLocaleDateString("en-NG", { weekday: "short" })}, {timeLabel(new Date(nextUp.scheduledAt))}</span><span className="block truncate text-[12.5px] font-semibold">{firstLine(nextUp.caption)}</span></span>
-              </button>
-            )}
             <section className="flex min-h-0 flex-col rounded-[18px] bg-white p-3 ring-1 ring-[#E6E6E6]">
               <div className="mb-2 flex items-baseline justify-between px-1">
                 <h2 className="text-[14px] font-semibold" style={{ fontFamily: "var(--font-display)" }}>Drafts</h2>
@@ -452,10 +476,6 @@ export default function SchedulePage() {
               )}
             </section>
             {!allClients && <WorkingPanel working={working} onTag={(t) => setTagFilter(t)} />}
-            <div className="flex flex-wrap gap-x-3 gap-y-1.5 px-1 text-[12px] font-semibold text-[#5F5F5F]">
-              {(["SCHEDULED", "PUBLISHED", "FAILED", "DRAFT"] as const).map((k) => <span key={k} className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full" style={{ background: STATUS[k].color }} />{STATUS[k].label}</span>)}
-              {best.length > 0 && <span className="flex items-center gap-1.5"><i className="h-2 w-3 rounded-sm bg-[repeating-linear-gradient(135deg,#FFD70066_0_3px,transparent_3px_6px)]" />Best time</span>}
-            </div>
           </aside>}
 
           <div className="flex min-w-0 flex-col gap-3">
@@ -479,10 +499,7 @@ export default function SchedulePage() {
                 <button type="button" aria-label="Next" onClick={() => step(1)} className="flex h-10 w-10 items-center justify-center rounded-full text-[18px] hover:bg-[#F5F5F5]">›</button>
               </div>
               <h2 className="shrink-0 text-[16px] font-semibold sm:text-[18px]" style={{ fontFamily: "var(--font-display)" }}>{rangeLabel}</h2>
-              {summary.length > 0 && <p className="hidden truncate text-[13.5px] text-muted xl:block">{summary.join(", ")}</p>}
-              {failed.length > 0 && <button type="button" onClick={() => setView("queue")} className="h-9 shrink-0 rounded-[10px] bg-[#FDECEA] px-3 text-[13px] font-medium text-[#B42318] hover:bg-[#FBDEDA]">{failed.length} {failed.length === 1 ? "needs" : "need"} attention</button>}
-              {hasSide && <button type="button" aria-pressed={sideOpen} onClick={() => setSideOpen(!sideOpen)} className={`ml-auto h-[42px] shrink-0 rounded-xl border px-3.5 text-[13.5px] font-medium ${sideOpen ? "border-[#0E0E0E] bg-white" : "border-border bg-white hover:bg-surface-hover"}`}>{drafts.length ? `Drafts ${drafts.length}` : "Next up"}</button>}
-              <div className={`flex shrink-0 rounded-xl bg-[#EBEBEB] p-[3px] ${hasSide ? "" : "ml-auto"}`}>
+              <div className={`flex shrink-0 rounded-xl bg-[#EBEBEB] p-[3px] ml-auto`}>
                 {(["week", "month"] as const).map((m) => {
                   const on = mode === m;
                   return (
@@ -519,16 +536,16 @@ export default function SchedulePage() {
                 {!phoneMonth && !allClients && <WorkingPanel working={working} onTag={(t) => setTagFilter(t)} />}
               </>
             ) : mode === "week" ? (
-              <div className="flex h-[calc(100dvh-168px)] min-h-[420px] flex-col">
+              <div className="flex h-[calc(100dvh-238px)] min-h-[380px] flex-col">
               <WeekView whoOf={allClients ? whoOf : undefined} weekStart={weekStart} posts={planned} channelOf={channelOf} best={allClients ? [] : best} onOpen={onOpen} onCreate={onCreate} onMove={(p, at) => void patchTime(p, at)} onDropDraft={(id, at) => void scheduleDraft(id, at)} />
               </div>
             ) : (
-              <div className="flex h-[calc(100dvh-168px)] min-h-[420px] flex-col">
+              <div className="flex h-[calc(100dvh-238px)] min-h-[380px] flex-col">
                 <MonthView whoOf={allClients ? whoOf : undefined} month={cursor} posts={planned} channelOf={channelOf} onOpen={onOpen} onCreate={onCreate} onMove={(p, at) => void patchTime(p, at)} onDropDraft={(id, at) => void scheduleDraft(id, at)} />
               </div>
             )}
           </div>
-        </div>
+        </div></>
       ) : view === "feed" ? (
         allClients ? <p className="rounded-3xl bg-white p-8 text-center text-[13.5px] text-[#5F5F5F] ring-1 ring-[#E6E6E6]">Choose one client to plan their Instagram grid.</p> : <FeedGrid account={client?.account ?? null} posts={shown} onSwapped={loadPosts} onOpen={onOpen} portalFeed={!!zones[clientKey]?.portalFeed} onPortalFeed={setPortalFeed} />
       ) : view === "trends" && client?.account && !allClients ? (
@@ -565,10 +582,11 @@ export default function SchedulePage() {
       {asking && (
         <div className="fixed inset-0 z-[55] flex items-end justify-center bg-black/35 sm:items-center sm:p-6" onClick={() => setAsking(null)} onKeyDown={(e) => e.key === "Escape" && setAsking(null)}>
           <div role="dialog" aria-modal="true" aria-label="Choose a client" onClick={(e) => e.stopPropagation()} className="w-full rounded-t-[22px] bg-white p-5 pb-[calc(20px+env(safe-area-inset-bottom))] sm:max-w-[440px] sm:rounded-[20px]">
-            <div className="flex items-center justify-between"><h2 className="text-[18px] font-semibold">Who is this post for?</h2><button type="button" aria-label="Close" onClick={() => setAsking(null)} className="flex h-10 w-10 items-center justify-center rounded-xl hover:bg-surface-hover"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>
+            <div className="flex items-center justify-between"><h2 className="text-[18px] font-semibold">{asking.quiet ? "Nothing planned in the next 7 days" : "Who is this post for?"}</h2><button type="button" aria-label="Close" onClick={() => setAsking(null)} className="flex h-10 w-10 items-center justify-center rounded-xl hover:bg-surface-hover"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden><path d="M6 6l12 12M18 6L6 18" /></svg></button></div>
+            {asking.quiet && <p className="text-[13.5px] text-muted">Tap a client to start a post for them.</p>}
             {asking.at && <p className="text-[13.5px] text-muted">{asking.at.toLocaleDateString("en-NG", { weekday: "long", day: "numeric", month: "long" })}, {timeLabel(asking.at)}</p>}
             <div className="mt-3 grid max-h-[52dvh] gap-1 overflow-y-auto">
-              {clients.map((c, i) => <button key={c.key} type="button" autoFocus={i === 0} onClick={() => { setClientKey(c.key); setComposer(asking.at ? { at: asking.at } : {}); setAsking(null); }} className="flex min-h-12 items-center gap-3 rounded-xl px-3 text-left text-[14.5px] font-medium hover:bg-[#FFF6C9] focus-visible:bg-[#FFF6C9] focus-visible:outline-none"><span aria-hidden className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F0F0F0] text-[13px] font-semibold">{c.label.replace(/^@/, "").slice(0, 1).toUpperCase()}</span>{c.label}</button>)}
+              {(asking.quiet ? quietClients : clients).map((c, i) => <button key={c.key} type="button" autoFocus={i === 0} onClick={() => { setClientKey(c.key); setComposer(asking.at ? { at: asking.at } : {}); setAsking(null); }} className="flex min-h-12 items-center gap-3 rounded-xl px-3 text-left text-[14.5px] font-medium hover:bg-[#FFF6C9] focus-visible:bg-[#FFF6C9] focus-visible:outline-none"><span aria-hidden className="flex h-8 w-8 items-center justify-center rounded-full bg-[#F0F0F0] text-[13px] font-semibold">{c.label.replace(/^@/, "").slice(0, 1).toUpperCase()}</span>{c.label}</button>)}
             </div>
           </div>
         </div>

@@ -15,8 +15,14 @@ interface HealthCheck {
   detail?: string;
 }
 
-async function checkDatabase(): Promise<HealthCheck & { connections?: { used: number; idle: number; max: number; reserved: number; holders?: unknown } }> {
+async function checkDatabase(): Promise<HealthCheck & { connections?: { used: number; idle: number; max: number; reserved: number; holders?: unknown }; distance?: { region: string; firstMs: number; pingMs: number } }> {
   try {
+    // How far the database is from this server. Every page asks it several questions in a row, so this number decides how fast the app feels.
+    const opened = performance.now();
+    await prisma.$queryRaw`SELECT 1`;
+    const asked = performance.now();
+    await prisma.$queryRaw`SELECT 1`;
+    const distance = { region: process.env.VERCEL_REGION ?? "local", firstMs: Math.round(asked - opened), pingMs: Math.round(performance.now() - asked) };
     // Blizsocials: show how full the connection limit is, the free plan's tightest limit.
     const [row] = await prisma.$queryRaw<{ used: number; idle: number; max: number; reserved: number }[]>`SELECT
       (SELECT count(*) FROM pg_stat_activity WHERE backend_type='client backend')::int AS used,
@@ -26,7 +32,7 @@ async function checkDatabase(): Promise<HealthCheck & { connections?: { used: nu
     // Who holds them, by source (connection origin only, no queries or data).
     const holders = await prisma.$queryRaw<{ source: string; n: number; idle_s: number }[]>`SELECT coalesce(nullif(application_name,''), 'unnamed') || ' ' || coalesce(host(client_addr),'local') AS source, count(*)::int AS n,
       max(extract(epoch FROM now() - state_change))::int AS idle_s FROM pg_stat_activity WHERE backend_type='client backend' GROUP BY 1 ORDER BY 2 DESC LIMIT 8`;
-    return { status: "ok", connections: row ? { used: row.used, idle: row.idle, max: row.max, reserved: row.reserved, holders } : undefined };
+    return { status: "ok", connections: row ? { used: row.used, idle: row.idle, max: row.max, reserved: row.reserved, holders } : undefined, distance };
   } catch (error) {
     return {
       status: "error",
