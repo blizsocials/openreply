@@ -402,6 +402,28 @@ const STALE_AFTER_MS = 3 * 60 * 60 * 1000;
 /** Different accounts publish side by side; one account's posts stay in order. */
 const PARALLEL_ACCOUNTS = 5;
 
+/** A restart is not the post's fault, so it gets this many extra tries before a person is asked. */
+const INTERRUPTIONS_ALLOWED = 3;
+
+/** Posts this process is sending right now. */
+const inHand = new Set<string>();
+let closing = false;
+
+/**
+ * Called when the worker is told to stop (every release does this). Takes no
+ * new posts, gives the ones being sent time to finish, and hands back the rest
+ * so the next worker picks them up in seconds, not after STUCK_AFTER_MS.
+ */
+export async function finishPublishing(waitMs = 20_000): Promise<number> {
+  closing = true;
+  const end = Date.now() + waitMs;
+  while (inHand.size && Date.now() < end) await new Promise((r) => setTimeout(r, 250));
+  if (!inHand.size) return 0;
+  // `attempts` stays as it is: above 1 makes the next try look for the post on Instagram first, so it never goes out twice.
+  const back = await prisma.scheduledPost.updateMany({ where: { id: { in: [...inHand] }, status: "PUBLISHING" }, data: { status: "SCHEDULED", errorMessage: "Publishing was interrupted; retrying." } });
+  return back.count;
+}
+
 /** Puts interrupted posts back in the queue. Platforms already done are skipped on retry. */
 export async function recoverStuckPosts(): Promise<number> {
   const stuck = await prisma.scheduledPost.findMany({
@@ -410,7 +432,7 @@ export async function recoverStuckPosts(): Promise<number> {
   });
   let recovered = 0;
   for (const p of stuck) {
-    const giveUp = p.attempts >= MAX_ATTEMPTS;
+    const giveUp = p.attempts >= MAX_ATTEMPTS + INTERRUPTIONS_ALLOWED;
     const res = await prisma.scheduledPost.updateMany({
       where: { id: p.id, status: "PUBLISHING" },
       data: giveUp
@@ -474,12 +496,14 @@ export async function scheduleRepeat(postId: string): Promise<string | null> {
 }
 
 async function publishClaimed(item: { id: string; attempts: number }): Promise<"published" | "failed" | "skipped"> {
+  if (closing) return "skipped";
   // Claim it so two workers never publish the same post twice.
   const claimed = await prisma.scheduledPost.updateMany({
     where: { id: item.id, status: "SCHEDULED" },
     data: { status: "PUBLISHING", attempts: { increment: 1 } },
   });
   if (!claimed.count) return "skipped";
+  inHand.add(item.id);
   try {
     await publishOne(item.id);
     await scheduleRepeat(item.id).catch((e) => console.warn("[Scheduler] could not schedule the repeat", item.id, e instanceof Error ? e.message : e));
@@ -503,6 +527,8 @@ async function publishClaimed(item: { id: string; attempts: number }): Promise<"
     });
     if (giveUp) await alertPostFailed(item.id).catch(() => {});
     return "failed";
+  } finally {
+    inHand.delete(item.id);
   }
 }
 

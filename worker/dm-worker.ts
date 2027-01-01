@@ -3,7 +3,7 @@ import { recordWorkerHeartbeat } from "@/lib/ops/worker-health";
 import { reconcileComments } from "@/lib/polling/comment-reconciler";
 import { attachPendingNextReels } from "@/lib/automation/attach-next-reel";
 import os from "node:os";
-import { prepareUpcomingReels, publishDuePosts } from "@/lib/publishing/publish-due";
+import { finishPublishing, prepareUpcomingReels, publishDuePosts } from "@/lib/publishing/publish-due";
 import { runUptimeWatch } from "@/lib/monitor/uptime";
 import { runPreflight } from "@/lib/publishing/preflight";
 import { closeStaleConnections } from "@/lib/db/janitor";
@@ -200,7 +200,8 @@ async function shutdown(signal: string) {
   clearInterval(preflightTimer);
   clearInterval(janitorTimer);
   clearInterval(mercyTimer);
-  await worker.close();
+  const [back] = await Promise.all([finishPublishing().catch((e) => { console.error("[Scheduler] could not hand posts back", e instanceof Error ? e.message : e); return 0; }), worker.close().catch(() => {})]);
+  if (back) console.log("[Scheduler] handed back unfinished posts:", back);
   process.exit(0);
 }
 

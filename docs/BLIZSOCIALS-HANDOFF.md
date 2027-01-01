@@ -146,3 +146,4 @@ Speed: `getAllUserMedia` takes `since` and stops paging once posts are older. Re
 - Create post on Schedule is black with a soft shadow (Diana's choice, 1 Jan 2027).
 - Calendar cards keep their picture, TRIAL tag, platform icons and client name beside the side panel (Diana loves this; check it at 1280 wide with the menu folded before changing any width).
 - A release retries the database three times (`scripts/migrate.sh`), because Aiven's free plan sometimes misses a connection.
+- **Releases and publishing (1 Jan 2027):** each push restarts the worker. It now finishes the post it is sending (20 seconds), hands back the rest, and an interruption is not counted as a failed try (`finishPublishing`, `INTERRUPTIONS_ALLOWED` in publish-due.ts). Still, avoid pushing within a few minutes of a scheduled post.

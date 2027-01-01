@@ -64,7 +64,7 @@ function Card({ post, channelOf, onOpen, compact, who }: { who?: string; post: P
   const movable = post.status === "SCHEDULED" || post.status === "DRAFT";
   const draft = post.status === "DRAFT";
   const reach = post.status === "PUBLISHED" ? post.results?.reach ?? post.results?.views ?? null : null;
-  const label = post.status === "FAILED" ? "Failed" : post.status === "PUBLISHED" ? (reach != null ? `${shortNumber(reach)} reach` : "Published") : post.status === "PUBLISHING" ? "Publishing" : draft ? `Draft · ${timeLabel(at)}` : timeLabel(at);
+  const label = post.status === "FAILED" ? "Failed" : post.status === "PUBLISHED" ? (reach != null ? `${shortNumber(reach)} reach` : "Live") : post.status === "PUBLISHING" ? "Publishing" : draft ? `Draft · ${timeLabel(at)}` : timeLabel(at);
   const nets = postPlatforms(post, channelOf);
   return (
     <button
