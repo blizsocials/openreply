@@ -77,13 +77,13 @@ function Card({ post, channelOf, onOpen, compact, who }: { who?: string; post: P
       <span className="absolute inset-y-0 left-0 w-[3px]" style={{ background: STATUS_BAR[post.status] ?? "#999" }} />
       {!compact && <span className="hidden shrink-0 @[132px]:block"><PostThumb post={post} /></span>}
       <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 text-[12px] font-semibold leading-[1.25]">{firstLine(post.caption)}</span>
+        <span className={`${who ? "line-clamp-1" : "line-clamp-2"} text-[12px] font-semibold leading-[1.25]`}>{firstLine(post.caption)}</span>
         <span className="mt-0.5 flex items-center gap-[3px] text-[12.5px] font-semibold text-[#5F5F5F]">
           {postPlatforms(post, channelOf).map((pl) => <PlatformIcon key={pl} id={pl} size={11} />)}
           <span className={`ml-0.5 ${who ? "shrink-0" : "truncate"}`} style={post.status === "FAILED" ? { color: "#B42318" } : undefined}>{label}</span>
           <PostMarks post={post} size={10.5} />
         </span>
-        {who && <span className="mt-px block truncate text-[11.5px] text-[#5F5F5F]">{who}</span>}
+        {who && <span className="block truncate text-[11.5px] leading-[1.25] text-[#5F5F5F]">{who}</span>}
       </span>
     </button>
   );
