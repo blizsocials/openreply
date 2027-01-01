@@ -66,6 +66,7 @@ export default function SchedulePage() {
   const [zoneOpen, setZoneOpen] = useState(false);
   const [tagFilter, setTagFilter] = useState<string | null>(null);
   const [newTrends, setNewTrends] = useState(0);
+  const [trendKey, setTrendKey] = useState("");
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const say = useCallback((text: string, undo?: () => void) => {
@@ -123,6 +124,7 @@ export default function SchedulePage() {
   const clients = useMemo<Client[]>(() => groupScheduleClients(accounts, channels, links), [accounts, channels, links]);
   const client = clients.find((c) => c.key === clientKey) ?? clients[0] ?? null;
   const channelOf = useMemo(() => new Map(channels.map((c) => [c.id, c])), [channels]);
+  const trendClient = allClients ? clients.find((c) => c.key === trendKey && c.account) ?? clients.find((c) => c.account) ?? null : client?.account ? client : null;
   const accountOf = useMemo(() => new Map(accounts.map((a) => [a.id, a])), [accounts]);
 
   const belongs = useCallback((p: Post, c: Client | null) => {
@@ -348,7 +350,7 @@ export default function SchedulePage() {
     { id: "calendar", label: "Calendar" },
     { id: "feed", label: phone ? "Feed" : "Feed planner" },
     { id: "queue", label: "Queue", count: failed.length || undefined },
-    ...(client?.account && !allClients ? [{ id: "trends" as View, label: "Trends", count: newTrends || undefined }] : []),
+    ...(trendClient ? [{ id: "trends" as View, label: "Trends", count: (!allClients && newTrends) || undefined }] : []),
     ...(phone ? [{ id: "drafts" as View, label: "Drafts", count: drafts.length + planDrafts.length || undefined }] : []),
   ];
 
@@ -548,8 +550,12 @@ export default function SchedulePage() {
         </div></>
       ) : view === "feed" ? (
         allClients ? <p className="rounded-3xl bg-white p-8 text-center text-[13.5px] text-[#5F5F5F] ring-1 ring-[#E6E6E6]">Choose one client to plan their Instagram grid.</p> : <FeedGrid account={client?.account ?? null} posts={shown} onSwapped={loadPosts} onOpen={onOpen} portalFeed={!!zones[clientKey]?.portalFeed} onPortalFeed={setPortalFeed} />
-      ) : view === "trends" && client?.account && !allClients ? (
-        <Trends key={client.key} clientId={client.account.id} clientLabel={client.label} onCount={setNewTrends} onDrafted={loadPosts} />
+      ) : view === "trends" && trendClient?.account ? (<>
+        {/* Trends are found for one brand at a time, so with every client showing, pick whose to read. */}
+        {allClients && <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]" role="group" aria-label="Trends for">
+          {clients.filter((c) => c.account).map((c) => <button key={c.key} type="button" aria-pressed={c.key === trendClient.key} onClick={() => setTrendKey(c.key)} className={`h-10 shrink-0 rounded-full px-4 text-[13.5px] font-medium ${c.key === trendClient.key ? "bg-[#0E0E0E] text-white" : "border border-border bg-white hover:bg-surface-hover"}`}>{c.label}</button>)}
+        </div>}
+        <Trends key={trendClient.key} clientId={trendClient.account.id} clientLabel={trendClient.label} onCount={allClients ? undefined : setNewTrends} onDrafted={loadPosts} /></>
       ) : view === "drafts" ? (
         <div className="flex flex-col gap-5">
           <DraftList drafts={drafts} channelOf={channelOf} who={allClients ? whoOf : null} onOpen={(d) => setComposer({ post: d })} />
