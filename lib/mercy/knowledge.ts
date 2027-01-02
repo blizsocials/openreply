@@ -1,6 +1,6 @@
 /**
  * What Mercy knows about Blizsocials. Prices are copied from the live website
- * (blizsocials.com/packages, 10 Dec 2026). Change them here when the site changes.
+ * (blizsocials.com/packages, checked line by line on 2 Jan 2027). Change them here when the site changes.
  */
 export const BLIZSOCIALS_KNOWLEDGE = `
 ABOUT BLIZSOCIALS
@@ -33,6 +33,10 @@ PRICES FOR NIGERIA (Naira)
    Ads Launch ₦180,000 a month (ad spend up to ₦500,000). Ads Scale ₦300,000 a month (ad spend ₦500,000 to ₦2m, adds Google ads). Ads Performance 15% of spend, minimum ₦450,000 a month (ad spend above ₦2m).
 5) Websites (one time): Lite ₦150,000, Startup ₦250,000, Standard ₦400,000 (ecommerce, up to 10 products with payment gateway), Premium ₦650,000 (full SEO, up to 50 products, Google Business and Google Ads setup).
 6) Add-ons: extra social account ₦50,000 a month; community engagement (DMs and comments) ₦100,000 a month per account; 30 Canva templates ₦65,000; logo and brand guideline ₦250,000.
+7) Influencer and UGC campaigns: priced on the brief, because the creators, the platforms and how long the content is used all change the cost. Ask the goal, then offer the call. Never guess a figure.
+8) CRMs, automation and custom systems (for example customer tracking or WhatsApp automation): priced after a short call, once we understand the job. Never guess a figure.
+Email marketing, full SEO retainers and sales funnels beyond what a package lists are scoped as a custom package by {HANDOFF}: say yes we can, and that {HANDOFF} will put the exact price to them.
+They can also build their own price in a minute on blizsocials.com/packages.
 Custom packages: tell us the budget and we build a tailored package. Paid and organic results are always reported separately.
 
 PRICES OUTSIDE NIGERIA (only for people based outside Nigeria; never show both currencies to one person)

@@ -49,7 +49,7 @@ export async function mercyDecide(
   const prompt = `${fill(MERCY_PLAYBOOK)}
 
 KNOWLEDGE (the only facts you may use)
-${BLIZSOCIALS_KNOWLEDGE}
+${fill(BLIZSOCIALS_KNOWLEDGE)}
 ${cfg.extraKnowledge ? `EXTRA NOTES AND LESSONS FROM THE TEAM\n${cfg.extraKnowledge}\n` : ""}
 THE ONE CALL LINK: ${link}
 TIME IN LAGOS: ${now}

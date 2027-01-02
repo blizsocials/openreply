@@ -6,12 +6,15 @@ import { importEmailHtml } from "@/lib/growth/sanitize-email";
 export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
 
+/** People who agreed to emails, in this client's list, with any of the chosen tags. */
+const audienceOf = (ws: string, c: { instagramAccountId: string | null; audienceTags: string[] }) => prisma.contact.count({ where: { workspaceId: ws, emailStatus: "subscribed", email: { not: null }, ...(c.instagramAccountId ? { instagramAccountId: c.instagramAccountId } : {}), ...(c.audienceTags.length ? { tags: { hasSome: c.audienceTags } } : {}) } });
+
 export async function GET(_r: NextRequest, { params }: Ctx) {
   const { id } = await params;
   return withWorkspace(async (ws) => {
     const c = await prisma.emailCampaign.findFirst({ where: { id, workspaceId: ws } });
     if (!c) return bad("Not found", 404);
-    const audience = await prisma.contact.count({ where: { workspaceId: ws, emailStatus: "subscribed", email: { not: null }, ...(c.instagramAccountId ? { instagramAccountId: c.instagramAccountId } : {}), ...(c.audienceTags.length ? { tags: { hasSome: c.audienceTags } } : {}) } });
+    const audience = await audienceOf(ws, c);
     const recent = c.status === "DRAFT" ? [] : await prisma.emailSend.findMany({ where: { campaignId: id }, orderBy: [{ clickedAt: { sort: "desc", nulls: "last" } }, { openedAt: { sort: "desc", nulls: "last" } }], take: 100, select: { email: true, status: true, sentAt: true, openedAt: true, clickedAt: true, error: true } });
     return ok({ campaign: c, audience, recent });
   });
@@ -36,7 +39,8 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
         return bad(error instanceof Error ? error.message : "Could not save the email design.");
       }
     }
-    return ok(await prisma.emailCampaign.update({ where: { id }, data }));
+    const saved = await prisma.emailCampaign.update({ where: { id }, data });
+    return ok({ campaign: saved, audience: await audienceOf(ws, saved) });
   });
 }
 

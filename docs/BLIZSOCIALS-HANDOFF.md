@@ -195,3 +195,7 @@ Speed: `getAllUserMedia` takes `since` and stops paging once posts are older. Re
 - Diana asked for this bank and was upset when it was merged away. Do not hide or remove it.
 - Stars and used lines: one `growth.hook_runs` row per client, `use_case='marks'`.
 - A new client has no hand-written lines until they are added to `ready-lines.ts` and `ready-scripts.ts`.
+
+## Audience (2 Jan 2027)
+- Contacts: `components/people`, words in `lib/growth/people.ts` (stages are ordinary tags: hot lead, warm lead, follow up, customer, cold lead).
+- Email: `components/email`. Designs are edited on the design itself in a shadow root (`canvas.tsx`), saved by themselves. The editor never uses the browser's cached copy. `lib/growth/email-ready.ts` finds anything still in [brackets] and the server refuses to send until it is filled or somebody says it is meant.

@@ -16,6 +16,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       await prisma.emailCampaign.update({ where: { id }, data: { status: "SENDING" } });
       return ok({ resumed: true });
     }
-    return ok(await queueCampaign(ws, id, b.scheduledAt ? new Date(b.scheduledAt) : null));
+    return ok(await queueCampaign(ws, id, b.scheduledAt ? new Date(b.scheduledAt) : null, b.allowGaps === true));
   });
 }

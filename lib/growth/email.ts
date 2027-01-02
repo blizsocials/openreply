@@ -1,3 +1,4 @@
+import { gapsIn } from "./email-ready";
 import { randomBytes } from "node:crypto";
 import nodemailer from "nodemailer";
 import { addressProblem, BRAKE_MIN, BRAKE_RATE, HARD_BOUNCE, warmupCap } from "@/lib/growth/email-safety";
@@ -36,7 +37,7 @@ export async function sendWith(sender: Sender, msg: { to: string; subject: strin
 const today = () => new Date(Date.now() + 3600000).toISOString().slice(0, 10);
 
 /** Build the recipient list and start sending (or wait for the scheduled time). */
-export async function queueCampaign(workspaceId: string, campaignId: string, scheduledAt?: Date | null) {
+export async function queueCampaign(workspaceId: string, campaignId: string, scheduledAt?: Date | null, allowGaps = false) {
   const c = await prisma.emailCampaign.findFirst({ where: { id: campaignId, workspaceId } });
   if (!c) throw new Error("Campaign not found");
   if (!c.senderId) throw new Error("Choose who the email comes from");
@@ -47,6 +48,9 @@ export async function queueCampaign(workspaceId: string, campaignId: string, sch
   if ((owner.instagramAccountId ?? null) !== (c.instagramAccountId ?? null)) throw new Error("This sender belongs to a different client. Choose one of this client's own senders.");
   if (!c.subject.trim()) throw new Error("Add a subject line");
   if (!Array.isArray(c.blocks) || !(c.blocks as unknown[]).length) throw new Error("The email is empty");
+  // A customer must never receive "[Brand]". Somebody has to say the brackets are meant to be there.
+  const gaps = gapsIn({ subject: c.subject, preheader: c.preheader, blocks: c.blocks as Block[] });
+  if (gaps.length && !allowGaps) throw new Error(`Fill these first: ${gaps.slice(0, 3).join(", ")}${gaps.length > 3 ? ` and ${gaps.length - 3} more` : ""}.`);
   const contacts = await prisma.contact.findMany({
     where: { workspaceId, emailStatus: "subscribed", email: { not: null }, ...(c.instagramAccountId ? { instagramAccountId: c.instagramAccountId } : {}), ...(c.audienceTags.length ? { tags: { hasSome: c.audienceTags } } : {}) },
     select: { id: true, email: true },
