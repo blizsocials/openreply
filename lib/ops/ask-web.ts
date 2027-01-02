@@ -7,7 +7,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  * website to do those few things. Each request is signed with the encryption
  * key both already share, and is good for five minutes.
  */
-export type WebJob = "ai" | "watch" | "email" | "academy";
+export type WebJob = "ai" | "watch" | "email" | "academy" | "clean";
 
 const sign = (at: string, body: string) => createHmac("sha256", `web:${process.env.ENCRYPTION_KEY ?? ""}`).update(`${at}.${body}`).digest("hex");
 /** True only in the worker, and only where there is a website to ask. */

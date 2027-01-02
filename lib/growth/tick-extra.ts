@@ -1,3 +1,4 @@
+import { askWeb, canAskWeb } from "@/lib/ops/ask-web";
 import { watchBank } from "@/lib/studio/bank";
 import { refreshAllCompetitors } from "@/lib/growth/competitors";
 import { sendWeeklyPortalEmails } from "@/lib/growth/portal";
@@ -26,6 +27,7 @@ const note = (job: string) => (e: unknown) => { console.error(`[${job}]`, e inst
 
 export async function everyHour() {
   await catchUpLeads().catch(note("catchUpLeads")); // lead forms of every client, in case the instant notice missed one
+  if (canAskWeb()) await askWeb("clean", {}).catch(note("cleanVideos")); // a video leaves our storage 48 hours after its post went up
   await refreshAllCompetitors().catch(note("refreshAllCompetitors")); // each competitor at most once every 20 hours
   await sendWeeklyPortalEmails().catch(note("sendWeeklyPortalEmails")); // only acts on Mondays at 9 AM Lagos
   await refreshProductionLibraries().catch(note("refreshProductionLibraries")); // each client's proof library once a day

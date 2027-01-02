@@ -9,7 +9,7 @@ import { driveVideoUrl } from "@/lib/schedule/drive-link";
 
 /**
  * Brings a live Instagram post's picture or video back into the tool. Our own
- * copy of a video is deleted a day after it posts, but Instagram keeps one.
+ * copy of a video is deleted 48 hours after it posts, but Instagram keeps one.
  */
 
 type Child = { media_type: string; media_url?: string };

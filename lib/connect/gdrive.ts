@@ -168,6 +168,17 @@ export async function deleteDriveVideo(connectionId: string, fileId: string) {
   if (!res.ok && res.status !== 404) throw new Error(`Google Drive could not delete the video (${res.status})`);
 }
 
+/** The videos this tool put in Drive. It cannot see anything else there. */
+export async function listDriveVideos(connectionId: string) {
+  const token = await driveAccessToken(connectionId), all: { id: string; name: string; size?: string; createdTime: string }[] = [];
+  let page = "";
+  do {
+    const p = await drive<{ files: typeof all; nextPageToken?: string }>(token, `/files?${new URLSearchParams({ q: "mimeType contains 'video/' and trashed=false", fields: "nextPageToken,files(id,name,size,createdTime)", pageSize: "1000", ...(page ? { pageToken: page } : {}) })}`);
+    all.push(...p.files); page = p.nextPageToken ?? "";
+  } while (page);
+  return all;
+}
+
 export type DriveSpace = { used: number; limit: number | null; percent: number | null };
 
 export async function driveSpace(connectionId: string): Promise<DriveSpace> {

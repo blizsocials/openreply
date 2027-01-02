@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { sendLeadToAcademy, type AcademyChannelLead } from "@/lib/academy/intake";
 import { generate, generateFromYoutube } from "@/lib/growth/ai";
 import { sendEmail } from "@/lib/notify/email";
+import { cleanPublishedVideos } from "@/lib/publishing/clean-videos";
 import { fromWorker, type WebJob } from "@/lib/ops/ask-web";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +19,7 @@ export async function POST(req: NextRequest) {
       : job === "watch" ? await generateFromYoutube(String(d.url), String(d.prompt), { timeoutMs: Math.min(o.timeoutMs ?? 50_000, 50_000) })
       : job === "email" ? (await sendEmail(d.to as string[], String(d.subject), String(d.text), d.html as string | undefined), true)
       : job === "academy" ? await sendLeadToAcademy(d.lead as AcademyChannelLead)
+      : job === "clean" ? await cleanPublishedVideos()
       : null;
     return NextResponse.json({ success: true, data });
   } catch (e) {

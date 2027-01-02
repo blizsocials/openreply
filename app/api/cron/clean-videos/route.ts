@@ -4,7 +4,7 @@ import { warnWhenDriveFills } from "@/lib/publishing/drive-space";
 
 export const maxDuration = 60;
 
-// Daily: deletes stored videos a day after every post using them is live.
+// Daily: deletes stored videos 48 hours after every post using them is live.
 export async function GET(request: NextRequest) {
   const cronSecret = process.env.CRON_SECRET || process.env.NEXTAUTH_SECRET;
   if (request.headers.get("authorization") !== `Bearer ${cronSecret}`) {
