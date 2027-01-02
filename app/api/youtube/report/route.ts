@@ -18,8 +18,9 @@ export async function GET(request: NextRequest) {
   const all = (await prisma.socialConnection.findMany({ where: { workspaceId, platform: "youtube" } })) as Array<{ id: string; instagramAccountId: string | null; clientName: string; name: string }>;
   const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
   // A client with no Instagram account is chosen by its client name.
+  const connectionId = sp.get("connectionId");
   const clientName = sp.get("clientName");
-  const conn = clientName ? all.find((c) => !c.instagramAccountId && (c.clientName || c.name) === clientName) : all.find((c) => c.instagramAccountId === igId) ?? (ig ? all.find((c) => norm(c.clientName) === norm(ig.username) || norm(c.name) === norm(ig.username)) : undefined);
+  const conn = connectionId ? all.find((c) => c.id === connectionId) : clientName ? all.find((c) => !c.instagramAccountId && (c.clientName || c.name) === clientName) : all.find((c) => c.instagramAccountId === igId) ?? (ig ? all.find((c) => norm(c.clientName) === norm(ig.username) || norm(c.name) === norm(ig.username)) : undefined);
   if (!conn) return NextResponse.json({ success: false, error: "No YouTube channel is connected for this client yet. Send them a connect link from Clients." }, { status: 404 });
   try {
     return NextResponse.json({ success: true, data: await getYoutubeReport(conn.id, since, until) }, { headers: { "Cache-Control": "private, max-age=600" } });
