@@ -38,7 +38,7 @@ export const bufferPlatform = (c: BufferChannel) => OURS[c.service];
 
 export async function bufferChannels(key: string): Promise<BufferChannel[]> {
   const { account } = await ask<{ account: { organizations: { id: string }[] } }>(key, "query { account { organizations { id } } }");
-  const lists = await Promise.all(account.organizations.map((o) => ask<{ channels: Omit<BufferChannel, "org">[] }>(key, `query($o: OrganizationId!) { channels(input: { organizationId: $o }) { ${FIELDS} } }`, { o: o.id }).then((l) => l.channels.map((c) => ({ ...c, org: o.id }))))));
+  const lists = await Promise.all(account.organizations.map((o) => ask<{ channels: Omit<BufferChannel, "org">[] }>(key, `query($o: OrganizationId!) { channels(input: { organizationId: $o }) { ${FIELDS} } }`, { o: o.id }).then((l) => l.channels.map((c) => ({ ...c, org: o.id })))));
   return lists.flat().filter((c) => c.service in OURS);
 }
 
