@@ -132,3 +132,19 @@ export async function syncLeads(workspaceId: string, academyOnly = false, days =
   if (academyLeadEnabled(workspaceId)) await flushAcademyLeads(workspaceId);
   return { pages: pages.length, forms, added, subscribed, warnings };
 }
+
+/**
+ * Every hour, every client's lead forms. Meta's instant notice is the fast way in, but it can be switched
+ * off on a Page or missed, and a lead nobody sees is worse than no lead. Once, only the Academy's Pages were
+ * checked and 245 people who filled clients' forms were never seen.
+ */
+export async function catchUpLeads() {
+  const list = await prisma.socialConnection.findMany({ where: { platform: "meta_ads" }, select: { workspaceId: true }, distinct: ["workspaceId"] });
+  let added = 0;
+  for (const { workspaceId } of list) {
+    const r = await syncLeads(workspaceId, false, 14);
+    added += r.added;
+    if (r.added) await prisma.operationalEvent.create({ data: { workspaceId, source: "SYSTEM", level: "INFO", message: `${r.added} ${r.added === 1 ? "lead was" : "leads were"} missed by the instant notice and added`, payload: r } }).catch(() => null);
+  }
+  return added;
+}

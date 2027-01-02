@@ -2,6 +2,7 @@ import { watchBank } from "@/lib/studio/bank";
 import { refreshAllCompetitors } from "@/lib/growth/competitors";
 import { sendWeeklyPortalEmails } from "@/lib/growth/portal";
 import { processBroadcasts } from "@/lib/growth/whatsapp";
+import { catchUpLeads } from "@/lib/growth/leads";
 import { flushAcademyLeads } from "@/lib/growth/academy-leads";
 import { refreshBank, refreshProductionLibraries } from "@/lib/growth/production";
 import { processStudyQueue } from "@/lib/growth/virality";
@@ -24,6 +25,7 @@ export async function everyMinute() {
 const note = (job: string) => (e: unknown) => { console.error(`[${job}]`, e instanceof Error ? e.message : e); };
 
 export async function everyHour() {
+  await catchUpLeads().catch(note("catchUpLeads")); // lead forms of every client, in case the instant notice missed one
   await refreshAllCompetitors().catch(note("refreshAllCompetitors")); // each competitor at most once every 20 hours
   await sendWeeklyPortalEmails().catch(note("sendWeeklyPortalEmails")); // only acts on Mondays at 9 AM Lagos
   await refreshProductionLibraries().catch(note("refreshProductionLibraries")); // each client's proof library once a day
