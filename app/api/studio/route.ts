@@ -7,6 +7,7 @@ import { picksFor } from "@/lib/growth/campaign-picks";
 import { bad, ok, withWorkspace } from "@/lib/growth/http";
 import { draftOne, draftsFromPlan } from "@/lib/growth/plan-drafts";
 import { addManualProof, saveDraft, saveSettings, writeScript, getSettings, type Hook } from "@/lib/growth/production";
+import { usedHooks } from "@/lib/studio/used";
 import { ownWinnersText, pullResults, resultsSummary } from "@/lib/growth/results";
 import { brainOf, gather } from "@/lib/studio/evidence";
 import { growBank, markOpening, readBank, type Opening } from "@/lib/studio/openings";
@@ -93,7 +94,7 @@ export async function GET(req: NextRequest) {
       return ok({ items: bank.items.filter((o) => o.state !== "no"), refused: bank.items.filter((o) => o.state === "no").length, updatedAt: bank.updatedAt, drafts, niche: settings, fed: { at: fed?.at ?? null, week: fed?.n ?? 0 } });
     }
     if (view === "bank") return ok(await bankView(ws, acc));
-    if (view === "results") return ok(await resultsSummary(ws, acc.id));
+    if (view === "results") { const r = await resultsSummary(ws, acc.id); return ok({ ...r, used: await usedHooks(ws, acc.id, r.usual.reach).catch(() => []) }); }
     const [nameOf, known, [plan], link, ideas] = await Promise.all([
       namesOf(ws), brainOf(ws, acc.id), plansFor(ws, [month], acc.id),
       prisma.portalLink.findFirst({ where: { workspaceId: ws, instagramAccountId: acc.id }, select: { token: true, enabled: true } }),

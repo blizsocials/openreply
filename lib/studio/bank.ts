@@ -4,6 +4,7 @@ import { analyseProof, getSettings, HOOK_TYPES, worthLearning } from "@/lib/grow
 import { resultsSummary } from "@/lib/growth/results";
 import { addOpening, honest, readBank } from "./openings";
 import { KINDS, LINES } from "./ready-lines";
+import { badge, usedHooks } from "./used";
 import { cleanText, lagosToday, type Stage } from "./types";
 
 /**
@@ -13,7 +14,7 @@ import { cleanText, lagosToday, type Stage } from "./types";
  * waits for an AI.
  */
 
-export type Ready = { id: string; line: string; show: string; stage: Stage; type: string; used: boolean };
+export type Ready = { id: string; line: string; show: string; stage: Stage; type: string; used: boolean; brought?: number | null };
 export type Proven = { id: string; said: string; screen: string; shows: string; why: string; type: string; field: string; who: string; url: string; from: string; times: number; views: number; at: string | null; heard: boolean; near: boolean; hot: number; video: string | null };
 export type Win = { type: string; posts: number; times: number; verdict: string };
 export type BankView = {
@@ -87,7 +88,7 @@ export async function bankView(ws: string, acc: { id: string; username: string }
   const picked = new Map([...spread.slice(0, 260), ...[...spread].sort((a, b) => b.hot - a.hot).slice(0, 60), ...all.filter((p) => marks.star.includes(p.id))].map((p) => [p.id, p]));
   const proven = [...picked.values()].map((p) => { const { rank, ...rest } = p; void rank; return rest; });
   const best = results?.top[0];
-  const ready = readyFor(acc.username, new Set(marks.used)), wins: Win[] = (results?.byType ?? []).map((t) => ({ type: t.type, posts: t.posts, times: t.reachVsUsual, verdict: t.verdict }));
+  const plain = readyFor(acc.username, new Set(marks.used)), tried = await usedHooks(ws, acc.id, results?.usual.reach ?? 0, plain.filter((r) => r.used).map((r) => r.line)).catch(() => []), ready = plain.map((r) => ({ ...r, brought: badge(r.line, tried) })), wins: Win[] = (results?.byType ?? []).map((t) => ({ type: t.type, posts: t.posts, times: t.reachVsUsual, verdict: t.verdict }));
   return {
     today: todaysThree(ready, wins), ready, proven, starred: marks.star, total: all.length,
     fields: [...new Set(proven.map((p) => p.field).filter(Boolean))].sort(),
