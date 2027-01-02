@@ -186,7 +186,8 @@ async function mercyTick() {
   try {
     const { runMercy } = await import("@/lib/mercy/run");
     const round = await runMercy();
-    await (await import("@/lib/mercy/pulse")).leavePulse({ at: new Date().toISOString(), checked: round.reduce((n, s) => n + s.checked, 0), answered: round.reduce((n, s) => n + s.answered, 0), errors: round.flatMap((s) => s.errors) }).catch(() => null);
+    const pulse = await import("@/lib/mercy/pulse");
+    await pulse.leavePulse({ brain: await pulse.checkBrain(), at: new Date().toISOString(), checked: round.reduce((n, s) => n + s.checked, 0), answered: round.reduce((n, s) => n + s.answered, 0), errors: round.flatMap((s) => s.errors) }).catch(() => null);
     for (const s of round) if (s.answered || s.drafted || s.followUps || s.handoffs || s.errors.length) console.log("[Mercy]", JSON.stringify(s));
   } catch (error) {
     console.error("[Mercy] tick failed:", error instanceof Error ? error.message : error);
