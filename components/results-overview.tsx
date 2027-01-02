@@ -28,7 +28,7 @@ const fmt = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(2).replace(/\.?0+$/,
 const pct = (a: number, b: number) => (b ? Math.round(((a - b) / b) * 1000) / 10 : null);
 const COLORS = [["#FFE0D6", "#B23A12"], ["#DDF0FF", "#0B5C9E"], ["#E3F6E8", "#1E7A3C"], ["#F0E6FF", "#6B2FC4"], ["#FFF3C4", "#7A6300"], ["#EEEEEE", "#444444"]];
 
-export default function ResultsOverview({ accounts, range, dmsDelivered, dmsChange, showAutomationDms = true, allClients = false }: { accounts: Account[]; range: 7 | 30 | 90; dmsDelivered: number; dmsChange: number | null; showAutomationDms?: boolean; allClients?: boolean }) {
+export default function ResultsOverview({ accounts, range, dmsDelivered, dmsChange, showAutomationDms = true, allClients = false, connectionIds }: { accounts: Account[]; range: 7 | 30 | 90; dmsDelivered: number; dmsChange: number | null; showAutomationDms?: boolean; allClients?: boolean; connectionIds?: string[] }) {
   const [platform, setPlatform] = useState<"instagram" | "facebook" | "youtube" | "linkedin" | "threads" | "pinterest" | "tiktok" | "google_business">("instagram");
   const [today] = useState(() => Date.now());
   const cur = useMemo(() => ({ from: iso(today - (range - 1) * DAY), to: iso(today) }), [today, range]);
@@ -118,8 +118,9 @@ export default function ResultsOverview({ accounts, range, dmsDelivered, dmsChan
         </div>
       </div>
 
-      {platform === "facebook" || platform === "youtube" ? <CrossPlatformResults platform={platform} accounts={accounts} range={range} /> : platform === "linkedin" ? <LinkedInGrowthResults accounts={accounts} range={range} allClients={allClients} /> : platform !== "instagram" ? <ConnectedGrowthResults key={platform} platform={platform} accounts={accounts} range={range} /> : <>
+      {platform === "facebook" || platform === "youtube" ? <CrossPlatformResults platform={platform} accounts={accounts} range={range} connectionIds={connectionIds} /> : platform === "linkedin" ? <LinkedInGrowthResults accounts={accounts} range={range} allClients={allClients} connectionIds={connectionIds} /> : platform !== "instagram" ? <ConnectedGrowthResults key={platform} platform={platform} accounts={accounts} range={range} connectionIds={connectionIds} allClients={allClients} /> : <>
 
+      {!allClients && accounts.length === 0 && <p className="rounded-2xl border border-border bg-white p-4 text-sm text-muted">This client has no Instagram account connected. Select another platform above to see its available results.</p>}
       {!loading && accounts.length > 0 && rows.every((row) => !row.a) && <p role="alert" className="rounded-2xl border border-[#F0C9C4] bg-[#FFF5F3] p-4 text-sm text-[#9B2D21]">Instagram reporting is unavailable for the selected client. Refresh the Meta connection under <Link href="/clients" className="font-semibold underline">Clients</Link>. Other platform tabs remain available.</p>}
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Card dark label="Followers" value={none ? (loading ? "…" : "No answer") : fmt(followers)} sub={none || loading ? "" : `${gained >= 0 ? "▲" : "▼"} ${fmt(Math.abs(gained))} this period`} up={gained >= 0} />
