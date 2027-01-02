@@ -35,7 +35,8 @@ export async function GET(request: NextRequest) {
       const { data: profiles } = await zernio<{ data: { id: string; isDefault?: boolean }[] }>(key, "/profiles?limit=100");
       const profileId = (profiles.find((p) => p.isDefault) ?? profiles[0])?.id;
       const redirectUrl = `${base}/api/connect/tiktok/zernio?state=${encodeURIComponent(createConnectState(workspaceId, linkToken ?? undefined))}`;
-      const c = await zernio<{ authUrl?: string; accountIds?: string[] }>(key, "/connections", { platform: "tiktok", scopes: ["posting"], ...(profileId ? { profileId } : {}), redirectUrl }, randomUUID());
+      // Every permission: posting, results, comments, messages and ads (Diana, 2 January 2027).
+      const c = await zernio<{ authUrl?: string; accountIds?: string[] }>(key, "/connections", { platform: "tiktok", ...(profileId ? { profileId } : {}), redirectUrl }, randomUUID());
       // Nothing to approve: the account was already there and only had to be switched on.
       if (!c.authUrl && c.accountIds?.[0]) return NextResponse.redirect(`${redirectUrl}&accountId=${encodeURIComponent(c.accountIds[0])}`);
       if (!c.authUrl?.startsWith("https://")) return back("failed");
