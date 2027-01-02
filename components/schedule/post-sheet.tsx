@@ -66,11 +66,29 @@ export default function PostSheet({
   const [when, setWhen] = useState(() => toLocalInput(at.getTime() > openedAt ? at : new Date(openedAt + 3600_000)));
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [reviewedDestinations, setReviewedDestinations] = useState(false);
+  const [confirmedTimely, setConfirmedTimely] = useState(false);
+  const [confirmRetry, setConfirmRetry] = useState(false);
   const [tiktok, setTiktok] = useState<string | null>(null);
   const platforms = postPlatforms(post, channelOf);
   const links = postLinks(post, channelOf);
   const unsure = post.status === "FAILED" ? unsureKeys(post.externalPostIds) : [];
   const [live, setLive] = useState<Record<string, boolean>>({});
+  const destinations = [
+    ...(post.platforms ?? []).filter((pl) => pl === "instagram" || pl === "facebook").map((pl) => ({
+      key: pl,
+      name: PLATFORM_LABEL[pl] ?? pl,
+      recorded: pl === "instagram" ? !!post.permalink : !!post.facebookPostId,
+    })),
+    ...(post.socialConnectionIds ?? []).map((id) => {
+      const channel = channelOf.get(id);
+      return {
+        key: id,
+        name: channel ? `${PLATFORM_LABEL[channel.platform] ?? channel.platform}, ${channel.name}` : "Connected account",
+        recorded: !!post.externalPostIds?.[id],
+      };
+    }),
+  ];
   const editable = post.status === "DRAFT" || post.status === "SCHEDULED";
 
   useEffect(() => {
@@ -173,6 +191,28 @@ export default function PostSheet({
               ))}
             </div>
           )}
+          {post.status === "FAILED" && (
+            <section className="mt-4 rounded-2xl border border-[#E8D39A] bg-[#FFFBEE] p-3.5" aria-label="Retry review">
+              <h3 className="text-[14px] font-bold">Check before trying again</h3>
+              <p className="mt-1 text-[12.5px] leading-relaxed text-[#5F5140]">A missing saved result does not prove the post stayed offline. Check every selected account. This will send the remaining destinations now, even if the original scheduled time has passed.</p>
+              <ul className="mt-3 space-y-1.5">
+                {destinations.map((d) => (
+                  <li key={d.key} className="flex items-start justify-between gap-3 rounded-lg bg-white px-2.5 py-2 text-[12.5px]">
+                    <span className="font-semibold">{d.name}</span>
+                    <span className={d.recorded ? "text-[#1F7A3A]" : "text-[#8A5600]"}>{d.recorded ? "Result recorded" : unsure.includes(d.key) ? "Needs your answer below" : "No saved result. Check the account."}</span>
+                  </li>
+                ))}
+              </ul>
+              <label className="mt-3 flex items-start gap-2 text-[12.5px] leading-relaxed">
+                <input type="checkbox" checked={reviewedDestinations} onChange={(e) => { setReviewedDestinations(e.target.checked); setConfirmRetry(false); }} className="mt-0.5" />
+                <span>I checked every selected account for this post.</span>
+              </label>
+              <label className="mt-2 flex items-start gap-2 text-[12.5px] leading-relaxed">
+                <input type="checkbox" checked={confirmedTimely} onChange={(e) => { setConfirmedTimely(e.target.checked); setConfirmRetry(false); }} className="mt-0.5" />
+                <span>The caption and offer are still timely to send now.</span>
+              </label>
+            </section>
+          )}
           {post.status === "PUBLISHED" && platforms.includes("tiktok") && (
             <div className="mt-3 text-[12.5px]">{tiktok ? <p className="text-[#5F5F5F]">{tiktok}</p> : <button type="button" onClick={() => void checkTiktok()} className="font-bold underline underline-offset-4">Check TikTok status</button>}</div>
           )}
@@ -208,8 +248,9 @@ export default function PostSheet({
           ) : (
             <div className="grid grid-cols-2 gap-2">
               {editable && <button type="button" onClick={onEdit} className={`${btn} col-span-2 bg-[#0E0E0E] text-white`}>{post.status === "DRAFT" ? "Continue editing" : "Edit post"}</button>}
-              {unsure.length > 0 && <div className="col-span-2 grid gap-3 rounded-2xl border border-[#E6E6E6] p-3.5">{unsure.map((key, i) => { const c = channelOf.get(key), name = c ? `${PLATFORM_LABEL[c.platform] ?? c.platform}, ${c.name}` : PLATFORM_LABEL[key as keyof typeof PLATFORM_LABEL] ?? [...(post.errorMessage ?? "").matchAll(/Could not confirm ([^.]+)\./g)][i]?.[1] ?? "the account"; return <div key={key} role="group" aria-label={name}><p className="mb-2 text-[13.5px] font-medium">Is it on {name}?</p><div className="grid grid-cols-2 gap-2">{([[true, "Yes, it is there"], [false, "No, send it"]] as const).map(([v, t]) => <button key={t} type="button" aria-pressed={live[key] === v} onClick={() => setLive({ ...live, [key]: v })} className={`h-11 rounded-xl border text-[13.5px] font-medium ${live[key] === v ? "border-[#0E0E0E] bg-[#0E0E0E] text-white" : "border-[#D6D6D6] bg-white hover:border-[#0E0E0E]"}`}>{t}</button>)}</div></div>; })}</div>}
-              {post.status === "FAILED" && <button type="button" disabled={!!busy || unsure.some((k) => live[k] === undefined)} onClick={() => void run("retry", () => onRetry(live))} className={`${btn} col-span-2 bg-[#0E0E0E] text-[#FFD701]`}>{busy === "retry" ? "Saving" : unsure.length ? "Continue" : "Retry now"}</button>}
+              {unsure.length > 0 && <div className="col-span-2 grid gap-3 rounded-2xl border border-[#E6E6E6] p-3.5">{unsure.map((key, i) => { const c = channelOf.get(key), name = c ? `${PLATFORM_LABEL[c.platform] ?? c.platform}, ${c.name}` : PLATFORM_LABEL[key as keyof typeof PLATFORM_LABEL] ?? [...(post.errorMessage ?? "").matchAll(/Could not confirm ([^.]+)\./g)][i]?.[1] ?? "the account"; return <div key={key} role="group" aria-label={name}><p className="mb-2 text-[13.5px] font-medium">Is it on {name}?</p><div className="grid grid-cols-2 gap-2">{([[true, "Yes, it is there"], [false, "No, send it"]] as const).map(([v, t]) => <button key={t} type="button" aria-pressed={live[key] === v} onClick={() => { setLive({ ...live, [key]: v }); setConfirmRetry(false); }} className={`h-11 rounded-xl border text-[13.5px] font-medium ${live[key] === v ? "border-[#0E0E0E] bg-[#0E0E0E] text-white" : "border-[#D6D6D6] bg-white hover:border-[#0E0E0E]"}`}>{t}</button>)}</div></div>; })}</div>}
+              {post.status === "FAILED" && <button type="button" disabled={!!busy || !reviewedDestinations || !confirmedTimely || unsure.some((k) => live[k] === undefined)} onClick={() => confirmRetry ? void run("retry", () => onRetry(live)) : setConfirmRetry(true)} className={`${btn} col-span-2 bg-[#0E0E0E] text-[#FFD701]`}>{busy === "retry" ? "Saving" : confirmRetry ? "Confirm: send remaining now" : "Review retry"}</button>}
+              {post.status === "FAILED" && confirmRetry && <button type="button" onClick={() => setConfirmRetry(false)} className={`${btn} col-span-2 border border-[#E6E6E6]`}>Go back</button>}
               {post.status === "SCHEDULED" && !moving && <button type="button" onClick={() => setMoving(true)} className={`${btn} border border-[#E6E6E6]`}>Move</button>}
               <button type="button" onClick={onDuplicate} className={`${btn} border border-[#E6E6E6] ${post.status === "SCHEDULED" ? "" : post.status === "PUBLISHED" || post.status === "PUBLISHING" ? "col-span-2" : ""}`}>Duplicate</button>
               {(post.status === "DRAFT" || post.status === "SCHEDULED" || post.status === "FAILED") && (
@@ -222,3 +263,5 @@ export default function PostSheet({
     </div>
   );
 }
+
+
