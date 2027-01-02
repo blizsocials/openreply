@@ -6,6 +6,13 @@ import Sidebar from "@/components/sidebar";
 import TopBar from "@/components/top-bar";
 import MobileTabBar from "@/components/mobile-tab-bar";
 import { SectionTabs } from "@/components/sections";
+import { askingAgain } from "@/lib/ask-again";
+
+// Once for each tab, before any page asks for anything.
+if (typeof window !== "undefined" && !(window as { blizAsks?: boolean }).blizAsks) {
+  (window as { blizAsks?: boolean }).blizAsks = true;
+  window.fetch = askingAgain(window.fetch.bind(window), window.location.origin);
+}
 
 interface DashboardShellProps {
   children: React.ReactNode;

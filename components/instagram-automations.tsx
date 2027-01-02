@@ -1,606 +1,108 @@
 "use client";
 
-/**
- * Campaigns List Page
- *
- * Shows all campaigns as cards with toggle and delete.
- */
+/** Every Instagram automation with its numbers: sent, tapped the link, not sent. */
 
-import { useI18n } from "@/lib/i18n/provider";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import AccountSelect, { type AccountOption } from "@/components/account-select";
+import { Btn, copyText, Icon, Say, short, Switcher, Window } from "@/components/studio/kit";
+import { Pick } from "@/components/people/shared";
+import { useLoad } from "@/components/growth/ui";
 import { readCache, writeCache } from "@/lib/client-cache";
 
-interface Campaign {
-  id: string;
-  name: string;
-  goal: string | null;
-  postId: string | null;
-  postUrl: string | null;
-  pendingNextReel: boolean;
-  matchAnyPost: boolean;
-  keywords: string[];
-  matchAnyWord: boolean;
-  dmMessage: string;
-  openingDmEnabled: boolean;
-  openingDmMessage: string | null;
-  openingDmButtonLabel: string | null;
-  publicReplyEnabled: boolean;
-  publicReplyMessage: string | null;
-  publicReplyMessages: string[];
-  requireFollow: boolean;
-  followPromptMessage: string | null;
-  followPromptButtonLabel: string | null;
-  isActive: boolean;
-  wholeWordMatch: boolean;
-  instagramAccountId: string;
-  instagramAccount: {
-    username: string;
-    instagramId: string;
-  };
-  reportShareSlug: string | null;
-  reportShareEnabled: boolean;
-  reportUrl: string | null;
-  createdAt: string;
-  _count: { dmLogs: number };
-  trackedLinks: Array<{
-    id: string;
-    slug: string;
-    label: string | null;
-    destinationUrl: string;
-    trackedUrl: string;
-    _count: { clicks: number };
-  }>;
-  analytics: {
-    sent: number;
-    skipped: number;
-    failed: number;
-    clicks: number;
-    ctr: number;
-    topKeywords: { keyword: string; count: number }[];
-  };
-}
+type Auto = {
+  id: string; name: string; postId: string | null; postUrl: string | null; pendingNextReel: boolean; matchAnyPost: boolean; keywords: string[]; matchAnyWord: boolean; dmMessage: string; requireFollow: boolean; isActive: boolean;
+  instagramAccountId: string; instagramAccount: { username: string }; trackedLinks: { id: string; label: string | null; trackedUrl: string; _count: { clicks: number } }[]; analytics: { sent: number; failed: number; clicks: number; ctr: number };
+};
+type Account = { id: string; username: string; label?: string };
+type Pictures = { thumbs: Record<string, string>; videos: Record<string, string> };
+type Order = "sent" | "clicks" | "failed";
 
-export default function CampaignsPage({ onAccountsLoaded }: { onAccountsLoaded?: (accounts: AccountOption[]) => void }) {
-  const { t, label } = useI18n();
-  const router = useRouter();
-  const [automations, setAutomations] = useState<Campaign[]>([]);
-  const [accounts, setAccounts] = useState<AccountOption[]>([]);
-  const [selectedAccountId, setSelectedAccountId] = useState("all");
-  const [loading, setLoading] = useState(true);
-  // postId -> current thumbnail URL, fetched live (Instagram URLs expire, so
-  // they are never stored on the campaign).
-  const [thumbnails, setThumbnails] = useState<Record<string, string>>({});
-  // postId -> video URL for reels, so a campaign thumbnail can play on click.
-  const [videos, setVideos] = useState<Record<string, string>>({});
-  // The reel currently playing in the lightbox (null when closed).
-  const [playingVideo, setPlayingVideo] = useState<{
-    url: string;
-    postUrl: string | null;
-  } | null>(null);
-  const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "paused">(
-    "all"
-  );
+/** The same word typed in capitals and small letters is one word to a reader. */
+export const wordsOf = (k: string[]) => [...new Set(k.map((w) => w.trim().toUpperCase()).filter(Boolean))];
+const act = async (url: string, method: string, body?: object) => {
+  const p = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body && JSON.stringify(body) }).then((r) => r.json()).catch(() => null);
+  if (!p?.success) throw new Error(p?.error ?? "That did not save. Check the internet and try again.");
+};
 
-  const fetchAutomations = useCallback(async () => {
-    try {
-      const params = new URLSearchParams();
-      if (selectedAccountId !== "all") {
-        params.set("instagramAccountId", selectedAccountId);
-      }
-      const res = await fetch(
-        `/api/automations${params.size ? `?${params}` : ""}`,
-        { cache: "no-store" }
-      );
-      const data = await res.json();
-      if (data.success) setAutomations(data.data);
-    } catch (err) {
-      console.error("Failed to fetch campaigns:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedAccountId]);
+export default function InstagramAutomations() {
+  const { data, error, reload } = useLoad<Auto[]>("/api/automations");
+  const [edits, setEdits] = useState<Record<string, boolean>>({}), [gone, setGone] = useState<string[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>([]), [client, setClient] = useState(""), [find, setFind] = useState(""), [show, setShow] = useState<"all" | "on" | "off">("all"), [by, setBy] = useState<Order>("sent");
+  const [pics, setPics] = useState<Pictures>({ thumbs: {}, videos: {} }), [film, setFilm] = useState<Auto | null>(null), [drop, setDrop] = useState<Auto | null>(null), [menu, setMenu] = useState(""), [busy, setBusy] = useState(""), [say, setSay] = useState<{ bad?: boolean; text: string } | null>(null);
+  useEffect(() => { void fetch("/api/instagram/accounts").then((r) => r.json()).then((p) => setAccounts(p?.data?.instagramAccounts ?? [])).catch(() => undefined); }, []);
 
+  // Instagram's picture addresses run out, so they are asked for fresh and never saved with the automation.
+  const owners = useMemo(() => [...new Set((data ?? []).filter((a) => a.postId).map((a) => a.instagramAccountId))].sort().join(","), [data]);
   useEffect(() => {
-    fetch("/api/dashboard/stats")
-      .then((res) => res.json())
-      .then((payload) => {
-        if (payload.success) {
-          const nextAccounts: AccountOption[] = payload.data.instagramAccounts ?? [];
-          setAccounts(nextAccounts);
-          onAccountsLoaded?.(nextAccounts);
-        }
-      })
-      .catch(console.error);
-  }, [onAccountsLoaded]);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      void fetchAutomations();
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [fetchAutomations]);
-
-  // Fetch fresh post thumbnails (and reel video URLs) for the accounts in view
-  // and map them by postId. Cache-first so they show instantly on a return
-  // visit. Instagram URLs expire, so they are never stored on the campaign.
-  useEffect(() => {
-    if (automations.length === 0) return;
-    let cancelled = false;
-    const accountIds = Array.from(
-      new Set(automations.map((a) => a.instagramAccountId))
-    ).sort();
-    const cacheKey = `ig-media:${accountIds.join(",")}`;
-
-    const cached = readCache<{
-      thumbs: Record<string, string>;
-      videos: Record<string, string>;
-    }>(cacheKey, 15 * 60 * 1000);
-    // Hydrating state from cache is a legitimate effect use here.
-    /* eslint-disable react-hooks/set-state-in-effect */
-    if (cached.data) {
-      setThumbnails(cached.data.thumbs);
-      setVideos(cached.data.videos);
-    }
-    /* eslint-enable react-hooks/set-state-in-effect */
-
-    Promise.all(
-      accountIds.map((accountId) =>
-        fetch(`/api/instagram/posts?instagramAccountId=${accountId}&limit=50`)
-          .then((res) => res.json())
-          .then((payload) =>
-            payload.success
-              ? (payload.data as {
-                  id: string;
-                  media_type?: string;
-                  media_url?: string;
-                  thumbnail_url?: string;
-                }[])
-              : []
-          )
-          .catch(() => [])
-      )
-    ).then((lists) => {
-      if (cancelled) return;
-      const thumbs: Record<string, string> = {};
-      const vids: Record<string, string> = {};
-      for (const list of lists) {
-        for (const media of list) {
-          const url = media.thumbnail_url ?? media.media_url;
-          if (url) thumbs[media.id] = url;
-          if (media.media_type === "VIDEO" && media.media_url) {
-            vids[media.id] = media.media_url;
-          }
-        }
-      }
-      setThumbnails(thumbs);
-      setVideos(vids);
-      writeCache(cacheKey, { thumbs, videos: vids });
+    if (!owners) return;
+    let on = true;
+    const key = `ig-media:${owners}`, old = readCache<Pictures>(key, 15 * 60_000);
+    if (old.data) queueMicrotask(() => on && setPics(old.data!));
+    void Promise.all(owners.split(",").map((id) => fetch(`/api/instagram/posts?instagramAccountId=${id}&limit=50`).then((r) => r.json()).then((p) => (p.success ? p.data : []) as { id: string; media_type?: string; media_url?: string; thumbnail_url?: string }[]).catch(() => []))).then((lists) => {
+      if (!on) return;
+      const next: Pictures = { thumbs: {}, videos: {} };
+      for (const m of lists.flat()) { const t = m.thumbnail_url ?? m.media_url; if (t) next.thumbs[m.id] = t; if (m.media_type === "VIDEO" && m.media_url) next.videos[m.id] = m.media_url; }
+      setPics(next); writeCache(key, next);
     });
+    return () => { on = false; };
+  }, [owners]);
 
-    return () => {
-      cancelled = true;
-    };
-  }, [automations]);
+  const nameOf = (u: string) => accounts.find((a) => a.username === u)?.label ?? `@${u}`, isOn = (a: Auto) => edits[a.id] ?? a.isActive;
+  const q = find.trim().toLowerCase();
+  const mine = (data ?? []).filter((a) => !gone.includes(a.id) && (!client || a.instagramAccountId === client));
+  const list = mine.filter((a) => (show === "all" || isOn(a) === (show === "on")) && (!q || [a.name, a.dmMessage, ...a.keywords].some((x) => x.toLowerCase().includes(q)))).sort((a, b) => b.analytics[by] - a.analytics[by] || a.name.localeCompare(b.name));
+  const sum = (k: Order) => mine.reduce((n, a) => n + a.analytics[k], 0), linked = mine.filter((a) => a.trackedLinks.length).reduce((n, a) => n + a.analytics.sent, 0);
+  const running = mine.filter(isOn).length;
 
-  // Close the reel lightbox on Escape.
-  useEffect(() => {
-    if (!playingVideo) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setPlayingVideo(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [playingVideo]);
-
-  function handleAccountChange(accountId: string) {
-    setLoading(true);
-    setSelectedAccountId(accountId);
-  }
-
-  async function toggleActive(id: string, isActive: boolean) {
+  async function doIt(a: Auto, what: "toggle" | "copy" | "delete") {
+    setMenu(""); setBusy(a.id); setSay(null);
+    const next = !isOn(a);
+    if (what === "toggle") setEdits((e) => ({ ...e, [a.id]: next }));
     try {
-      await fetch(`/api/automations?id=${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ isActive: !isActive }),
-      });
-      setAutomations((prev) =>
-        prev.map((a) => (a.id === id ? { ...a, isActive: !isActive } : a))
-      );
-    } catch (err) {
-      console.error("Failed to toggle:", err);
-    }
+      if (what === "toggle") await act(`/api/automations?id=${a.id}`, "PATCH", { isActive: next });
+      if (what === "copy") { await act(`/api/automations/duplicate?id=${a.id}`, "POST"); reload(); setSay({ text: `Copied. The copy of ${a.name} is in the list.` }); }
+      if (what === "delete") { await act(`/api/automations?id=${a.id}`, "DELETE"); setGone((g) => [...g, a.id]); setDrop(null); setSay({ text: `${a.name} is deleted.` }); }
+    } catch (e) {
+      if (what === "toggle") setEdits((x) => ({ ...x, [a.id]: !next }));
+      setDrop(null); setSay({ bad: true, text: e instanceof Error ? e.message : "That did not save." });
+    } finally { setBusy(""); }
   }
+  const copy = async (text: string, what: string) => { setMenu(""); setSay((await copyText(text)) ? { text: `${what} copied.` } : { bad: true, text: `Your browser did not allow copying. Here it is: ${text}` }); };
 
-  async function copyReelUrl(auto: Campaign) {
-    setMenuOpenId(null);
-    if (!auto.postUrl) return;
-    try {
-      await navigator.clipboard.writeText(auto.postUrl);
-      setCopiedId(auto.id);
-      window.setTimeout(
-        () => setCopiedId((cur) => (cur === auto.id ? null : cur)),
-        1500
-      );
-    } catch (err) {
-      console.error("Failed to copy reel URL:", err);
-    }
-  }
+  return <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
+    <header className="grid gap-4"><Link href="/campaigns" className="-ml-2 inline-flex h-10 w-max items-center gap-1 rounded-xl pl-1.5 pr-3 text-[14px] font-medium hover:bg-[#EFEFEF]"><Icon n="back" />Automations</Link>
+      <div className="flex flex-wrap items-center gap-3"><div className="mr-auto"><h1 className="text-[28px] font-semibold tracking-[-.03em]">Instagram numbers</h1>{data && <p className="mt-0.5 text-[14.5px] text-[#555]">{running} of {mine.length} running</p>}</div>
+        <div className="flex gap-2 max-sm:grid max-sm:w-full max-sm:grid-cols-2"><Link href="/campaigns/import" className="inline-flex h-11 items-center justify-center rounded-xl border border-[#D6D6D6] bg-white px-4 text-[14px] font-medium hover:border-[#0E0E0E]">Add many from a file</Link><Link href="/campaigns/new" className="inline-flex h-11 items-center justify-center rounded-xl bg-[#FFD701] px-4 text-[14px] font-semibold hover:bg-[#F5CE00]">New automation</Link></div></div></header>
 
-  async function deleteAutomation(id: string) {
-    if (!confirm(t("Delete this campaign? This cannot be undone."))) return;
-    try {
-      await fetch(`/api/automations?id=${id}`, { method: "DELETE" });
-      setAutomations((prev) => prev.filter((a) => a.id !== id));
-    } catch (err) {
-      console.error("Failed to delete:", err);
-    }
-  }
+    {say && <Say say={say} onClose={() => setSay(null)} />}
+    {error && <Say say={{ bad: true, text: error }} />}
+    {!data && !error && <><div className="h-[104px] animate-pulse rounded-[20px] bg-white" aria-label="Loading" /><div className="h-[380px] animate-pulse rounded-[20px] bg-white" /></>}
 
-  // The copy is made server-side from the stored campaign, so settings this
-  // list never loads (the DM trigger, the follow-up, the link button label)
-  // still come along.
-  async function duplicateAutomation(id: string) {
-    setMenuOpenId(null);
-    try {
-      const res = await fetch(`/api/automations/duplicate?id=${id}`, {
-        method: "POST",
-      });
-      const data = await res.json();
-      if (data.success) void fetchAutomations();
-      else console.error("Duplicate failed:", data.error);
-    } catch (err) {
-      console.error("Failed to duplicate:", err);
-    }
-  }
+    {data && data.length === 0 && <div className="rounded-[20px] border border-[#E6E6E6] bg-white px-6 py-14 text-center"><p className="text-[18px] font-semibold">No Instagram automations yet</p><p className="mx-auto mt-1.5 max-w-[44ch] text-[14.5px] leading-relaxed text-[#555]">Somebody comments a word, and they get your message. Make the first one and its numbers will show here.</p></div>}
 
-  if (loading) {
-    return (
-      <div className="space-y-4">
-        {[...Array(3)].map((_, i) => (
-          <div key={i} className="panel rounded p-6 h-36" />
-        ))}
-      </div>
-    );
-  }
+    {data && data.length > 0 && <>
+      <dl className="grid grid-cols-3 overflow-hidden rounded-[20px] border border-[#E6E6E6] bg-white">{([["sent", "Messages sent", sum("sent"), ""], ["clicks", "Tapped the link", sum("clicks"), linked ? `${Math.round((sum("clicks") / linked) * 100)}% of those sent a link` : "No link sent yet"], ["failed", "Not sent", sum("failed"), sum("failed") ? "See why" : "Nothing failed"]] as const).map(([k, title, n, note]) => <div key={k} className="border-l border-[#EEE] px-4 py-4 first:border-0 sm:px-6"><dt className="text-[13.5px] text-[#555]">{title}</dt><dd className={`mt-1 text-[28px] font-semibold leading-none tracking-[-.03em] tabular-nums ${k === "failed" && n ? "text-[#8A1C1C]" : ""}`}>{short(n)}</dd>{note && <dd className="mt-1.5 text-[13px] text-[#666]">{k === "failed" && n ? <Link href="/logs" className="underline underline-offset-4">{note}</Link> : note}</dd>}</div>)}</dl>
 
-  const query = search.trim().toLowerCase();
-  const filtered = automations.filter((a) => {
-    if (statusFilter === "active" && !a.isActive) return false;
-    if (statusFilter === "paused" && a.isActive) return false;
-    if (!query) return true;
-    return (
-      a.name.toLowerCase().includes(query) ||
-      a.keywords.some((k) => k.toLowerCase().includes(query)) ||
-      a.dmMessage.toLowerCase().includes(query)
-    );
-  });
+      <div className="grid gap-2 sm:flex sm:flex-wrap"><label className="relative min-w-[220px] flex-1"><span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#777]"><Icon n="search" /></span><input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a word, a name or a message" aria-label="Find an automation" className="h-11 w-full rounded-xl border border-[#D6D6D6] bg-white pl-10 pr-3 text-[14.5px] outline-none focus:border-[#0E0E0E]" /></label>
+        <div className="grid grid-cols-2 gap-2 sm:flex"><Pick label="Client" value={client} on={!!client} onChange={setClient}><option value="">Every client</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.label || a.username}</option>)}</Pick><Pick label="Order" value={by} onChange={(v) => setBy(v as Order)}><option value="sent">Most sent first</option><option value="clicks">Most taps first</option><option value="failed">Most not sent first</option></Pick></div>
+        <Switcher label="Which ones" value={show} onChange={setShow} items={[["all", "All"], ["on", "Running"], ["off", "Paused"]] as const} /></div>
 
-  return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-sm text-muted">
-            {filtered.length !== automations.length
-              ? t("{count} of {total} campaigns", { count: filtered.length, total: automations.length })
-              : t(automations.length === 1 ? "{count} campaign" : "{count} campaigns", { count: automations.length })}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-end gap-3">
-          {accounts.length > 1 && (
-            <AccountSelect
-              accounts={accounts}
-              value={selectedAccountId}
-              onChange={handleAccountChange}
-            />
-          )}
-          <Link
-            href="/campaigns/import"
-            className="flex-1 rounded border border-border px-4 py-2 text-center text-sm font-medium text-muted hover:text-foreground sm:flex-none"
-          >
-            {t("Import")}
-          </Link>
-          <Link
-            href="/campaigns/new"
-            className="flex-1 rounded bg-accent px-4 py-2 text-center text-sm font-medium text-white hover:bg-accent-hover sm:flex-none"
-          >
-            {t("New Campaign")}
-          </Link>
-        </div>
-      </div>
+      {!list.length ? <div className="rounded-[20px] border border-[#E6E6E6] bg-white px-6 py-12 text-center"><p className="text-[17px] font-semibold">Nothing matches that</p><Btn className="mt-4" onClick={() => { setFind(""); setClient(""); setShow("all"); }}>Show them all</Btn></div>
+        : <ul className="rounded-[20px] border border-[#E6E6E6] bg-white">{list.map((a) => {
+          const words = wordsOf(a.keywords), pic = a.postId ? pics.thumbs[a.postId] : undefined, video = a.postId ? pics.videos[a.postId] : undefined, on = isOn(a), results = `/campaigns/results?kind=instagram&id=${a.id}`;
+          const where = a.matchAnyPost ? "any post" : a.pendingNextReel ? "waiting for the next reel" : a.postId ? "one post" : "no post chosen";
+          return <li key={a.id} className="grid grid-cols-[52px_minmax(0,1fr)_auto] items-center gap-x-3.5 gap-y-3 border-b border-[#EEE] px-4 py-4 last:border-0 sm:px-5 lg:grid-cols-[52px_minmax(0,1fr)_270px_auto]">
+            {pic ? <button type="button" aria-label={video ? `Play the reel for ${a.name}` : `Open the post for ${a.name}`} onClick={() => (video ? setFilm(a) : a.postUrl && window.open(a.postUrl, "_blank", "noopener"))} className="relative h-[52px] w-[52px] overflow-hidden rounded-xl bg-[#EEE]">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={pic} alt="" className="h-full w-full object-cover" onError={(e) => { e.currentTarget.style.display = "none"; }} />{video && <span className="absolute inset-0 grid place-items-center bg-black/25 text-white"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M8 5.500v13l10.500-6.500z" /></svg></span>}</button>
+              : <span aria-hidden className="grid h-[52px] w-[52px] place-items-center rounded-xl bg-[#F1F1F1] text-[#666]"><Icon n={a.pendingNextReel ? "reel" : "photo"} size={20} /></span>}
+            <div className="min-w-0"><Link href={results} className="block truncate text-[16px] font-semibold hover:underline hover:underline-offset-4">{a.matchAnyWord ? "Any word" : words.slice(0, 2).join(", ") || a.name}{words.length > 2 && !a.matchAnyWord ? ` and ${words.length - 2} more` : ""}</Link><p className="truncate text-[14px] text-[#555]">{nameOf(a.instagramAccount.username)}, {where}{a.requireFollow ? ", must follow first" : ""}</p><p className="truncate text-[13.5px] text-[#777]">{a.dmMessage}</p></div>
+            <Link href={results} aria-label={`Results for ${a.name}`} className="order-last col-span-3 grid grid-cols-3 rounded-xl bg-[#F7F7F7] py-2.5 text-center hover:bg-[#F0F0F0] lg:order-none lg:col-span-1">{([["sent", a.analytics.sent], ["tapped", a.trackedLinks.length ? a.analytics.clicks : null], ["not sent", a.analytics.failed]] as const).map(([k, n]) => <span key={k}><b className={`block text-[17px] font-semibold leading-tight tabular-nums ${k === "not sent" && n ? "text-[#8A1C1C]" : ""}`}>{n === null ? "No link" : short(n)}</b><span className="text-[12.5px] text-[#666]">{k}</span></span>)}</Link>
+            <div className="flex items-center gap-1"><button type="button" role="switch" aria-checked={on} aria-label={`${a.name} is ${on ? "running" : "paused"}`} disabled={busy === a.id} onClick={() => void doIt(a, "toggle")} className="grid h-11 w-[52px] place-items-center disabled:opacity-60"><span className={`relative h-[26px] w-[46px] rounded-full transition-colors ${on ? "bg-[#0E0E0E]" : "bg-[#C9C9C9]"}`}><span className={`absolute top-[3px] h-5 w-5 rounded-full transition-[left] ${on ? "left-[23px] bg-[#FFD701]" : "left-[3px] bg-white"}`} /></span></button>
+              <div className="relative"><button type="button" aria-label={`More for ${a.name}`} aria-expanded={menu === a.id} onClick={() => setMenu(menu === a.id ? "" : a.id)} className="grid h-11 w-10 place-items-center rounded-xl hover:bg-[#F1F1F1]"><Icon n="more" /></button>
+                {menu === a.id && <><button type="button" aria-label="Close" className="fixed inset-0 z-10 cursor-default" onClick={() => setMenu("")} /><div className="absolute right-0 top-11 z-20 w-60 rounded-2xl border border-[#E6E6E6] bg-white p-1.5 shadow-[0_12px_40px_rgba(0,0,0,.18)]">{([["Edit", `/campaigns/${a.id}/edit`], ["Results", results]] as const).map(([t, h]) => <Link key={t} href={h} className="flex h-11 items-center rounded-xl px-3 text-[14.5px] hover:bg-[#F5F5F5]">{t}</Link>)}{a.trackedLinks.map((l, i) => <button key={l.id} type="button" onClick={() => void copy(l.trackedUrl, "Link")} className="flex h-11 w-full items-center rounded-xl px-3 text-left text-[14.5px] hover:bg-[#F5F5F5]">Copy {a.trackedLinks.length > 1 ? `link ${i + 1}` : "the link we send"}</button>)}{a.postUrl && <button type="button" onClick={() => void copy(a.postUrl!, "Post address")} className="flex h-11 w-full items-center rounded-xl px-3 text-left text-[14.5px] hover:bg-[#F5F5F5]">Copy the post address</button>}<button type="button" onClick={() => void doIt(a, "copy")} className="flex h-11 w-full items-center rounded-xl px-3 text-left text-[14.5px] hover:bg-[#F5F5F5]">Make a copy</button><button type="button" onClick={() => { setMenu(""); setDrop(a); }} className="flex h-11 w-full items-center rounded-xl px-3 text-left text-[14.5px] text-[#8A1C1C] hover:bg-[#FDECEA]">Delete</button></div></>}</div></div>
+          </li>; })}</ul>}
+    </>}
 
-      {/* Search + status filter */}
-      {automations.length > 0 && (
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={t("Search campaigns by name, keyword, or message…")}
-            className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-zinc-500 focus:border-accent/40 focus:outline-none"
-          />
-          <div className="inline-flex shrink-0 rounded-lg bg-surface p-1">
-            {(["all", "active", "paused"] as const).map((s) => (
-              <button
-                key={label(s)}
-                type="button"
-                onClick={() => setStatusFilter(s)}
-                className={`rounded-md px-3 py-1.5 text-sm capitalize transition-colors ${
-                  statusFilter === s
-                    ? "bg-background font-medium text-foreground ring-1 ring-accent/40"
-                    : "text-muted hover:text-foreground"
-                }`}
-              >
-                {label(s)}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Empty state */}
-      {automations.length === 0 && (
-        <div className="panel rounded p-8 text-center sm:p-12">
-          <h3 className="text-lg font-semibold mb-2">{t("No campaigns yet")}</h3>
-          <p className="text-sm text-muted mb-6 max-w-sm mx-auto">
-            {t("Create your first comment-to-DM campaign to turn a post or reel into a measurable conversation flow.")}
-          </p>
-          <Link
-            href="/campaigns/new"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded bg-accent text-sm font-semibold text-white hover:bg-accent-hover transition-colors"
-          >
-            {t("Create Campaign")}
-          </Link>
-        </div>
-      )}
-
-      {/* No matches for the current filter */}
-      {automations.length > 0 && filtered.length === 0 && (
-        <div className="panel rounded p-8 text-center text-sm text-muted">
-          {t("No campaigns match your search.")}
-        </div>
-      )}
-
-      {automations.length > 0 && (
-        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-          {([
-            ["Runs", automations.reduce((n, a) => n + a._count.dmLogs, 0), ""],
-            ["DMs delivered", automations.reduce((n, a) => n + a.analytics.sent, 0), ""],
-            ["Link clicks", automations.reduce((n, a) => n + a.analytics.clicks, 0), ""],
-            ["Failed", automations.reduce((n, a) => n + a.analytics.failed, 0), "See messages sent"],
-          ] as const).map(([k, v, note]) => (
-            <div key={k} className="rounded-2xl border border-border bg-white p-4">
-              <p className="text-xs font-medium text-muted">{k}</p>
-              <p className="my-1 text-2xl font-semibold" style={{ fontFamily: "var(--font-display)", color: k === "Failed" && v > 0 ? "#E0433A" : undefined }}>{v.toLocaleString("en-NG")}</p>
-              <p className="text-xs text-muted">{note || "\u00a0"}</p>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Campaign cards */}
-      <div className="space-y-3">
-        {filtered.map((auto) => {
-          const videoUrl = auto.postId ? videos[auto.postId] : undefined;
-          return (
-          <div
-            key={auto.id}
-            onClick={() => router.push(`/campaigns/${auto.id}`)}
-            className="panel cursor-pointer rounded-2xl px-4 py-3 transition-all hover:border-[#0E0E0E]"
-          >
-            {/* Wraps rather than compressing: on a phone the action buttons drop
-                to their own line instead of squeezing the campaign summary. */}
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-              {auto.postId && thumbnails[auto.postId] && (
-                videoUrl ? (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setPlayingVideo({ url: videoUrl, postUrl: auto.postUrl });
-                    }}
-                    aria-label={t("Play reel preview")}
-                    className="shrink-0"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={thumbnails[auto.postId]}
-                      alt={t("Campaign reel")}
-                      className="h-11 w-11 rounded-lg border border-border object-cover"
-                      onError={(e) => {
-                        e.currentTarget.style.display = "none";
-                      }}
-                    />
-                  </button>
-                ) : (
-                  <a
-                    href={auto.postUrl ?? "#"}
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={(e) => e.stopPropagation()}
-                    className="shrink-0"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={thumbnails[auto.postId]}
-                      alt={t("Campaign post")}
-                      className="h-11 w-11 rounded-lg border border-border object-cover"
-                      onError={(e) => {
-                        e.currentTarget.style.display = "none";
-                      }}
-                    />
-                  </a>
-                )
-              )}
-              <div className="min-w-[12rem] flex-1">
-                <div className="mb-1 flex flex-wrap items-center gap-2">
-                  <h3 className="truncate text-[13.5px] font-semibold">{auto.name}</h3>
-                  <span className="shrink-0 rounded-full border border-border px-2 py-0.5 text-xs text-muted">
-                    @{auto.instagramAccount.username}
-                  </span>
-                  <span
-                    className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                      auto.isActive
-                        ? "bg-success/10 text-success"
-                        : "bg-zinc-500/10 text-muted"
-                    }`}
-                  >
-                    {auto.isActive ? t("Active") : t("Paused")}
-                  </span>
-                  {auto.pendingNextReel && (
-                    <span className="shrink-0 rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-medium text-warning">
-                      {t("Waiting for next reel")}
-                    </span>
-                  )}
-                  {auto.requireFollow && (
-                    <span className="shrink-0 rounded-full bg-accent/10 px-2 py-0.5 text-xs font-medium text-accent">
-                      {t("Follow gate")}
-                    </span>
-                  )}
-                  {auto.trackedLinks.length >= 2 && (
-                    <span className="shrink-0 rounded-full bg-accent/10 px-2 py-0.5 text-xs font-medium text-accent">
-                      {t("2 links")}
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {auto.keywords.map((kw) => (
-                    <span key={kw} className="rounded-md bg-[#EEEEEE] px-1.5 py-0.5 text-[11px] font-bold tracking-wide">{kw}</span>
-                  ))}
-                  <span className="truncate text-xs text-muted">&ldquo;{auto.dmMessage}&rdquo;</span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-4 gap-4 text-right sm:gap-6">
-                {([["runs", auto._count.dmLogs], ["delivered", auto.analytics.sent], ["clicks", auto.analytics.clicks], ["failed", auto.analytics.failed]] as const).map(([k, v]) => (
-                  <span key={k} className="min-w-[3.5rem]">
-                    <b className="block text-[15px] font-semibold" style={{ fontFamily: "var(--font-display)", color: k === "failed" && v > 2 ? "#E0433A" : undefined }}>{v}</b>
-                    <small className="text-[11px] text-muted">{k}</small>
-                  </span>
-                ))}
-              </div>
-
-              {/* Actions */}
-              <div
-                className="ml-auto flex items-center gap-2"
-                onClick={(e) => e.stopPropagation()}
-              >
-                {/* Copy reel URL */}
-                {auto.postUrl && (
-                  <button
-                    onClick={() => void copyReelUrl(auto)}
-                    className="shrink-0 rounded-full border border-border px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:border-border-hover hover:text-foreground"
-                  >
-                    {copiedId === auto.id ? t("Copied!") : t("Copy URL")}
-                  </button>
-                )}
-                {/* Toggle */}
-                <button
-                  onClick={() => toggleActive(auto.id, auto.isActive)}
-                  className={`
-                    relative w-11 h-6 rounded-full transition-colors
-                    ${auto.isActive ? "bg-accent" : "bg-zinc-300"}
-                  `}
-                >
-                  <span
-                    className={`
-                      absolute top-1 w-4 h-4 rounded-full bg-white transition-transform shadow-sm
-                      ${auto.isActive ? "left-6" : "left-1"}
-                    `}
-                  />
-                </button>
-
-                {/* Kebab menu */}
-                <div className="relative">
-                  <button
-                    onClick={() =>
-                      setMenuOpenId((cur) => (cur === auto.id ? null : auto.id))
-                    }
-                    aria-label={t("More actions")}
-                    className="px-2 py-1 rounded text-lg leading-none text-muted hover:text-foreground"
-                  >
-                    ⋯
-                  </button>
-                  {menuOpenId === auto.id && (
-                    <>
-                      <div
-                        className="fixed inset-0 z-10"
-                        onClick={() => setMenuOpenId(null)}
-                      />
-                      <div className="absolute right-0 z-20 mt-1 w-36 overflow-hidden rounded-lg border border-border bg-surface shadow-lg">
-                        <button
-                          onClick={() => void duplicateAutomation(auto.id)}
-                          className="block w-full px-3 py-2 text-left text-sm text-foreground hover:bg-surface-hover"
-                        >
-                          {t("Duplicate")}
-                        </button>
-                        <button
-                          onClick={() => {
-                            setMenuOpenId(null);
-                            void deleteAutomation(auto.id);
-                          }}
-                          className="block w-full px-3 py-2 text-left text-sm text-error hover:bg-surface-hover"
-                        >
-                          {t("Delete")}
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-          );
-        })}
-      </div>
-
-      {/* Reel lightbox */}
-      {playingVideo && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
-          onClick={() => setPlayingVideo(null)}
-        >
-          <div
-            className="relative flex max-w-full flex-col items-end gap-2"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center gap-4 text-sm">
-              {playingVideo.postUrl && (
-                <a
-                  href={playingVideo.postUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-zinc-300 hover:text-white"
-                >
-                  {t("Open on Instagram")}
-                </a>
-              )}
-              <button
-                type="button"
-                onClick={() => setPlayingVideo(null)}
-                className="text-zinc-300 hover:text-white"
-              >
-                {t("Close")}
-              </button>
-            </div>
-            <video
-              src={playingVideo.url}
-              controls
-              autoPlay
-              loop
-              playsInline
-              className="max-h-[80vh] max-w-full rounded-lg"
-            />
-          </div>
-        </div>
-      )}
-    </div>
-  );
+    {film && <Window title={film.name} onClose={() => setFilm(null)} foot={film.postUrl && <a href={film.postUrl} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center rounded-xl border border-[#D6D6D6] px-4 text-[14px] font-medium hover:border-[#0E0E0E]">Open on Instagram</a>}><video src={pics.videos[film.postId ?? ""]} controls autoPlay loop playsInline className="mx-auto max-h-[66dvh] rounded-2xl bg-black" /></Window>}
+    {drop && <Window title={`Delete ${drop.name}?`} sub="People who comment the word will get nothing. This cannot be undone. You can pause it instead." onClose={() => setDrop(null)} foot={<><Btn onClick={() => setDrop(null)}>Keep it</Btn><Btn skin="black" busy={busy === drop.id && "Deleting"} onClick={() => void doIt(drop, "delete")}>Delete</Btn></>}><p className="text-[14.5px] text-[#555]">{drop.analytics.sent ? `It has sent ${short(drop.analytics.sent)} messages so far.` : "It has not sent anything yet."}</p></Window>}
+  </div>;
 }

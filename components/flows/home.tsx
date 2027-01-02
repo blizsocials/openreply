@@ -128,7 +128,7 @@ export default function Home() {
                   <div className="relative"><button type="button" aria-label={`More for ${r.name}`} aria-expanded={menu === r.key} className="grid h-10 w-8 place-items-center" onClick={() => setMenu(menu === r.key ? "" : r.key)}><svg width="4" height="16" fill="#777" aria-hidden><circle cx="2" cy="2" r="1.6" /><circle cx="2" cy="8" r="1.6" /><circle cx="2" cy="14" r="1.6" /></svg></button>
                     {menu === r.key && <><div className="fixed inset-0 z-10" onClick={() => setMenu("")} /><div className="absolute right-0 top-11 z-20 grid w-44 overflow-hidden rounded-2xl bg-white py-1.5 shadow-[0_12px_40px_#0003]">{[["Edit", () => router.push(edit(r))], ["Results", () => router.push(`/campaigns/results?kind=${r.kind}&id=${r.id}`)], ["Make a copy", () => void change(r, "copy")], ["Delete", () => void change(r, "delete")]].map(([t, fn]) => <button key={t as string} type="button" className="px-4 py-2.5 text-left font-medium hover:bg-[#F2F2F2]" style={t === "Delete" ? { color: "#9A2D00" } : undefined} onClick={fn as () => void}>{t as string}</button>)}</div></>}</div></div>
               </article>))}</div>}
-          <Link href="/campaigns/instagram" className="fx-link mt-4 inline-block">Instagram links, clicks and importing from a file</Link>
+          <Link href="/campaigns/instagram" className="fx-link mt-4 inline-block">Instagram numbers, and adding many from a file</Link>
         </section>
 
         <aside className="fx-card self-start p-6" aria-label="Platforms"><h2 className="mb-3">Where you can use it</h2><div className="grid gap-x-10 md:grid-cols-3 2xl:grid-cols-1">
