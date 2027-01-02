@@ -11,11 +11,11 @@ const METRICS = [...SEARCH, ...MAPS, "CALL_CLICKS", "BUSINESS_DIRECTION_REQUESTS
 type Series = { dailyMetric?: string; timeSeries?: { datedValues?: Array<{ value?: string }> } };
 type Answer = { multiDailyMetricTimeSeries?: Array<{ dailyMetricTimeSeries?: Series[] }>; error?: { message?: string; details?: Array<{ reason?: string }> } };
 
-/** Google leaves a day without a value out of the count. A measure with no values at all is unknown, not zero. */
+/** Google sends a day without a value when it is zero. A measure with no days at all is unknown, not zero. */
 export function addUp(answer: Answer): GoogleBusinessResults {
   const totals = new Map<string, number>();
   for (const s of (answer.multiDailyMetricTimeSeries ?? []).flatMap((x) => x.dailyMetricTimeSeries ?? [])) {
-    const values = (s.timeSeries?.datedValues ?? []).filter((v) => v.value !== undefined).map((v) => Number(v.value));
+    const values = (s.timeSeries?.datedValues ?? []).map((v) => Number(v.value ?? 0));
     if (s.dailyMetric && values.length) totals.set(s.dailyMetric, (totals.get(s.dailyMetric) ?? 0) + values.reduce((a, b) => a + b, 0));
   }
   const of = (...names: string[]) => (names.some((k) => totals.has(k)) ? names.reduce((t, k) => t + (totals.get(k) ?? 0), 0) : null);

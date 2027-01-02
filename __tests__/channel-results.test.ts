@@ -26,7 +26,7 @@ describe("Google Business results", () => {
   const s = (dailyMetric: string, ...v: Array<string | undefined>) => ({ dailyMetric, timeSeries: { datedValues: v.map((value) => ({ value })) } });
   it("adds phone and computer together and keeps unknown apart from zero", () => {
     expect(addUp({ multiDailyMetricTimeSeries: [{ dailyMetricTimeSeries: [s("BUSINESS_IMPRESSIONS_DESKTOP_SEARCH", "2", undefined), s("BUSINESS_IMPRESSIONS_MOBILE_SEARCH", "3"), s("CALL_CLICKS", "0"), s("WEBSITE_CLICKS", undefined)] }] }))
-      .toEqual({ search: 5, maps: null, calls: 0, directions: null, website: null });
+      .toEqual({ search: 5, maps: null, calls: 0, directions: null, website: 0 });
   });
 });
 

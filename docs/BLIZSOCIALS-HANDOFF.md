@@ -232,4 +232,4 @@ Staff side lives in `components/rewards/`: `studio.tsx` (tabs, list grouped by w
 
 ## Results for TikTok and Google Business (2 January 2027)
 
-`/api/tiktok/report` reads Zernio's metrics, unpaid counts only, and needs a Zernio connection (Buffer accounts give no numbers). `/api/google-business/report` reads Google's Business Profile Performance API, which must be enabled once in the Google Cloud project `blizsocials-automations`. Both feed Account growth and Client reports (`components/reports/channel-report.tsx`). Unknown is null, never zero.
+`/api/tiktok/report` reads Zernio's metrics, unpaid counts only, and needs a Zernio connection (Buffer accounts give no numbers). `/api/google-business/report` reads Google's Business Profile Performance API, enabled on 2 January in the Google Cloud project `blizsocials-automations` (a day without a value is zero). Both feed Account growth and Client reports (`components/reports/channel-report.tsx`). Unknown is null, never zero.
