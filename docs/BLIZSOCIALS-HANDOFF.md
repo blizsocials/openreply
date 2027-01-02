@@ -237,3 +237,5 @@ Staff side lives in `components/rewards/`: `studio.tsx` (tabs, list grouped by w
 ## Buffer: TikTok and X (2 January 2027)
 
 `lib/connect/buffer.ts` holds up to three accounts on Buffer's free plan, TikTok or X, posting only. Rows are `tiktok` or `x` with externalId `buffer:<channel id>`. Media is uploaded to Buffer first (`uploads.buffer.com/uploads/url`), because createPost takes only an uploaded number; the key needs asset write access. X through Buffer may carry links; X on our own API may not. Accounts are brought in at `/settings/tiktok` (`components/clients/buffer-accounts.tsx`, `/api/connect/buffer`).
+
+Buffer tested with real posts on 2 January 2027: one picture on X and one video on TikTok, both for NHEA.
