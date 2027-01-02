@@ -15,6 +15,7 @@ const ctx = (lines: ChatLine[], step: null | "nudge" | "never_booked" | "day3" |
 const them = (text: string): ChatLine => ({ from: "them", text });
 const us = (text: string): ChatLine => ({ from: "us", text });
 
+describe("a full brief", () => { it("earns a fuller answer, and a short one is sent back", () => { const long = them("We need an agency to run our marketing. ".repeat(12)); expect(checkReply("word ".repeat(100), ctx([long]))).toEqual([]); expect(checkReply("Yes we can do that.", ctx([long]))[0]).toMatch(/full brief/); expect(checkReply("word ".repeat(100), ctx([them("Hi")]))[0]).toMatch(/Too long/); }); });
 describe("Mercy house rules (sales manual)", () => {
   it("uses the discovery page instead of the old Calendly link", () => {
     expect(bookingLink("https://calendly.com/blizsocials/30min")).toBe(DISCOVER_URL);

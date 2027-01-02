@@ -40,7 +40,7 @@ export async function mercyDecide(
   const fill = (s: string) => s.replaceAll("{NAME}", cfg.name).replaceAll("{HANDOFF}", cfg.handoffName).replaceAll("{LINK}", link);
   const transcript = lines
     .slice(-20)
-    .map((l) => `${l.from === "them" ? "THEM" : cfg.name.toUpperCase()}: ${l.text.replace(/\s+/g, " ").slice(0, 600)}`)
+    .map((l) => `${l.from === "them" ? "THEM" : cfg.name.toUpperCase()}: ${l.text.replace(/\s+/g, " ").slice(0, 2500)}`)
     .join("\n");
   const now = new Date().toLocaleString("en-GB", { timeZone: "Africa/Lagos", weekday: "long", hour: "numeric", minute: "2-digit" });
   const task = opts.followUp
@@ -82,7 +82,7 @@ YOUR DRAFT: ${reply}
 FIX EVERY ONE OF THESE:
 ${problems.map((p, i) => `${i + 1}. ${p}`).join("\n")}
 KNOWLEDGE FOR PRICES: ${BLIZSOCIALS_KNOWLEDGE.slice(BLIZSOCIALS_KNOWLEDGE.indexOf("PRICES FOR NIGERIA"), BLIZSOCIALS_KNOWLEDGE.indexOf("PRICES OUTSIDE NIGERIA"))}
-Keep what was good, keep it warm and human, under 60 words, at most one question, no em or en dashes. Return ONLY the new DM text.`,
+Keep what was good, keep it warm and human, ${isBrief(lines) && !opts.followUp ? "under 110 words, in short paragraphs" : "under 60 words"}, at most one question, no em or en dashes. Return ONLY the new DM text.`,
       { temperature: 0.3, timeoutMs: 15000, deadlineMs: 20000 }
     ).catch(() => "");
     if (again.trim()) reply = clean(again.replace(/^["']|["']$/g, ""));
@@ -116,6 +116,12 @@ export function holdingReply(name: string, them: string): string {
   return PRICE_ASK.test(them)
     ? `${hi} Thank you for asking. Full page management starts from ₦350,000 a month and monthly content starts from ₦85,000. Everything each one covers is at blizsocials.com/packages. What is the one result you most want from your social media right now?`
     : `${hi} Thank you for reaching out, I have your message. So I point you the right way, what is the one result you most want from your social media right now?`;
+}
+
+/** Did they just write out everything they need? Counts all they said since we last spoke. */
+export function isBrief(lines: ChatLine[]): boolean {
+  const from = lines.map((l) => l.from).lastIndexOf("us") + 1;
+  return lines.slice(from).filter((l) => l.from === "them").reduce((n, l) => n + l.text.length, 0) > 350;
 }
 
 export type CheckContext = { lines: ChatLine[]; step: FollowUpStep | null; link: string };
@@ -153,8 +159,9 @@ export function checkReply(reply: string, ctx: CheckContext): string[] {
   if (!ctx.step && PRICE_ASK.test(them) && /\b(how much|price|pricing|cost|rate|charge|fee)/i.test(them) && !HAS_PRICE.test(reply))
     out.push("They asked about price. Give the matching published price from KNOWLEDGE (or the starting price) and what it covers, then one goal question.");
   if ((reply.match(/\?/g) ?? []).length > 1) out.push("Ask only ONE question in the message.");
-  const words = reply.split(/\s+/).filter(Boolean).length;
-  if (words > (ctx.step ? 55 : 70)) out.push(`Too long (${words} words). Keep it under ${ctx.step ? 45 : 60} words.`);
+  const words = reply.split(/\s+/).filter(Boolean).length, brief = !ctx.step && isBrief(ctx.lines);
+  if (words > (ctx.step ? 55 : brief ? 125 : 70)) out.push(`Too long (${words} words). Keep it under ${ctx.step ? 45 : brief ? 110 : 60} words.`);
+  if (brief && words < 45) out.push("They wrote a full brief. Answer each thing they asked, in about 80 words: whether we can do it, the package that fits and its price, what costs extra, then one question.");
   if (PRESSURE.test(reply)) out.push("Remove the pressure or promise (no deadlines, limited slots, price rises or guarantees). Honest cost of waiting only.");
   if (DISCOUNT.test(reply)) out.push("Never offer a discount. Offer to adjust the scope or a smaller package instead.");
   if (ctx.step && /^\s*(hello|hi|hey)?\s*[?!.]*\s*(are you (still )?(there|interested)|have you seen)/i.test(reply)) out.push("Do not chase. Refer to their goal in their words and give them a reason to reply.");
