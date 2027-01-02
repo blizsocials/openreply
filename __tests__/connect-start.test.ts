@@ -4,7 +4,7 @@ import { GET as startTiktok } from "../app/api/connect/tiktok/start/route";
 import { GET as startYoutube } from "../app/api/connect/youtube/start/route";
 
 const findUnique = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/db/client", () => ({ prisma: { connectLink: { findUnique } } }));
+vi.mock("@/lib/db/client", () => ({ prisma: { zernioConnection: { findUnique: async () => null }, connectLink: { findUnique } } }));
 vi.mock("@/lib/workspace-access", () => ({
   getCurrentWorkspaceContext: async () => ({ workspaceId: "workspace" }),
 }));

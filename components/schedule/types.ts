@@ -57,9 +57,10 @@ export const PLATFORM_LABEL: Record<string, string> = {
   telegram: "Telegram",
   pinterest: "Pinterest",
   google_business: "Google Business",
+  x: "X",
 };
 
-export const POSTABLE: SchedulePlatform[] = ["instagram", "facebook", "youtube", "tiktok", "linkedin", "threads", "pinterest", "google_business", "telegram"];
+export const POSTABLE: SchedulePlatform[] = ["instagram", "facebook", "youtube", "tiktok", "linkedin", "threads", "pinterest", "google_business", "x", "telegram"];
 
 /** Every platform a post goes to, in a stable order. */
 export function postPlatforms(p: Post, channelOf: Map<string, Channel>): SchedulePlatform[] {

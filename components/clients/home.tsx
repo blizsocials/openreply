@@ -8,7 +8,7 @@ import { AddPanel, ClientPanel, MINE } from "@/components/clients/panel";
 import { api } from "@/components/flows/ui";
 import { PlatformIcon, type PlatformId } from "@/components/platform-icon";
 
-const NOTICES: Record<string, string> = { connected: "Account connected.", denied: "The connection was cancelled.", no_locations: "That Google account has no business profile.", no_channel: "That Google account has no YouTube channel.", not_configured: "This platform is not switched on yet.", invalid: "The connection timed out. Please try again.", failed: "The connection failed. Please try again." };
+const NOTICES: Record<string, string> = { connected: "Account connected.", denied: "The connection was cancelled.", full: "Both free TikTok places are in use. Another account has a monthly cost, so ask Diana first.", no_locations: "That Google account has no business profile.", no_channel: "That Google account has no YouTube channel.", not_configured: "This platform is not switched on yet.", invalid: "The connection timed out. Please try again.", failed: "The connection failed. Please try again." };
 
 export default function ClientsHome() {
   const d = useClientList();
@@ -18,7 +18,7 @@ export default function ClientsHome() {
   const [note, setNote] = useState("");
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
-    const k = ["youtube", "tiktok", "pinterest", "linkedin", "threads", "google_business"].map((x) => p.get(x)).find(Boolean), why = p.get("reason"), who = p.get("client");
+    const k = ["youtube", "tiktok", "pinterest", "linkedin", "threads", "google_business", "x"].map((x) => p.get(x)).find(Boolean), why = p.get("reason"), who = p.get("client");
     queueMicrotask(() => { if (k) setNote(`${NOTICES[k] ?? k}${why ? ` (${why})` : ""}`); if (who) setOpen(who); });
   }, []);
   const broken = d.clients.filter((c) => c.broken.length);

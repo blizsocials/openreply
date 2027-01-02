@@ -14,7 +14,7 @@ export type Client = Account & { title: string; picture: string | null; follower
 type Health = { clients: { id: string; picture: string | null; followers: number | null; instagram: State; facebook: State; facebookName: string | null }[]; connections: { id: string; state: State }[] };
 
 export const PLATFORMS: PlatformId[] = ["instagram", "facebook", "youtube", "tiktok", "linkedin", "pinterest", "threads", "google_business", "telegram"];
-export const LABEL: Record<string, string> = { instagram: "Instagram", facebook: "Facebook", youtube: "YouTube", tiktok: "TikTok", linkedin: "LinkedIn", pinterest: "Pinterest", threads: "Threads", telegram: "Telegram", google_business: "Google Business", whatsapp: "WhatsApp" };
+export const LABEL: Record<string, string> = { instagram: "Instagram", facebook: "Facebook", youtube: "YouTube", tiktok: "TikTok", linkedin: "LinkedIn", pinterest: "Pinterest", threads: "Threads", telegram: "Telegram", google_business: "Google Business", x: "X", whatsapp: "WhatsApp" };
 /** Instagram names are often stuffed with search words. Keep the brand, drop the rest. */
 const clean = (s: string) => { const t = s.split(/\s*[|•·]\s*|\s+[-–—]\s+/)[0].trim() || s; return t.replace(/\b[A-Z]{5,}\b/g, (w) => w[0] + w.slice(1).toLowerCase()); };
 const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -27,7 +27,7 @@ export function useClientList() {
   const owner = (x: Connection) => x.instagramAccountId ?? accounts.find((y) => plain(y.username) === plain(x.clientName))?.id ?? null;
   const clients: Client[] = accounts.map((x) => {
     const live = h.data?.clients.find((y) => y.id === x.id), mine = saved.filter((y) => owner(y) === x.id);
-    const spots = [...PLATFORMS, ...(mine.some((y) => y.platform === "whatsapp") ? (["whatsapp"] as PlatformId[]) : [])].map((id): Spot => {
+    const spots = [...PLATFORMS, ...(["x", "whatsapp"] as PlatformId[]).filter((p) => mine.some((y) => y.platform === p))].map((id): Spot => {
       if (id === "instagram") return { id, state: live?.instagram ?? "unknown", who: `@${x.username}` };
       if (id === "facebook") return { id, state: live?.facebook ?? "unknown", who: live?.facebookName ?? "" };
       const hit = mine.filter((y) => y.platform === id);

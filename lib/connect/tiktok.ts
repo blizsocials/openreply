@@ -1,5 +1,7 @@
 import { openVideo } from "@/lib/connect/gdrive";
 import { prisma } from "@/lib/db/client";
+import { isZernio, postToZernioTiktok, zernioTiktokCreator, zernioTiktokReady, zernioTiktokStatus } from "@/lib/connect/zernio-tiktok";
+import { deliveryUrl } from "@/lib/publishing/video-delivery";
 import { hasEnv, refreshOnWeb } from "@/lib/connect/refresh-on-web";
 import { requireEnv } from "@/lib/env";
 import { decryptToken, encryptToken } from "@/lib/meta/oauth";
@@ -38,6 +40,8 @@ async function tokenRequest(params: Record<string, string>): Promise<Token> {
   return data;
 }
 
+const throughZernio = async (id: string) => isZernio((await prisma.socialConnection.findUnique({ where: { id }, select: { externalId: true } }))?.externalId ?? "");
+
 export function exchangeTiktokCode(code: string, redirectUri: string) {
   return tokenRequest({ code, grant_type: "authorization_code", redirect_uri: redirectUri });
 }
@@ -54,6 +58,7 @@ export async function getTiktokUser(accessToken: string) {
 export async function tiktokAccessToken(connectionId: string): Promise<string> {
   const c = await prisma.socialConnection.findUnique({ where: { id: connectionId } });
   if (!c) throw new Error("TikTok account is no longer connected");
+  if (isZernio(c.externalId)) { await zernioTiktokReady(c.id); return ""; }
   if (c.expiresAt && c.expiresAt.getTime() > Date.now() + 60_000) return decryptToken(c.accessToken);
   if (!c.refreshToken) throw new Error("TikTok connection expired; reconnect the account");
   if (!hasEnv("TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET")) {
@@ -97,6 +102,7 @@ export type TiktokCreator = {
  * message when the creator cannot post right now.
  */
 export async function tiktokCreatorInfo(connectionId: string): Promise<TiktokCreator> {
+  if (await throughZernio(connectionId)) return zernioTiktokCreator(connectionId);
   const token = await tiktokAccessToken(connectionId);
   const c = await api<{
     creator_nickname?: string; creator_avatar_url?: string; privacy_level_options?: string[];
@@ -134,9 +140,10 @@ export function tiktokSettingsProblem(s: TiktokSettings | null | undefined): str
 
 /** Uploads a video (public URL) to a client's TikTok with the settings the team chose. Returns the publish id. */
 export async function postToTiktok(connectionId: string, videoUrl: string, caption: string, settings: TiktokSettings | null, beforePublic: (ref?: string) => Promise<void> = async () => {}): Promise<string> {
-  const token = await tiktokAccessToken(connectionId);
   const problem = tiktokSettingsProblem(settings);
   if (problem || !settings) throw new Error(`TikTok: ${problem}`);
+  if (await throughZernio(connectionId)) return postToZernioTiktok(connectionId, await deliveryUrl(videoUrl), caption, settings, beforePublic);
+  const token = await tiktokAccessToken(connectionId);
   // Check again at posting time: the creator's options can change after scheduling.
   const creator = await api<{ privacy_level_options?: string[]; comment_disabled?: boolean; duet_disabled?: boolean; stitch_disabled?: boolean }>("/post/publish/creator_info/query/", token, {});
   if (!(creator.privacy_level_options ?? []).includes(settings.privacy)) {
@@ -180,6 +187,7 @@ export async function postToTiktok(connectionId: string, videoUrl: string, capti
 
 /** Where TikTok is with a post: PROCESSING_UPLOAD, PROCESSING_DOWNLOAD, SEND_TO_USER_INBOX, PUBLISH_COMPLETE or FAILED. */
 export async function tiktokPublishStatus(connectionId: string, publishId: string): Promise<{ status: string; reason: string | null }> {
+  if (await throughZernio(connectionId)) return zernioTiktokStatus(connectionId, publishId);
   const token = await tiktokAccessToken(connectionId);
   const r = await api<{ status?: string; fail_reason?: string }>("/post/publish/status/fetch/", token, { publish_id: publishId });
   return { status: r.status ?? "UNKNOWN", reason: r.fail_reason || null };

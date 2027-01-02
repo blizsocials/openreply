@@ -20,6 +20,7 @@ const PLATFORMS = [
 
 const MESSAGES: Record<string, string> = {
   connected: "Connected. Thank you!",
+  full: "TikTok is not open for new connections right now. Your Blizsocials manager will tell you when it is.",
   no_locations: "That Google account has no business profile. Try the account that manages it.",
   denied: "You cancelled the connection. You can try again any time.",
   no_channel: "That Google account has no YouTube channel. Sign in with the account that owns or manages the channel.",
@@ -46,7 +47,7 @@ export default async function ConnectPage({
         select: { platform: true, name: true },
       })
     : [];
-  const status = query.youtube ?? query.tiktok ?? query.pinterest ?? query.threads ?? query.google_business ?? (query.error === "expired" ? "expired" : undefined);
+  const status = query.youtube ?? query.tiktok ?? query.pinterest ?? query.threads ?? query.google_business ?? query.x ?? (query.error === "expired" ? "expired" : undefined);
 
   return (
     <main style={{ minHeight: "100vh", background: "#F4F3EF", padding: "40px 20px", fontFamily: "var(--font-montserrat), sans-serif", color: "#121212" }}>

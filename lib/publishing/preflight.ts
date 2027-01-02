@@ -7,6 +7,7 @@ import { linkedinAccessToken } from "@/lib/connect/linkedin";
 import { tiktokAccessToken } from "@/lib/connect/tiktok";
 import { youtubeAccessToken } from "@/lib/connect/youtube";
 import { pinterestAccessToken } from "@/lib/connect/pinterest";
+import { xAccessToken } from "@/lib/connect/x";
 import { googleBusinessAccessToken } from "@/lib/connect/google-business";
 import { threadsAccessToken } from "@/lib/connect/threads";
 import { settingsProblem, type PlatformSettings } from "@/lib/schedule/platform-settings";
@@ -72,6 +73,7 @@ async function checkPost(post: Due, accountProblem: Map<string, string | null>, 
       if (c.platform === "tiktok") await tiktokAccessToken(connectionId);
       if (c.platform === "linkedin") await linkedinAccessToken(connectionId);
       if (c.platform === "pinterest") await pinterestAccessToken(connectionId);
+      if (c.platform === "x") await xAccessToken(connectionId);
       if (c.platform === "google_business") await googleBusinessAccessToken(connectionId);
       if (c.platform === "threads") await threadsAccessToken(connectionId);
     } catch {

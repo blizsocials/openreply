@@ -10,7 +10,7 @@ import { PlatformIcon, type PlatformId } from "@/components/platform-icon";
 import { writeClient } from "@/lib/client-selection";
 
 /** Platforms a person can sign in to through a connect link. */
-export const MINE: PlatformId[] = ["youtube", "tiktok", "linkedin", "pinterest", "threads", "google_business"];
+export const MINE: PlatformId[] = ["youtube", "tiktok", "linkedin", "pinterest", "threads", "google_business", "x"];
 const day = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
 
 function Sheet({ label, close, children }: { label: string; close: () => void; children: React.ReactNode }) {

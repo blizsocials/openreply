@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db/client";
 import { tiktokSettingsProblem } from "@/lib/connect/tiktok";
 import { captionFor, cleanSettings, platformSettingsSchema, settingsProblem, type PlatformSettings } from "@/lib/schedule/platform-settings";
 import type { SchedulePlatform } from "@/lib/schedule/media-fit";
-import { hasPhone } from "@/lib/schedule/media-fit";
+import { hasLink, hasPhone, X_LIMIT, xLength } from "@/lib/schedule/media-fit";
 import { POSTABLE } from "@/components/schedule/types";
 import { groupScheduleClients, selectionBelongsToClient } from "@/lib/schedule/client-groups";
 import { readDriveVideoUrl } from "@/lib/schedule/drive-link";
@@ -103,6 +103,11 @@ export async function checkPost(input: PostInput, workspaceId: string): Promise<
     if (conns.some((c) => c.platform === "youtube" || c.platform === "tiktok") && !isVideo) return fail("YouTube and TikTok need a video");
     if (conns.some((c) => c.platform === "telegram") && isVideo) return fail("Telegram takes text or images for now; untick it to post this video");
     if (conns.some((c) => c.platform === "google_business") && isVideo) return fail("Google Business takes words and a picture, not video; untick it to post this video");
+    if (conns.some((c) => c.platform === "x")) {
+      const words = captionFor(input.caption, settings, "x");
+      if (xLength(words) > X_LIMIT) return fail("X takes up to 280 characters. Write a shorter version for it");
+      if (hasLink(words)) return fail("X charges much more for a post with a link. Write a version for X without the link");
+    }
     if (conns.some((c) => c.platform === "google_business")) {
       const words = captionFor(input.caption, settings, "google_business");
       if (!words.trim()) return fail("Google Business needs the words");
@@ -117,7 +122,7 @@ export async function checkPost(input: PostInput, workspaceId: string): Promise<
     const extrasProblem = settingsProblem(settings, { platforms: every, images: input.mediaAssetIds.length, isVideo });
     if (extrasProblem) return fail(extrasProblem);
     if (input.repeatEveryDays && input.repeatUntil && input.scheduledAt && new Date(input.repeatUntil) <= new Date(input.scheduledAt)) return fail("The repeat end date must be after the first post");
-    const textOnly = input.platforms.length === 0 && conns.every((c) => ["linkedin", "telegram", "threads", "google_business"].includes(c.platform));
+    const textOnly = input.platforms.length === 0 && conns.every((c) => ["linkedin", "telegram", "threads", "google_business", "x"].includes(c.platform));
     if (conns.some((c) => c.platform === "pinterest") && !isVideo && !input.mediaAssetIds.length) return fail("Pinterest needs an image or a video");
     if (!isVideo && !input.mediaAssetIds.length && !(textOnly && input.caption.trim())) return fail(textOnly ? "Write the post text" : "Add at least one image");
   }

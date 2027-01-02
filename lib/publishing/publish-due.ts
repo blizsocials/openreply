@@ -12,6 +12,8 @@ import { linkedinAccessToken, linkedinPublish } from "@/lib/connect/linkedin";
 import { alertPostFailed } from "@/lib/publishing/alerts";
 import { CONFIRMED, sendOnce, Unconfirmed, type Ids, type Note } from "@/lib/publishing/send-once";
 import { createPin } from "@/lib/connect/pinterest";
+import { findOnX, postToX } from "@/lib/connect/x";
+import { findZernioTiktok, isZernio } from "@/lib/connect/zernio-tiktok";
 import { createGoogleBusinessPost, findGoogleBusinessPost } from "@/lib/connect/google-business";
 import { captionFor, formatFor, type PlatformSettings } from "@/lib/schedule/platform-settings";
 
@@ -133,7 +135,7 @@ async function findOnInstagram(ig: string, token: string, caption: string, since
   return (recent.data ?? []).find((m) => (m.caption ?? "").trim() === caption.trim() && m.timestamp && Date.parse(m.timestamp) >= since) ?? null;
 }
 
-const LABEL: Record<string, string> = { youtube: "YouTube", tiktok: "TikTok", linkedin: "LinkedIn", threads: "Threads", telegram: "Telegram", pinterest: "Pinterest", google_business: "Google Business" };
+const LABEL: Record<string, string> = { youtube: "YouTube", tiktok: "TikTok", linkedin: "LinkedIn", threads: "Threads", telegram: "Telegram", pinterest: "Pinterest", google_business: "Google Business", x: "X" };
 /** What went wrong on each platform that did not go out. `hold` when only a person can settle it. */
 class NotAllOut extends Error {
   hold: boolean;
@@ -175,6 +177,8 @@ async function publishOne(postId: string) {
       await sendOnce({
         key: connectionId, name, ids: done, save,
         ...(connection.platform === "threads" ? { look: (n: Note) => (n.ref ? findOnThreads(connection.id, n.ref, words("threads")) : Promise.resolve(undefined)) } : {}),
+        ...(connection.platform === "tiktok" && isZernio(connection.externalId) ? { look: (n: Note) => findZernioTiktok(connection.id, n.ref) } : {}),
+        ...(connection.platform === "x" ? { look: (n: Note) => findOnX(connection.id, connection.externalId, words("x"), n.at - 60_000) } : {}),
         ...(connection.platform === "google_business" ? { look: (n: Note) => findGoogleBusinessPost(connection.id, words("google_business"), n.at - 60_000) } : {}),
         send: async (beforePublic) => {
           switch (connection.platform) {
@@ -194,6 +198,8 @@ async function publishOne(postId: string) {
             case "telegram":
               if (isVideo) throw new Error("Telegram video posting is not switched on yet; post text or images");
               return telegramPublish(await telegramToken(connection.id), connection.externalId, words("telegram"), media, beforePublic);
+            case "x":
+              return postToX(connection.id, words("x"), { images: isVideo ? [] : media, video: isVideo ? post.videoUrl : null }, beforePublic);
             case "google_business":
               if (isVideo) throw new Error("Google Business takes words and a picture, not video");
               return createGoogleBusinessPost(connection.id, words("google_business"), media[0] ?? null, beforePublic);

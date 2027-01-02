@@ -4,7 +4,7 @@
  * and covered by tests.
  */
 
-export type SchedulePlatform = "instagram" | "facebook" | "youtube" | "tiktok" | "linkedin" | "threads" | "telegram" | "pinterest" | "google_business";
+export type SchedulePlatform = "instagram" | "facebook" | "youtube" | "tiktok" | "linkedin" | "threads" | "telegram" | "pinterest" | "google_business" | "x";
 
 export type VideoFacts = { seconds: number | null; width: number; height: number; bytes: number };
 
@@ -70,7 +70,14 @@ export const CAPTION_LIMIT: Record<SchedulePlatform, number> = {
   // A Pin's description.
   pinterest: 500,
   google_business: 1500,
+  x: 280,
 };
+
+export const X_LIMIT = 280;
+const X_LINK = /(?:https?:\/\/|www\.)\S+|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|ng|org|net|co|io|africa|tech|app|me|ly|gle|info|shop|store)\b(?:\/\S*)?/gi;
+export const hasLink = (t: string) => (X_LINK.lastIndex = 0, X_LINK.test(t));
+/** X's own way of counting: every link is 23, and emoji and some scripts count twice. */
+export const xLength = (t: string) => (t.match(X_LINK)?.length ?? 0) * 23 + [...t.replace(X_LINK, "")].reduce((n, c) => { const p = c.codePointAt(0)!; return n + (p <= 4351 || (p >= 8192 && p <= 8205) || (p >= 8208 && p <= 8223) || (p >= 8242 && p <= 8247) ? 1 : 2); }, 0);
 
 /** Google turns down an update that has a phone number in its words. */
 export const hasPhone = (t: string) => /(?:\+?\d[\s().-]?){10,}/.test(t);
@@ -152,6 +159,13 @@ export function fitFor(platform: SchedulePlatform, m: MediaFacts, format: "POST"
       }
       if (tooLong) return captionWarn!;
       return ok(m.kind === "VIDEO" ? "Video Pin" : m.kind === "CAROUSEL" ? `Carousel Pin of ${m.images}` : "Image Pin", m.kind === "IMAGE" ? "Tall 2:3 images get the most room on Pinterest." : "");
+    }
+    case "x": {
+      if (m.kind === "TEXT" && !m.captionLength) return block("Write the post", "X needs the words.");
+      if (tooLong) return block("Too long", "X takes 280 characters. Write a shorter version for it.");
+      if (m.kind === "VIDEO" && secs != null && secs > 1200) return block("Too long", "X videos can be up to 20 minutes.");
+      if (m.kind === "CAROUSEL" && m.images > 4) return warn("First 4 pictures", "X takes up to 4 pictures, so it gets the first 4.");
+      return ok(m.kind === "TEXT" ? "Post" : m.kind === "VIDEO" ? "Video" : m.kind === "CAROUSEL" ? `${m.images} pictures` : "Post with a picture", "Leave links out. X charges much more for a post with a link.");
     }
     case "google_business": {
       if (m.kind === "VIDEO") return block("Picture or words only", "Google Business updates take words and one picture, not video.");

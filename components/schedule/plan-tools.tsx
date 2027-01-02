@@ -148,7 +148,7 @@ export function BestPosts({ clients, first, posts, onClose, onSaved }: { clients
 // -------------------------------------------------------- Bring a sheet
 
 type Edit = { client?: string; at?: string; skip?: boolean };
-const WORDS: [SchedulePlatform, RegExp][] = [["instagram", /^(ig|insta(gram)?)$/], ["facebook", /^(fb|facebook)$/], ["linkedin", /^(li|linked ?in)$/], ["threads", /^threads?$/], ["tiktok", /^(tt|tik ?tok)$/], ["youtube", /^(yt|you ?tube|shorts)$/], ["pinterest", /^pinterest$/], ["google_business", /^(gbp|google( business( profile)?)?)$/], ["telegram", /^telegram$/]];
+const WORDS: [SchedulePlatform, RegExp][] = [["instagram", /^(ig|insta(gram)?)$/], ["facebook", /^(fb|facebook)$/], ["linkedin", /^(li|linked ?in)$/], ["threads", /^threads?$/], ["tiktok", /^(tt|tik ?tok)$/], ["youtube", /^(yt|you ?tube|shorts)$/], ["pinterest", /^pinterest$/], ["x", /^(x|twitter)$/], ["google_business", /^(gbp|google( business( profile)?)?)$/], ["telegram", /^telegram$/]];
 const isVideo = (f: File) => f.type.startsWith("video/") || /\.(mp4|mov)$/i.test(f.name);
 
 export function BringSheet({ clients, only, zoneOf, onClose, onSaved }: { clients: ClientGroup[]; /** Set while one client is open: a sheet with no Client column is theirs. */ only: ClientGroup | null; zoneOf: (key: string) => string; onClose: () => void; onSaved: (at: Date) => void }) {

@@ -222,3 +222,8 @@ Staff side lives in `components/rewards/`: `studio.tsx` (tabs, list grouped by w
 - Codes are ten letters and numbers (`makeCode`), and `readCode` accepts any way of typing them.
 - The client approves on `review.tsx`: the real page, working, plus odds, what people leave and the last day.
 - No clock is shown without a real last day.
+
+## TikTok through Zernio, X, Google Business (2 January 2027)
+- `lib/connect/zernio-tiktok.ts`: a TikTok connection whose `externalId` starts with `zernio:` posts through Zernio (API v2), publicly. Key: Settings, `/settings/tiktok`, kept encrypted in `ZernioConnection`. Never connect more than `FREE_ACCOUNTS` (2) without Diana: the third costs money each month. Do not use Zernio API v1 for new work.
+- `lib/connect/x.ts`: X's own API, prepaid by Diana. Keys `X_CLIENT_ID` and `X_CLIENT_SECRET` on Vercel only; callback `/api/connect/x/callback`. Posts with a link are refused in `post-input.ts` because they cost about 13 times more.
+- `lib/connect/google-business.ts`: words and one picture. Not offered on client links until Google reviews the scope. Leave Data Access in Google Cloud alone while the YouTube review is open.
