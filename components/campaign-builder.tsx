@@ -320,7 +320,13 @@ export default function CampaignBuilder({ mode, campaignId }: CampaignBuilderPro
     const goal = q.get("goal") ?? "";
     const g = { price: [["price", "how much", "last price"], "here is our price list.", "See prices"], link: [["link"], "here is the link you asked for.", "Open link"], guide: [["guide"], "here is the guide. Tell me how it helps.", "Open the guide"], questions: [["info"], "thank you for asking. Tell me what you need and I will help.", ""], person: [["help"], "thank you for reaching out. Someone from the team will reply here shortly.", ""] }[goal] as [string[], string, string] | undefined;
     const mine = (x: string) => x.replaceAll("{first_name}", "{username}");
-    if (s) {
+    const word = q.get("word"), to = q.get("link");
+    // A reward campaign hands over its page, word and name from "Share it".
+    if (word && to && /^https:\/\//.test(to)) {
+      const acc = q.get("account"); if (acc) setSelectedAccountId(acc);
+      setName(`${q.get("name") ?? word}: comments`.slice(0, 80)); setKeywordText(word); setTrackedDestinationUrl(to); setLinkButtonLabel((q.get("button") ?? "Open it").slice(0, 20));
+      setDmMessage("Hi {username}, here it is. Tap the button and good luck."); setPublicReplyEnabled(true); setPublicReplyMessages(["Sent, {username}. Check your messages."]);
+    } else if (s) {
       setName(STARTERS.find((x) => x.ig === s)?.name ?? "");
       setKeywordText(s.keywords.join(", ")); setDmMessage(mine(s.message)); setPublicReplyEnabled(true); setPublicReplyMessages([mine(s.publicReply)]);
       if (s.linkLabel) setLinkButtonLabel(s.linkLabel);

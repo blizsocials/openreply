@@ -7,8 +7,8 @@ export const metadata = { title: "Campaign poster", robots: { index: false, foll
 
 type Page = { title?: string; copy?: string; type?: string; color?: string; accent?: string; redeem?: string; redeemNote?: string };
 
-export default async function Poster({ params }: { params: Promise<{ key: string }> }) {
-  const { key } = await params;
+export default async function Poster({ params, searchParams }: { params: Promise<{ key: string }>; searchParams: Promise<{ to?: string }> }) {
+  const { key } = await params, { to } = await searchParams;
   if (process.env.REWARDS_ENABLE_WAITLIST !== "true" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(key)) notFound();
   const [row] = await prisma.$queryRaw<{ name: string; customer_page: Page }[]>`
     SELECT cl.name, r.customer_page FROM rewards.publications p
@@ -18,7 +18,7 @@ export default async function Poster({ params }: { params: Promise<{ key: string
     WHERE p.public_key=${key}::uuid AND r.state='approved'`;
   if (!row) notFound();
   const origin = process.env.REWARDS_APP_ORIGIN || "https://automations.blizsocials.com";
-  const url = `${origin}/rewards-campaign/${key}`;
+  const url = to && /^[a-z0-9][a-z0-9-]{2,47}$/.test(to) ? `${origin}/go/${to}` : `${origin}/rewards-campaign/${key}`;
   const svg = await QRCode.toString(url, { type: "svg", margin: 1, errorCorrectionLevel: "M" });
   const page = row.customer_page;
   const bg = /^#[0-9a-f]{6}$/i.test(page.color || "") ? page.color : "#252044";

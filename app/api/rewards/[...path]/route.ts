@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { getCurrentUserId } from "@/lib/auth";
 import { prisma } from "@/lib/db/client";
-import {config,contact,entry} from "./campaign-rules";
+import { isOver, makeCode, readCode,config,contact,entry} from "./campaign-rules";
 import { upsertContact } from "@/lib/growth/contacts";
 import { generate, aiReady } from "@/lib/growth/ai";
 const TEST_CLIENT="bd2bea56-877a-4c20-8bde-f0163a328c81";
@@ -10,7 +10,6 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 type RouteContext = { params: Promise<{ path: string[] }> };
-const mint=()=>randomBytes(18).toString("base64url");
 const refMint=()=>randomBytes(6).toString("base64url");
 const slugify=(t:string)=>t.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,30)||"link";
 const shortId=()=>Array.from(randomBytes(5),b=>"abcdefghjkmnpqrstuvwxyz23456789"[b%31]).join("");
@@ -107,7 +106,7 @@ export async function GET(_request: Request, context: RouteContext) {
   if (area === "staff" && key === "links" && !extra) {
     const access = await workspace();
     if (!access) return reply(403, { error: "Rewards staff access required." });
-    const links = await prisma.$queryRaw<Record<string,unknown>[]>`SELECT l.id,l.slug,l.label,l.channel,l.target,l.client_id,cl.name AS client,l.payout_per_sale,l.paid_total,l.created_at,
+    const links = await prisma.$queryRaw<Record<string,unknown>[]>`SELECT l.id,l.slug,l.label,l.channel,l.target,l.client_id,l.campaign_id,cl.name AS client,l.payout_per_sale,l.paid_total,l.created_at,
       (SELECT coalesce(sum(n),0) FROM rewards.link_clicks WHERE link_id=l.id)::int AS clicks,
       (SELECT count(*) FROM rewards.entries e WHERE e.referred_by=coalesce(l.ref_code,l.slug))::int AS signups,
       (SELECT count(*) FROM rewards.entries e WHERE e.referred_by=coalesce(l.ref_code,l.slug) AND e.state = ANY(${SOLD}))::int AS sales,
@@ -118,7 +117,7 @@ export async function GET(_request: Request, context: RouteContext) {
       FROM generate_series((now() AT TIME ZONE 'Africa/Lagos')::date-13,(now() AT TIME ZONE 'Africa/Lagos')::date,interval '1 day') d ORDER BY d`;
     return reply(200, { links, days });
   }
-  if (area === "staff" && key && uuid.test(key) && (extra === "stats" || extra === "export" || extra === "page")) {
+  if (area === "staff" && key && uuid.test(key) && (extra === "stats" || extra === "export" || extra === "page" || extra === "people")) {
     const access = await workspace();
     if (!access) return reply(403, { error: "Rewards staff access required." });
     const [owned] = await prisma.$queryRaw<{title:string}[]>`SELECT title FROM rewards.campaigns WHERE id=${key}::uuid
@@ -129,6 +128,11 @@ export async function GET(_request: Request, context: RouteContext) {
         JOIN rewards.campaigns c ON c.id=r.campaign_id JOIN rewards.clients cl ON cl.id=c.client_id
         WHERE r.campaign_id=${key}::uuid ORDER BY r.revision DESC LIMIT 1`;
       return latest ? reply(200, { name: latest.name, customer_page: latest.customer_page }) : unavailable();
+    }
+    if (extra === "people") {
+      const people = await prisma.$queryRaw`SELECT e.id,e.campaign_id,e.revision,CASE WHEN e.email LIKE 'tel:%' THEN '' ELSE e.email END AS email,e.state,e.proof,e.feedback,e.purchase_total::text AS purchase_total,e.name,e.phone,e.company,e.answers,e.reward,e.ref_code,e.referred_by,e.created_at,e.expires_at
+        FROM rewards.entries e WHERE e.campaign_id=${key}::uuid ORDER BY e.created_at DESC LIMIT 1000`;
+      return reply(200, { people });
     }
     if (extra === "export") {
       const rows = await prisma.$queryRaw<Record<string,unknown>[]>`SELECT created_at,name,CASE WHEN email LIKE 'tel:%' THEN '' ELSE email END AS email,phone,company,state,reward,proof AS order_ref,purchase_total::text AS amount,feedback,answers,ref_code,referred_by
@@ -167,15 +171,19 @@ export async function GET(_request: Request, context: RouteContext) {
     const clients = await prisma.$queryRaw`SELECT id, name, instagram_account_id FROM rewards.clients
       WHERE workspace_id = ${access.id} AND rewards.can_manage(${access.id},${access.userId}) ORDER BY name`;
     const accounts = await prisma.instagramAccount.findMany({ where: { workspaceId: access.id }, select: { id: true, username: true, name: true }, orderBy: { username: "asc" } });
-    const campaigns = await prisma.$queryRaw`SELECT c.id, c.client_id, c.title, r.revision, r.state, r.client_note, p.public_key
+    const found = await prisma.$queryRaw<Record<string, unknown>[]>`SELECT c.id, c.client_id, c.title, r.revision, r.state, r.client_note, p.public_key,
+        (SELECT count(*) FROM rewards.entries e WHERE e.campaign_id=c.id AND e.dedupe_key NOT LIKE 'reward:%')::int AS people,
+        (SELECT count(*) FROM rewards.entries e WHERE e.campaign_id=c.id AND e.state IN ('pending','registered'))::int AS waiting,
+        (SELECT jsonb_build_object('closed',v.customer_page->'closed','endsOn',v.customer_page->'endsOn') FROM rewards.revisions v WHERE v.campaign_id=c.id AND v.revision=p.revision) AS run
       FROM rewards.campaigns c JOIN LATERAL (SELECT revision,state,client_note FROM rewards.revisions
         WHERE campaign_id=c.id ORDER BY revision DESC LIMIT 1) r ON true
       LEFT JOIN rewards.publications p ON p.campaign_id=c.id
       WHERE c.workspace_id=${access.id} AND rewards.can_manage(${access.id},${access.userId}) ORDER BY c.title`;
+    const campaigns = found.map(({ run, ...c }) => ({ ...c, over: !!run && isOver(run), ends_on: (run as { endsOn?: string } | null)?.endsOn ?? null, closed: (run as { closed?: boolean } | null)?.closed === true }));
     const entries=await prisma.$queryRaw`SELECT e.id,e.campaign_id,e.revision,CASE WHEN e.email LIKE 'tel:%' THEN '' ELSE e.email END AS email,e.state,e.proof,e.feedback,e.purchase_total::text AS purchase_total,e.name,e.phone,e.company,e.answers,e.reward,e.ref_code,e.referred_by,e.created_at
       FROM rewards.entries e JOIN rewards.campaigns c ON c.id=e.campaign_id
       WHERE c.workspace_id=${access.id} AND rewards.can_manage(${access.id},${access.userId})
-      ORDER BY e.created_at DESC LIMIT 250`;
+      ORDER BY (e.state IN ('pending','registered')) DESC, e.created_at DESC LIMIT 250`;
     return reply(200, { clients, campaigns, entries, accounts, aiReady: aiReady() });
   }
   if (area === "review" && key && token.test(key)) {
@@ -196,6 +204,7 @@ export async function GET(_request: Request, context: RouteContext) {
       WHERE p.public_key=${key}::uuid AND r.state='approved'
     `;
     if (!page) return unavailable();
+    if (isOver(page.customer_page)) return reply(200, { name: page.name, customer_page: page.customer_page, over: true });
     await prisma.$executeRaw`INSERT INTO rewards.views(campaign_id,day,n) VALUES(${page.campaign_id}::uuid,(now() AT TIME ZONE 'Africa/Lagos')::date,1)
       ON CONFLICT (campaign_id,day) DO UPDATE SET n=rewards.views.n+1`.catch(()=>undefined);
     return reply(200, { name: page.name, customer_page: page.customer_page });
@@ -254,6 +263,7 @@ export async function POST(request: Request, context: RouteContext) {
           JOIN rewards.campaigns c ON c.id=p.campaign_id JOIN rewards.clients cl ON cl.id=c.client_id
           WHERE p.public_key=${key}::uuid AND r.state='approved' FOR SHARE OF p`;
       if(!page)return unavailable();
+      if(isOver(page.customer_page))return reply(410,{error:"This one has ended. Follow us so you catch the next one."});
       if(page.client_id===TEST_CLIENT&&!email.endsWith("@example.com"))return reply(400,{error:"Use an @example.com address on the test client."});
       const rules=config(page.customer_page);
       if(!rules)return unavailable();
@@ -291,7 +301,7 @@ export async function POST(request: Request, context: RouteContext) {
       if(!result)return reply(400,{error:rules.options.length&&!available.some(Boolean)?"All the prizes for this campaign have been claimed.":"Complete the campaign entry and check its eligibility rules."});
       const state=referred?"pending":result.state;
       const reward=referred?null:result.reward;
-      const code=state==="issued"?mint():null;
+      const code=state==="issued"?makeCode():null;
       const refCode=state==="advocate"?refMint():null;
       const dedupe=rules.type==="Loyalty"?result.proof.toLowerCase():identity+"#"+(seen.n+1);
       const inserted=await tx.$queryRaw<{id:string}[]>`
@@ -354,7 +364,7 @@ Reply with JSON only: {"type":string,"title":string (max 60 chars, punchy),"copy
     try { return reply(200, JSON.parse(text)); } catch { return reply(502,{error:"The AI answer was not usable. Try again."}); }
   }
   if (key === "coupon") {
-    const code = clean(input.code,120);
+    const code = readCode(clean(input.code,120));
     if (!code) return reply(400,{error:"Enter the claim code."});
     const [found] = await prisma.$queryRaw<{id:string;title:string;client:string;reward:string|null;state:string;expires_at:Date|null;name:string|null;phone:string|null}[]>`
       SELECT e.id,c.title,cl.name AS client,e.reward,e.state,e.expires_at,e.name,e.phone FROM rewards.entries e
@@ -382,7 +392,7 @@ Reply with JSON only: {"type":string,"title":string (max 60 chars, punchy),"copy
       WHERE campaign_id=${key}::uuid ORDER BY revision DESC LIMIT 1 FOR UPDATE`;
     if (!latest || input.revision !== latest.revision) return conflict();
     if(action==="redeem"){
-      const code=clean(input.code,120);
+      const code=readCode(clean(input.code,120));
       const [redeemed]=await tx.$queryRaw<{ok:boolean}[]>`SELECT rewards.redeem(${access.id},${access.userId},${key}::uuid,${hash(code)}) AS ok`;
       return redeemed?.ok?reply(200,{redeemed:true}):conflict();
     }
@@ -405,7 +415,7 @@ Reply with JSON only: {"type":string,"title":string (max 60 chars, punchy),"copy
           WHERE campaign_id=${key}::uuid AND ref_code=${referral?.referred_by||""} AND state='advocate'`;
         if(!advocate)return conflict();
         await tx.$executeRaw`UPDATE rewards.entries SET state='confirmed',confirmed_at=now() WHERE id=${id}::uuid`;
-        const code=mint();
+        const code=makeCode();
         await tx.$executeRaw`INSERT INTO rewards.entries(campaign_id,revision,email,dedupe_key,state,reward,code_hash,expires_at,name,phone)
           VALUES(${key}::uuid,${row.revision},${advocate.email},${"reward:"+id},'issued',${rules.reward},${hash(code)},${new Date(Date.now()+rules.days*86400000)},${advocate.name},${advocate.phone})`;
         return reply(200,{code,reward:rules.reward,advocate:advocate.name||advocate.phone||advocate.email});
@@ -420,7 +430,7 @@ Reply with JSON only: {"type":string,"title":string (max 60 chars, punchy),"copy
           return reply(200,{stampRecorded:true});
         }
       }
-      const code=mint();
+      const code=makeCode();
       const expires=new Date(Date.now()+rules.days*86400000);
       await tx.$executeRaw`UPDATE rewards.entries SET state='issued',code_hash=${hash(code)},expires_at=${expires} WHERE id=${id}::uuid`;
       return reply(200,{code,reward:rules.reward});
@@ -443,6 +453,11 @@ Reply with JSON only: {"type":string,"title":string (max 60 chars, punchy),"copy
         review_expires_at=clock_timestamp()+interval '48 hours',client_note=NULL,decision_at=NULL
         WHERE campaign_id=${key}::uuid AND revision=${latest.revision}`;
       return reply(201,{reviewPath:"/rewards-review/"+secret});
+    }
+    if (action === "end") {
+      const [changed] = await tx.$queryRaw<{campaign_id:string}[]>`UPDATE rewards.revisions r SET customer_page=CASE WHEN ${input.open === true} THEN r.customer_page-'closed' ELSE r.customer_page||'{"closed":true}'::jsonb END
+        FROM rewards.publications p WHERE p.campaign_id=r.campaign_id AND p.revision=r.revision AND r.campaign_id=${key}::uuid RETURNING r.campaign_id`;
+      return changed ? reply(200,{ended:input.open!==true}) : conflict();
     }
     if (action === "publish") {
       const [published] = await tx.$queryRaw<{key:string|null}[]>`SELECT rewards.publish(${access.id},${access.userId},

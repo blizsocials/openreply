@@ -363,7 +363,7 @@ export function RewardsStage(props: { page: StagePage; submit: (body: Record<str
   return PREMIUM_SKINS.includes(props.page.customer_page.skin || "") ? <PremiumStage {...props} /> : <ClassicStage {...props} />;
 }
 
-function ClassicStage({ page, submit, demo }: { page: StagePage; submit: (body: Record<string, unknown>) => Promise<Result>; demo?: boolean }) {
+function ClassicStage({ page, submit, demo, compact }: { page: StagePage; submit: (body: Record<string, unknown>) => Promise<Result>; demo?: boolean; compact?: boolean }) {
   const d = page.customer_page;
   const skin = ["velvet", "pop", "neon", "editorial", "reveal"].includes(d.skin || "") ? (d.skin as string) : "showcase";
   const base = hex(d.color, "#252044"), lift = hex(d.gradientEnd, ""), accent = hex(d.accent, "#ffd701");
@@ -457,7 +457,7 @@ function ClassicStage({ page, submit, demo }: { page: StagePage; submit: (body: 
   );
 
   return (
-    <div className="rs-page" style={style} data-skin={skin} data-light={light(base) || undefined}>
+    <div className="rs-frame" data-compact={compact || undefined}><div className="rs-page" style={style} data-skin={skin} data-light={light(base) || undefined}>
       <div className="rs-grid">
         <p className="rs-brand">{page.name}{demo ? <span className="rs-demo">Sample preview</span> : null}</p>
         <div className="rs-copy"><h1>{d.title}</h1><p>{d.copy}</p></div>
@@ -477,11 +477,11 @@ function ClassicStage({ page, submit, demo }: { page: StagePage; submit: (body: 
             <label className="rs-field"><span>Email{d.collect?.includes("phone") ? <em> (optional)</em> : null}</span><input name="email" type="email" required={!d.collect?.includes("phone")} maxLength={254} autoComplete="email" defaultValue={demo ? "reader@example.com" : undefined} /></label>
             {error && <p className="rs-error" role="alert">{error}</p>}
             <button className="rs-cta" disabled={busy}>{busy ? (d.type === "Spin wheel" ? "Spinning…" : "One moment…") : referred ? "Claim my spot" : words.action}</button>
-            <p className="rs-fine">{d.eligibility === "new" ? "For new customers. " : d.eligibility === "returning" ? "For returning customers. " : ""}{GAMES.includes(d.type) ? "One go per person." : ""}{d.days && !["Waitlist", "Event"].includes(d.type) ? ` Rewards are valid for ${d.days} days.` : ""}</p>
+            <p className="rs-fine">{(d as { endsOn?: string }).endsOn ? `Ends ${new Date(`${(d as { endsOn?: string }).endsOn}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" })}. ` : ""}{d.eligibility === "new" ? "For new customers. " : d.eligibility === "returning" ? "For returning customers. " : ""}{GAMES.includes(d.type) ? "One go per person." : ""}{d.days && !["Waitlist", "Event"].includes(d.type) ? ` Rewards are valid for ${d.days} days.` : ""}</p>
           </form>
         )}
         <footer className="rs-foot"><span>Your details go only to {page.name} and are never sold.</span><a href="https://blizsocials.com/discover?ref=rewards" target="_blank" rel="noopener">Campaign by Blizsocials. Want one for your brand?</a></footer>
       </div>
-    </div>
+    </div></div>
   );
 }

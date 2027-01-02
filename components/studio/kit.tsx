@@ -84,14 +84,16 @@ export const Say = ({ say, onClose }: { say: { bad?: boolean; text: string; go?:
 
 /** A window in the middle on a computer, a sheet from the bottom on a phone. */
 export function Window({ title, sub, onClose, children, foot, wide }: { title: string; sub?: string; onClose: () => void; children: React.ReactNode; foot?: React.ReactNode; wide?: boolean }) {
-  const box = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null), shut = useRef(onClose);
+  useEffect(() => { shut.current = onClose; });
+  // Once, when it opens: running again on every keystroke would take the cursor out of what they are typing.
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
-    box.current?.focus();
-    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    if (!box.current?.contains(before)) box.current?.focus();
+    const key = (e: KeyboardEvent) => e.key === "Escape" && shut.current();
     window.addEventListener("keydown", key);
     return () => { window.removeEventListener("keydown", key); before?.focus?.(); };
-  }, [onClose]);
+  }, []);
   return createPortal(<div className="bliz-shell fixed inset-0 z-[70] flex items-end justify-center bg-black/45 sm:items-center sm:p-5" onClick={onClose}>
     <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()} className={`flex max-h-[92dvh] w-full flex-col rounded-t-[22px] bg-white outline-none sm:max-h-full sm:rounded-[20px] ${wide ? "sm:max-w-[940px]" : "sm:max-w-[520px]"}`}>
       <div className="flex items-start gap-3 px-5 pb-3 pt-5 sm:px-6"><div className="min-w-0 flex-1"><h2 className="text-[19px] font-semibold leading-tight">{title}</h2>{sub && <p className="mt-1 text-[14px] leading-snug text-[#555]">{sub}</p>}</div><button type="button" aria-label="Close" onClick={onClose} className="-mr-2 -mt-1 flex h-11 w-11 items-center justify-center rounded-xl hover:bg-[#F1F1F1]"><Icon n="close" /></button></div>

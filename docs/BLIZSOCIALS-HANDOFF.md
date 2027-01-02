@@ -199,3 +199,20 @@ Speed: `getAllUserMedia` takes `since` and stops paging once posts are older. Re
 ## Audience (2 Jan 2027)
 - Contacts: `components/people`, words in `lib/growth/people.ts` (stages are ordinary tags: hot lead, warm lead, follow up, customer, cold lead).
 - Email: `components/email`. Designs are edited on the design itself in a shadow root (`canvas.tsx`), saved by themselves. The editor never uses the browser's cached copy. `lib/growth/email-ready.ts` finds anything still in [brackets] and the server refuses to send until it is filled or somebody says it is meant.
+
+## Rewards studio (2 Jan 2027)
+
+Staff side lives in `components/rewards/`: `studio.tsx` (tabs, list grouped by whose move it is), `campaign.tsx` (one campaign: page, people, results, next step), `builder.tsx` (one form that creates AND fully edits), `words.ts` (plain names, chances), `intro.tsx` (the "Rewards Studio" banner with the four steps; Diana wants it kept so new staff know what to do; each person can fold it away and "How it works" brings it back). Customer pages and the 45 designs stay in `components/rewards-*.tsx`.
+
+- `fromSample`, `fromPage` and `payload` are tested against the server's `config()` for every design: saving, opening and saving again must change nothing.
+- A full design is drawn for one kind of campaign, so `withKind` and `withLook` keep design and kind together.
+- Only one `RewardsStage` may be mounted at a time: two share SVG ids and the second loses its colours.
+- The stage measures its own width when `compact` is set (container units), so previews look like a phone.
+- Full designs other than the ambassador one keep their own colours, so the colour pickers are hidden there.
+- The event hall picture carries NHEA's sign. The builder asks any other client for their own picture.
+
+- "Share it" (`share-tab.tsx`, `share.ts`): one tracked link per place (bio, story, WhatsApp, flyer, ad), named `Place: title` in `rewards.links`, with words ready to paste; taps and entries come from the same links. "They comment SPIN" opens `/campaigns/new?word=&link=&account=&name=&button=` already filled in.
+- Ending: `endsOn` (Lagos day) is part of the page; `POST /staff/<id>/end {open?}` sets or clears `closed` on the published revision. `isOver()` decides. Won codes keep working.
+- Codes are ten letters and numbers (`makeCode`), and `readCode` accepts any way of typing them.
+- The client approves on `review.tsx`: the real page, working, plus odds, what people leave and the last day.
+- No clock is shown without a real last day.

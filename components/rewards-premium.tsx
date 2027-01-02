@@ -13,7 +13,7 @@ import "./rewards-premium.css";
 
 export const PREMIUM_SKINS = ["chest", "gala", "movewheel", "service", "pass", "saas", "cinema", "gift", "eventhero", "ambassador", "ugc"];
 type Result = { code?: string; reward?: string; state?: string; refCode?: string; ambassadorPath?: string };
-type Page = StagePage["customer_page"] & { facts?: string; points?: string; faq?: string; brandName?: string; logo?: string; badge?: string; tiers?: string; art2?: string; art3?: string; days?: number };
+type Page = StagePage["customer_page"] & { facts?: string; points?: string; faq?: string; brandName?: string; logo?: string; badge?: string; tiers?: string; art2?: string; art3?: string; days?: number; endsOn?: string };
 const A = "/rewards-art/";
 const W = 524;
 
@@ -61,13 +61,15 @@ function useScale(el: React.RefObject<HTMLDivElement | null>) {
   }, [el]);
   return s;
 }
-function useCountdown() {
-  const [t, setT] = useState(["00", "00", "00"]);
+/** Counts down to the real last day. With no last day there is no clock: a deadline that is not true costs trust. */
+function useCountdown(endsOn?: string) {
+  const [t, setT] = useState(["0d", "00", "00"]);
   useEffect(() => {
-    const f = () => { const end = new Date(); end.setHours(23, 59, 59, 999); const s = Math.max(0, Math.floor((+end - Date.now()) / 1000)); setT([Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((v) => String(v).padStart(2, "0"))); };
+    if (!endsOn) return;
+    const end = Date.parse(`${endsOn}T23:59:59+01:00`), f = () => { const s = Math.max(0, Math.floor((end - Date.now()) / 1000)), two = (v: number) => String(v).padStart(2, "0"); setT(s >= 86400 ? [`${Math.floor(s / 86400)}d`, `${two(Math.floor((s % 86400) / 3600))}h`, `${two(Math.floor((s % 3600) / 60))}m`] : [two(Math.floor(s / 3600)), two(Math.floor((s % 3600) / 60)), two(s % 60)]); };
     f(); const i = setInterval(f, 1000); return () => clearInterval(i);
-  }, []);
-  return t;
+  }, [endsOn]);
+  return endsOn ? t : null;
 }
 
 export function PremiumStage({ page, submit, demo, compact }: { page: StagePage; submit: (body: Record<string, unknown>) => Promise<Result>; demo?: boolean; compact?: boolean }) {
@@ -80,7 +82,7 @@ export function PremiumStage({ page, submit, demo, compact }: { page: StagePage;
   const fields = d.fields ?? [];
   const extra = fields.filter((f) => !/^(ticket type|tickets)$/i.test(f));
   const scale = useScale(wrapRef);
-  const timer = useCountdown();
+  const timer = useCountdown(d.endsOn);
   const [tier, setTier] = useState(Math.min(1, Math.max(0, tiers.length - 1)));
   const [qty, setQty] = useState(1);
   const [rot, setRot] = useState(0);
@@ -151,7 +153,7 @@ export function PremiumStage({ page, submit, demo, compact }: { page: StagePage;
   if (skin === "chest") {
     const art = d.artwork;
     body = <div className="c t1">
-      <div className="top"><span className="brand">{brandMark() || <i />}{d.logo ? null : brand.toUpperCase()}</span><span className="timer"><b>{timer[0]}</b><b>{timer[1]}</b><b>{timer[2]}</b></span></div>
+      <div className="top"><span className="brand">{brandMark() || <i />}{d.logo ? null : brand.toUpperCase()}</span>{timer && <span className="timer" aria-label="Time left">{timer.map((v, i) => <b key={i}>{v}</b>)}</span>}</div>
       <h3>{d.title.toUpperCase()}</h3><div className="s">{d.copy}</div>
       <div className="ring" />
       <img className={"chest chestimg" + (opened ? " opening" : "")} src={art || A + (opened ? "trivo-chest.webp" : "trivo-chest-closed.webp")} alt="" />
@@ -171,6 +173,7 @@ export function PremiumStage({ page, submit, demo, compact }: { page: StagePage;
       {d.collect?.includes("phone") && <div className="cta" style={{ marginTop: 8 }}>{phoneIn("in")}</div>}
     </div>;
   } else if (skin === "movewheel") {
+    const asksName = !!d.collect?.includes("name"), boxes = extra.length + (asksName ? 1 : 0);
     const n = Math.max(2, options.length);
     body = <div className="c t3">
       <div className="hd"><b>{brandMark() || brand.toUpperCase()}</b>{d.badge && <span>{d.badge}</span>}</div>
@@ -202,9 +205,10 @@ export function PremiumStage({ page, submit, demo, compact }: { page: StagePage;
         <g transform="translate(0,-176)"><path d="M-17-26h34v12l-17 30-17-30z" fill="url(#pm-rim)" stroke="#5a6788" strokeWidth="1.5" /><path d="M-11-22h22v8l-11 20-11-20z" fill="#ff8a1e" /><circle cy="-18" r="4" fill="#fff" /></g>
       </svg>
       <img className="box" src={d.artwork || A + "ezee-boxes-v2.webp"} alt="" /><img className="van" src={d.art2 || A + "ezee-truck-v2.webp"} alt="" />
-      <div className="f" style={{ gridTemplateColumns: `repeat(${Math.max(1, Math.min(3, extra.length))},1fr)` }}>
+      <div className="f" style={{ gridTemplateColumns: asksName && boxes === 1 ? "1fr 1fr auto" : `repeat(${Math.max(1, Math.min(3, boxes))},1fr)` }}>
+        {asksName && <div><i>Your name</i>{inp("name", "Full name")}</div>}
         {extraIn("", (q, el, k) => <div key={k}><i>{q.replace(/\s*\(optional\)\s*$/i, "")}</i>{el}</div>)}
-        <div style={{ gridColumn: extra.length > 1 ? `span ${Math.min(3, extra.length) - 1}` : undefined }}><i>WhatsApp</i>{phoneIn()}</div>
+        <div style={{ gridColumn: boxes > 1 ? `span ${Math.min(3, boxes) - 1}` : undefined }}><i>WhatsApp</i>{phoneIn()}</div>
         {go("Spin", "pm-go", "Spinning…")}
       </div>
     </div>;
@@ -230,7 +234,7 @@ export function PremiumStage({ page, submit, demo, compact }: { page: StagePage;
         <path d="M-14-198h28l-14 30z" fill="url(#pm-gold)" stroke="#0a221a" strokeWidth="2" />
       </svg>
       <div className="foot" style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 8, alignItems: "end" }}>
-        <div><span style={{ display: "block", width: "auto", marginBottom: 8 }}>{d.copy}</span><span className="pm-in-dark">{phoneIn()}</span></div>
+        <div><span style={{ display: "block", width: "auto", marginBottom: 8 }}>{d.copy}</span>{d.collect?.includes("name") && <span className="pm-in-dark" style={{ display: "block", width: "auto", marginBottom: 6 }}>{inp("name", "Your name")}</span>}<span className="pm-in-dark">{phoneIn()}</span></div>
         {go("Spin now", "pm-go", "Spinning…")}
       </div>
     </div>;

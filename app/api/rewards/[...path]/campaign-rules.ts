@@ -2,6 +2,16 @@ import { randomInt } from "node:crypto";
 export const campaignTypes = ["Waitlist","Event","Offer","Spin wheel","Mystery box","Quiz","Reward menu","Feedback","Referral","Loyalty","Advocates"] as const;
 type Kind = typeof campaignTypes[number];
 export const trimmed = (value:unknown,max:number) => typeof value==="string" && value.trim().length<=max ? value.trim() : "";
+const LETTERS="23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+/** Ten letters and numbers a person can read out in a shop: no 0, O, 1, I or L to mix up. */
+export const makeCode=()=>{const c=Array.from({length:10},()=>LETTERS[randomInt(LETTERS.length)]).join("");return c.slice(0,5)+"-"+c.slice(5)};
+/** However they type it (small letters, spaces, no dash), it is the same code. Older, longer codes stay as they are. */
+export const readCode=(t:string)=>{const c=t.toUpperCase().replace(/[^A-Z0-9]/g,"");return c.length===10?c.slice(0,5)+"-"+c.slice(5):t.trim()};
+/** A campaign stops taking people when staff end it or after its last day, Lagos time. Codes already won still work. */
+export function isOver(page:unknown,now=Date.now()){const p=(page??{}) as {closed?:unknown;endsOn?:unknown};
+ return p.closed===true||(typeof p.endsOn==="string"&&new Date(now+3600000).toISOString().slice(0,10)>p.endsOn)}
+/** These are saved as lines of text, so an edit of a saved page brings them back that way. */
+const listOf = (v:unknown):unknown[] => Array.isArray(v)?v:typeof v==="string"?v.split("\n"):[];
 export function config(input:Record<string,unknown>) {
  const type=input.type===undefined?"Waitlist":input.type as Kind;
  const title=trimmed(input.title,160), copy=trimmed(input.copy,700);
@@ -39,12 +49,13 @@ export function config(input:Record<string,unknown>) {
  for(const [field,min,max] of [["headingSize",26,76],["bodySize",14,24]] as const){const value=Number(input[field]);if(Number.isInteger(value)&&value>=min&&value<=max)design[field]=value}
  for(const field of ["color","accent","gradientEnd"]){const value=trimmed(input[field],7);if(/^#[0-9a-f]{6}$/i.test(value))design[field]=value}
  for(const field of ["hideArtwork","hideBrandLabel"])if(typeof input[field]==="boolean")design[field]=input[field];
- const tiers=Array.isArray(input.tiers)?input.tiers.map(x=>trimmed(x,160)).filter(Boolean).slice(0,6):[];
+ const tiers=listOf(input.tiers).map(x=>trimmed(x,160)).filter(Boolean).slice(0,6);
  if(tiers.length)design.tiers=tiers.join("\n");
  const brandName=trimmed(input.brandName,60);if(brandName)design.brandName=brandName;
  const badge=trimmed(input.badge,30);if(badge)design.badge=badge;
+ const endsOn=trimmed(input.endsOn,10);if(/^\d{4}-\d{2}-\d{2}$/.test(endsOn)&&!Number.isNaN(Date.parse(endsOn)))design.endsOn=endsOn;
  const target=trimmed(input.target,36);if(target&&/^[0-9a-f-]{36}$/i.test(target))design.target=target.toLowerCase();
- for(const key of ["points","faq","facts"]){const list=Array.isArray(input[key])?(input[key] as unknown[]).map(x=>trimmed(x,90)).filter(Boolean).slice(0,6):[];if(list.length)design[key]=list.join("\n")}
+ for(const key of ["points","faq","facts"]){const list=listOf(input[key]).map(x=>trimmed(x,90)).filter(Boolean).slice(0,6);if(list.length)design[key]=list.join("\n")}
  const logo=trimmed(input.logo,280000);
  if(logo){const m=logo.match(/^data:image\/(png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/);if(!m||logo.length>270000)return null;design.logo=logo}
  for(const slot of ["art2","art3"]){const v=trimmed(input[slot],700000);if(!v)continue;const m=v.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/);if(!m||Buffer.from(m[2],"base64").length>500000)return null;design[slot]=v}
