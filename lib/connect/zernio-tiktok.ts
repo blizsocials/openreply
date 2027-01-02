@@ -43,10 +43,19 @@ async function open(connectionId: string) {
   if (!c || !isZernio(c.externalId)) throw new Error("TikTok account is no longer connected");
   const key = await zernioKey(c.workspaceId);
   if (!key) throw new Error("TikTok: the Zernio key is missing. Add it again in Settings");
-  return { c, key, accountId: accountOf(c.externalId) };
+  let accountId = accountOf(c.externalId);
+  if (!/^[0-9a-f]{24}$/i.test(accountId)) {
+    // Saved without its number. Find it again by its TikTok username.
+    const { data } = await zernio<{ data: ZernioAccount[] }>(key, "/accounts?platform=tiktok&limit=100");
+    const found = data.find((a) => a.username && a.username.toLowerCase() === c.handle?.toLowerCase());
+    if (!found) throw new Error("TikTok connection expired; reconnect the account");
+    accountId = found.id;
+    await prisma.socialConnection.update({ where: { id: c.id }, data: { externalId: zernioExternalId(accountId) } });
+  }
+  return { c, key, accountId };
 }
 
-export type ZernioAccount = { _id: string; platform: string; username?: string; displayName?: string; profilePicture?: string | null; isActive?: boolean; needsReconnection?: boolean };
+export type ZernioAccount = { id: string; platform: string; username?: string; displayName?: string; profilePicture?: string | null; isActive?: boolean; needsReconnection?: boolean };
 export const zernioAccount = (key: string, id: string) => zernio<ZernioAccount>(key, `/accounts/${encodeURIComponent(id)}`);
 
 /** Throws when the account can no longer post. */
@@ -79,7 +88,7 @@ export async function postToZernioTiktok(connectionId: string, videoUrl: string,
     content: caption.slice(0, 2200),
     mediaItems: [{ type: "video", url: videoUrl }],
     platforms: [{
-      platform: "tiktok", accountId: account._id,
+      platform: "tiktok", accountId: account.id,
       platformOptions: {
         privacyLevel: s.privacy, allowComment: s.allowComment, allowDuet: s.allowDuet, allowStitch: s.allowStitch,
         ...(s.commercial ? { isBrandOrganicPost: s.yourBrand, brandPartnerPromote: s.brandedContent } : { commercialContentType: "none" }),

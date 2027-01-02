@@ -20,11 +20,11 @@ export async function GET(request: NextRequest) {
     const key = await zernioKey(state.w);
     if (!key) return back("tiktok=not_configured");
     const account = await zernioAccount(key, accountId); // also proves the account is ours
-    if (account.platform !== "tiktok") return back("tiktok=invalid");
+    if (account.platform !== "tiktok" || !account.id) return back("tiktok=invalid");
     const link = state.l ? await prisma.connectLink.findUnique({ where: { token: state.l } }) : null;
     if (state.l && (!link || link.workspaceId !== state.w || link.expiresAt < new Date())) return back("tiktok=invalid");
     const name = account.displayName || account.username || "TikTok account";
-    const externalId = zernioExternalId(account._id);
+    const externalId = zernioExternalId(account.id);
     const data = {
       name, handle: account.username ?? null, avatarUrl: account.profilePicture ?? null,
       accessToken: encryptToken("zernio"), refreshToken: null, expiresAt: null,

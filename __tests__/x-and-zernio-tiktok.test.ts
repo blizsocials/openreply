@@ -21,8 +21,8 @@ function web(answers: (url: string, n: number) => [object, number?]) {
 const settings = { privacy: "PUBLIC_TO_EVERYONE", allowComment: true, allowDuet: false, allowStitch: false, commercial: false, yourBrand: false, brandedContent: false };
 
 describe("TikTok through Zernio", () => {
-  const conn = { id: "c", workspaceId: "w", platform: "tiktok", externalId: "zernio:acc1", expiresAt: null };
-  const account = { _id: "acc1", platform: "tiktok", displayName: "Blizsocials", isActive: true };
+  const conn = { id: "c", workspaceId: "w", platform: "tiktok", externalId: "zernio:66b2e19d8c3f5a7e9d0b1c2d", expiresAt: null };
+  const account = { id: "66b2e19d8c3f5a7e9d0b1c2d", platform: "tiktok", displayName: "Blizsocials", isActive: true };
   const quick = { every: 1, times: 3 };
   it("posts publicly once, waits for TikTok and keeps the public address", async () => {
     row = conn;
@@ -33,7 +33,7 @@ describe("TikTok through Zernio", () => {
     const sent = calls.filter((c) => c.url.endsWith("/posts"));
     expect(sent).toHaveLength(1);
     expect(sent[0].headers["Idempotency-Key"]).toBe(notes[0]);
-    expect(sent[0].body).toMatchObject({ publishNow: true, externalId: notes[0], platforms: [{ accountId: "acc1", platformOptions: { privacyLevel: "PUBLIC_TO_EVERYONE", allowComment: true, allowDuet: false } }] });
+    expect(sent[0].body).toMatchObject({ publishNow: true, externalId: notes[0], platforms: [{ accountId: "66b2e19d8c3f5a7e9d0b1c2d", platformOptions: { privacyLevel: "PUBLIC_TO_EVERYONE", allowComment: true, allowDuet: false } }] });
   });
   it("says why when TikTok refuses, and a lost answer is looked up by our own id", async () => {
     row = conn;
@@ -54,6 +54,17 @@ describe("TikTok through Zernio", () => {
     await expect(t.postToTiktok("c", "https://v/1.mp4", "Hi", { ...settings, privacy: "SELF_ONLY" })).rejects.toThrow("Everyone only");
     web(() => [{ ...account, needsReconnection: true }]);
     await expect(t.tiktokAccessToken("c")).rejects.toThrow("reconnect");
+  });
+});
+
+describe("a TikTok account saved without its number", () => {
+  it("is found again by username", async () => {
+    row = { id: "c", workspaceId: "w", platform: "tiktok", externalId: "zernio:undefined", handle: "blizsocials" };
+    const good = { id: "66b2e19d8c3f5a7e9d0b1c2d", username: "Blizsocials", platform: "tiktok" };
+    const calls = web((u) => u.includes("/accounts?") ? [{ data: [{ id: "0".repeat(24), username: "other" }, good] }] : [good]);
+    const { zernioTiktokReady } = await import("@/lib/connect/zernio-tiktok");
+    expect((await zernioTiktokReady("c")).account.id).toBe(good.id);
+    expect(calls.at(-1)?.url).toContain(`/accounts/${good.id}`);
   });
 });
 
