@@ -213,7 +213,7 @@ export default function ReportsPage() {
           <div className="flex flex-wrap gap-2 print:hidden">
             {[["instagram", "Instagram"], ["facebook", "Facebook"], ["tiktok", "TikTok"], ["youtube", "YouTube"], ["linkedin", "LinkedIn"], ["threads", "Threads"], ["x", "X"], ["pinterest", "Pinterest"], ["google_business", "Google Business"]].map(([id, nm]) => (
               <button key={id} type="button" onClick={() => setPlatform(id)} className="flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold" style={platform === id ? { background: "#0E0E0E", color: "#fff", borderColor: "#0E0E0E" } : { borderColor: "var(--color-border, #E6E6E6)" }}>
-                <PlatformIcon id={id as never} size={14} />{nm}
+                <PlatformIcon id={id as never} size={14} color={platform === id ? "#fff" : undefined} />{nm}
               </button>
             ))}
             <button type="button" onClick={() => setPlatform("paid")} className="flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold" style={platform === "paid" ? { background: "#FFD701", color: "#0E0E0E", borderColor: "#FFD701" } : { borderColor: "var(--color-border, #E6E6E6)" }}>
