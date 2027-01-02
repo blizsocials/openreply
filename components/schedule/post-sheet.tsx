@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { PlatformIcon } from "@/components/platform-icon";
 import { plainReason } from "@/lib/publishing/reasons";
-import { CONFIRMED, unsureKeys } from "@/lib/publishing/send-once";
 import { PostThumb } from "./calendar";
 import { captionFor, formatFor } from "@/lib/schedule/platform-settings";
 import { LAGOS, zonedTimeLabel, zoneName } from "@/lib/schedule/time-zone";
@@ -21,7 +20,7 @@ export function postLinks(post: Post, channelOf: Map<string, Channel>): Array<{ 
   if (post.facebookPostId && /^\d+_\d+$/.test(post.facebookPostId)) links.push({ href: `https://www.facebook.com/${post.facebookPostId}`, label: "Facebook", platform: "facebook" });
   for (const [connectionId, externalId] of Object.entries(post.externalPostIds ?? {})) {
     const platform = channelOf.get(connectionId)?.platform;
-    if (!externalId || !platform || externalId === CONFIRMED) continue;
+    if (!externalId || !platform) continue;
     if (platform === "linkedin") links.push({ href: `https://www.linkedin.com/feed/update/${externalId}/`, label: "LinkedIn", platform });
     if (platform === "youtube") links.push({ href: `https://youtu.be/${externalId}`, label: "YouTube", platform });
     if (platform === "threads" && externalId.startsWith("http")) links.push({ href: externalId, label: "Threads", platform });
@@ -55,7 +54,7 @@ export default function PostSheet({
   onEdit: () => void;
   onDuplicate: () => void;
   onMove: (at: Date) => Promise<void>;
-  onRetry: (live?: Record<string, boolean>) => Promise<void>;
+  onRetry: () => Promise<void>;
   onDelete: () => Promise<void>;
   onStopRepeat: () => Promise<void>;
 }) {
@@ -66,12 +65,22 @@ export default function PostSheet({
   const [when, setWhen] = useState(() => toLocalInput(at.getTime() > openedAt ? at : new Date(openedAt + 3600_000)));
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmRetry, setConfirmRetry] = useState(false);
   const [tiktok, setTiktok] = useState<string | null>(null);
   const platforms = postPlatforms(post, channelOf);
   const links = postLinks(post, channelOf);
-  const unsure = post.status === "FAILED" ? unsureKeys(post.externalPostIds) : [];
-  const [live, setLive] = useState<Record<string, boolean>>({});
   const editable = post.status === "DRAFT" || post.status === "SCHEDULED";
+  const deliveryRows = [
+    ...(["instagram", "facebook"] as const).filter((platform) => post.platforms?.includes(platform)).map((platform) => ({
+      key: platform,
+      label: PLATFORM_LABEL[platform],
+      recorded: platform === "instagram" ? !!post.publishedMediaId : !!post.facebookPostId,
+    })),
+    ...(post.socialConnectionIds ?? []).map((id) => {
+      const connection = channelOf.get(id);
+      return { key: id, label: connection ? `${PLATFORM_LABEL[connection.platform] ?? connection.platform} · ${connection.name}` : "Connected account", recorded: !!post.externalPostIds?.[id] };
+    }),
+  ];
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -121,6 +130,15 @@ export default function PostSheet({
 
           {post.status === "FAILED" && post.errorMessage && (
             <p className="mb-3 rounded-xl bg-[#FDECEA] px-3.5 py-3 text-[13px] leading-relaxed text-[#8A1C1C]"><b>What went wrong:</b> {plainReason(post.errorMessage)}</p>
+          )}
+          {post.status === "FAILED" && deliveryRows.length > 0 && (
+            <div className="mb-3 rounded-xl border border-[#E6E6E6] p-3.5" aria-label="Delivery by platform">
+              <p className="mb-2 text-[12px] font-bold">Delivery by platform</p>
+              <ul className="space-y-1.5">
+                {deliveryRows.map((row) => <li key={row.key} className="flex items-center justify-between gap-2 text-[12.5px]"><span>{row.label}</span><span className={row.recorded ? "font-semibold text-[#1F7A3A]" : "font-semibold text-[#8A1C1C]"}>{row.recorded ? "Result recorded" : "Not confirmed"}</span></li>)}
+              </ul>
+              <p className="mt-2 text-[11px] leading-relaxed text-[#6B6A66]">A saved result may still be processing. Check each platform before retrying; a post can go out even if its result was not saved.</p>
+            </div>
           )}
           {post.status !== "FAILED" && post.errorMessage && (
             <p className="mb-3 rounded-xl bg-[#FFF1D6] px-3.5 py-3 text-[13px] leading-relaxed text-[#7A4A05]">{post.errorMessage}</p>
@@ -208,8 +226,7 @@ export default function PostSheet({
           ) : (
             <div className="grid grid-cols-2 gap-2">
               {editable && <button type="button" onClick={onEdit} className={`${btn} col-span-2 bg-[#0E0E0E] text-white`}>{post.status === "DRAFT" ? "Continue editing" : "Edit post"}</button>}
-              {unsure.length > 0 && <div className="col-span-2 grid gap-3 rounded-2xl border border-[#E6E6E6] p-3.5">{unsure.map((key, i) => { const c = channelOf.get(key), name = c ? `${PLATFORM_LABEL[c.platform] ?? c.platform}, ${c.name}` : PLATFORM_LABEL[key as keyof typeof PLATFORM_LABEL] ?? [...(post.errorMessage ?? "").matchAll(/Could not confirm ([^.]+)\./g)][i]?.[1] ?? "the account"; return <div key={key} role="group" aria-label={name}><p className="mb-2 text-[13.5px] font-medium">Is it on {name}?</p><div className="grid grid-cols-2 gap-2">{([[true, "Yes, it is there"], [false, "No, send it"]] as const).map(([v, t]) => <button key={t} type="button" aria-pressed={live[key] === v} onClick={() => setLive({ ...live, [key]: v })} className={`h-11 rounded-xl border text-[13.5px] font-medium ${live[key] === v ? "border-[#0E0E0E] bg-[#0E0E0E] text-white" : "border-[#D6D6D6] bg-white hover:border-[#0E0E0E]"}`}>{t}</button>)}</div></div>; })}</div>}
-              {post.status === "FAILED" && <button type="button" disabled={!!busy || unsure.some((k) => live[k] === undefined)} onClick={() => void run("retry", () => onRetry(live))} className={`${btn} col-span-2 bg-[#0E0E0E] text-[#FFD701]`}>{busy === "retry" ? "Saving" : unsure.length ? "Continue" : "Retry now"}</button>}
+              {post.status === "FAILED" && (confirmRetry ? <div className="col-span-2 rounded-xl bg-[#FFF1D6] p-3 text-[12.5px]"><p className="mb-2">Check the platforms above and confirm the message is still timely. Any result that was sent but not recorded could be posted again.</p><div className="flex gap-2"><button type="button" onClick={() => setConfirmRetry(false)} className={`${btn} flex-1 border border-[#E6E6E6]`}>Cancel</button><button type="button" disabled={!!busy} onClick={() => void run("retry", onRetry)} className={`${btn} flex-1 bg-[#0E0E0E] text-[#FFD701]`}>{busy === "retry" ? "Retrying…" : "Retry remaining"}</button></div></div> : <button type="button" disabled={!!busy} onClick={() => setConfirmRetry(true)} className={`${btn} col-span-2 bg-[#0E0E0E] text-[#FFD701]`}>Review before retry</button>)}
               {post.status === "SCHEDULED" && !moving && <button type="button" onClick={() => setMoving(true)} className={`${btn} border border-[#E6E6E6]`}>Move</button>}
               <button type="button" onClick={onDuplicate} className={`${btn} border border-[#E6E6E6] ${post.status === "SCHEDULED" ? "" : post.status === "PUBLISHED" || post.status === "PUBLISHING" ? "col-span-2" : ""}`}>Duplicate</button>
               {(post.status === "DRAFT" || post.status === "SCHEDULED" || post.status === "FAILED") && (
@@ -222,3 +239,4 @@ export default function PostSheet({
     </div>
   );
 }
+

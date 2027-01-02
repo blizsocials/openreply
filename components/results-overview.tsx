@@ -118,7 +118,7 @@ export default function ResultsOverview({ accounts, range, dmsDelivered, dmsChan
         </div>
       </div>
 
-      {platform === "facebook" || platform === "youtube" ? <CrossPlatformResults platform={platform} accounts={accounts} range={range} /> : platform === "linkedin" ? <LinkedInGrowthResults accounts={accounts} range={range} allClients={allClients} /> : platform === "threads" || platform === "pinterest" ? <ConnectedGrowthResults key={platform} platform={platform} accounts={accounts} range={range} /> : platform === "tiktok" ? (
+      {platform === "facebook" || platform === "youtube" ? <CrossPlatformResults platform={platform} accounts={accounts} range={range} /> : platform === "linkedin" ? <LinkedInGrowthResults accounts={accounts} range={range} allClients={allClients} /> : platform === "threads" || platform === "pinterest" ? <ConnectedGrowthResults platform={platform} accounts={accounts} range={range} /> : platform === "tiktok" ? (
         <section className="rounded-2xl border border-border bg-white p-6">
           <h2 className="text-lg font-semibold">TikTok results</h2>
           <p className="mt-2 max-w-2xl text-sm text-muted">TikTok publishing is being prepared for verification. This overview cannot show reliable TikTok reach or automation delivery yet. We will display numbers here only after the account access and reporting source are verified.</p>
@@ -198,4 +198,6 @@ function Card({ label, value, change, sub, up, dark }: { label: string; value: s
     </div>
   );
 }
+
+
 

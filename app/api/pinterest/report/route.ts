@@ -48,3 +48,5 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ success: false, error: err instanceof Error ? err.message : "Pinterest request failed" }, { status: 500 });
   }
 }
+
+

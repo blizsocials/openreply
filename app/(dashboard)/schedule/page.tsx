@@ -1,6 +1,5 @@
 "use client";
 
-import { unsureKeys } from "@/lib/publishing/send-once";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { onClientChange, readClient, writeClient } from "@/lib/client-selection";
 import { PlatformIcon } from "@/components/platform-icon";
@@ -312,8 +311,8 @@ export default function SchedulePage() {
     say(on ? `${client?.label} can now see their feed in their portal` : `${client?.label}'s portal no longer shows the feed`);
   }
 
-  async function retry(p: Post, live: Record<string, boolean> = {}) {
-    const res = await fetch(`/api/scheduled-posts/${p.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ live }) });
+  async function retry(p: Post) {
+    const res = await fetch(`/api/scheduled-posts/${p.id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reviewedDestinations: true }) });
     setSheet(null);
     say(res.ok ? "Trying again now" : "Could not retry. Open the post to fix it.");
     loadPosts();
@@ -558,7 +557,7 @@ export default function SchedulePage() {
           )}
         </div>
       ) : (
-        <Queue posts={planned} channelOf={channelOf} whoOf={whoOf} showWho={allClients} onOpen={onOpen} onRetry={(p) => void retry(p)} />
+        <Queue posts={planned} channelOf={channelOf} whoOf={whoOf} showWho={allClients} onOpen={onOpen} />
       )}
 
       <div aria-hidden className="h-16 lg:hidden" />
@@ -611,7 +610,7 @@ export default function SchedulePage() {
           onEdit={() => { setComposer({ post: sheet }); setSheet(null); }}
           onDuplicate={() => { setComposer({ copy: { ...sheet, status: "DRAFT" } }); setSheet(null); }}
           onMove={async (at) => { await patchTime(sheet, at); setSheet(null); }}
-          onRetry={(live) => retry(sheet, live)}
+          onRetry={() => retry(sheet)}
           onDelete={() => remove(sheet)}
           onStopRepeat={() => stopRepeat(sheet)}
         />
@@ -671,7 +670,7 @@ function DraftList({ drafts, channelOf, who, onOpen }: { drafts: Post[]; channel
   );
 }
 
-function Queue({ posts, channelOf, whoOf, showWho, onOpen, onRetry }: { posts: Post[]; channelOf: Map<string, Channel>; whoOf: (p: Post) => string; showWho: boolean; onOpen: (p: Post) => void; onRetry: (p: Post) => void }) {
+function Queue({ posts, channelOf, whoOf, showWho, onOpen }: { posts: Post[]; channelOf: Map<string, Channel>; whoOf: (p: Post) => string; showWho: boolean; onOpen: (p: Post) => void }) {
   const now = new Date();
   const failed = posts.filter((p) => p.status === "FAILED").sort((a, b) => b.scheduledAt.localeCompare(a.scheduledAt));
   const coming = posts.filter((p) => p.status === "SCHEDULED" || p.status === "PUBLISHING").sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt));
@@ -702,7 +701,7 @@ function Queue({ posts, channelOf, whoOf, showWho, onOpen, onRetry }: { posts: P
           </span>
         </button>
         {retry ? (
-          <button type="button" onClick={() => (unsureKeys(p.externalPostIds).length ? onOpen(p) : onRetry(p))} className="h-10 shrink-0 rounded-xl bg-[#0E0E0E] px-3.5 text-[12.5px] font-bold text-[#FFD701]">{unsureKeys(p.externalPostIds).length ? "Check" : "Retry"}</button>
+          <button type="button" onClick={() => onOpen(p)} className="h-10 shrink-0 rounded-xl bg-[#0E0E0E] px-3.5 text-[12.5px] font-bold text-[#FFD701]">Review</button>
         ) : links[0] ? (
           <a href={links[0].href} target="_blank" rel="noopener noreferrer" className="hidden h-9 shrink-0 items-center rounded-xl border border-[#E6E6E6] px-3 text-[12px] font-bold sm:flex">View ↗</a>
         ) : (
@@ -769,3 +768,5 @@ function WorkingPanel({ working, onTag }: { working: ReturnType<typeof whatsWork
     </section>
   );
 }
+
+

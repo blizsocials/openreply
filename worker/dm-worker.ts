@@ -212,8 +212,8 @@ async function shutdown(signal: string) {
   clearInterval(preflightTimer);
   clearInterval(janitorTimer);
   clearInterval(mercyTimer);
-  const [back] = await Promise.all([finishPublishing().catch((e) => { console.error("[Scheduler] could not hand posts back", e instanceof Error ? e.message : e); return 0; }), worker.close().catch(() => {})]);
-  if (back) console.log("[Scheduler] handed back unfinished posts:", back);
+  const [held] = await Promise.all([finishPublishing().catch((e) => { console.error("[Scheduler] could not hold interrupted posts", e instanceof Error ? e.message : e); return 0; }), worker.close().catch(() => {})]);
+  if (held) console.log("[Scheduler] held unfinished posts for review:", held);
   process.exit(0);
 }
 

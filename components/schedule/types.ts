@@ -16,6 +16,7 @@ export type Post = {
   scheduledAt: string;
   platforms?: string[];
   socialConnectionIds?: string[];
+  publishedMediaId?: string | null;
   facebookPostId?: string | null;
   externalPostIds?: Record<string, string> | null;
   coverAssetId?: string | null;
@@ -129,3 +130,4 @@ export function upcomingBest(slots: BestSlot[], from = new Date(), count = 3): D
   }
   return out.sort((a, b) => a.getTime() - b.getTime()).slice(0, count);
 }
+
