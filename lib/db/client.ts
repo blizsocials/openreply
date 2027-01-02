@@ -66,9 +66,9 @@ function createPrismaClient() {
             return await query(args);
           } catch (error) {
             const m = error instanceof Error ? error.message : String(error);
-            const transient = /too many (database )?connections|remaining connection slots|connection terminated|idle-session timeout|terminating connection|timeout exceeded when trying to connect|ECONNRESET/i.test(m);
-            if (!transient || attempt >= 3) throw error;
-            await new Promise((r) => setTimeout(r, 250 * 2 ** attempt + Math.random() * 200));
+            const transient = /too many (database )?(connections|clients)|remaining connection slots|connection terminated|idle-session timeout|terminating connection|timeout exceeded when trying to connect|ECONNRESET/i.test(m);
+            if (!transient || attempt >= 5) throw error;
+            await new Promise((r) => setTimeout(r, Math.min(250 * 2 ** attempt, 1500) + Math.random() * 400));
           }
         }
       },

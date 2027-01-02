@@ -5,7 +5,8 @@ import { getCurrentWorkspaceId } from "@/lib/auth";
 export const ok = (data: unknown, init?: ResponseInit) => NextResponse.json({ success: true, data }, init);
 export const bad = (error: string, status = 400) => NextResponse.json({ success: false, error }, { status });
 export async function withWorkspace(fn: (ws: string) => Promise<Response>): Promise<Response> {
-  const ws = await getCurrentWorkspaceId();
+  let ws: string | null;
+  try { ws = await getCurrentWorkspaceId(); } catch { return bad("Busy for a moment. Try again.", 503); }
   if (!ws) return bad("Unauthorized", 401);
   try {
     return await fn(ws);

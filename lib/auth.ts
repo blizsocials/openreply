@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import NextAuth, { type NextAuthConfig } from "next-auth";
 import Nodemailer from "next-auth/providers/nodemailer";
 import Resend from "next-auth/providers/resend";
@@ -40,7 +41,8 @@ export const authConfig = {
       if (session.user) {
         session.user.id = user.id;
       }
-      return session;
+      // Only what the page needs. The session key itself stays in the cookie, out of reach of scripts.
+      return { user: session.user, expires: session.expires };
     },
   },
   events: {
@@ -65,7 +67,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth(authConfig);
 
 export async function getCurrentUserId(): Promise<string | null> {
   const session = await auth();
-  return session?.user?.id ?? null;
+  if (session?.user?.id) return session.user.id;
+  // A full database makes the sign-in check fail the same way as being signed out. If there is a session
+  // cookie, ask once more ourselves: a real answer is believed, and a database error is not called "signed out".
+  const jar = await cookies(), token = (jar.get("__Secure-authjs.session-token") ?? jar.get("authjs.session-token"))?.value;
+  if (!token) return null;
+  const row = await prisma.session.findUnique({ where: { sessionToken: token }, select: { userId: true, expires: true } });
+  return row && row.expires > new Date() ? row.userId : null;
 }
 
 export async function getCurrentWorkspaceId(): Promise<string | null> {
