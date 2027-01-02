@@ -13,6 +13,7 @@ import { alertPostFailed } from "@/lib/publishing/alerts";
 import { CONFIRMED, sendOnce, Unconfirmed, type Ids, type Note } from "@/lib/publishing/send-once";
 import { createPin } from "@/lib/connect/pinterest";
 import { findOnX, postToX } from "@/lib/connect/x";
+import { findBufferTiktok, isBuffer } from "@/lib/connect/buffer-tiktok";
 import { findZernioTiktok, isZernio } from "@/lib/connect/zernio-tiktok";
 import { createGoogleBusinessPost, findGoogleBusinessPost } from "@/lib/connect/google-business";
 import { captionFor, formatFor, type PlatformSettings } from "@/lib/schedule/platform-settings";
@@ -178,6 +179,7 @@ async function publishOne(postId: string) {
         key: connectionId, name, ids: done, save,
         ...(connection.platform === "threads" ? { look: (n: Note) => (n.ref ? findOnThreads(connection.id, n.ref, words("threads")) : Promise.resolve(undefined)) } : {}),
         ...(connection.platform === "tiktok" && isZernio(connection.externalId) ? { look: (n: Note) => findZernioTiktok(connection.id, n.ref) } : {}),
+        ...(connection.platform === "tiktok" && isBuffer(connection.externalId) ? { look: (n: Note) => findBufferTiktok(connection.id, words("tiktok"), n.at - 60_000) } : {}),
         ...(connection.platform === "x" ? { look: (n: Note) => findOnX(connection.id, connection.externalId, words("x"), n.at - 60_000) } : {}),
         ...(connection.platform === "google_business" ? { look: (n: Note) => findGoogleBusinessPost(connection.id, words("google_business"), n.at - 60_000) } : {}),
         send: async (beforePublic) => {

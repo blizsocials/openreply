@@ -228,3 +228,4 @@ Staff side lives in `components/rewards/`: `studio.tsx` (tabs, list grouped by w
 - `lib/connect/x.ts`: X's own API, prepaid by Diana. Keys `X_CLIENT_ID` and `X_CLIENT_SECRET` on Vercel only; callback `/api/connect/x/callback`. Posts with a link are refused in `post-input.ts` because they cost about 13 times more.
 - `lib/connect/google-business.ts`: words and one picture. Not offered on client links until Google reviews the scope. Leave Data Access in Google Cloud alone while the YouTube review is open.
 - `lib/connect/zernio-inbox.ts` and `/api/tiktok/inbox`: TikTok comments and messages in Inbox, kept for 50 seconds because Zernio allows 60 questions a minute.
+- `lib/connect/buffer-tiktok.ts`: up to three more TikTok accounts on Buffer's free plan, posting only. `externalId` is `buffer:<channel>`; each row holds the Buffer key, encrypted. Brought in from `/settings/tiktok`.
