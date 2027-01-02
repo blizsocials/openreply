@@ -72,6 +72,30 @@ export function sameWords(line: string, said: string) {
   return a.length >= 3 && a.filter((w) => b.has(w)).length / a.length >= 0.7;
 }
 
+/** Picks out what the second reader kept. An unreadable answer keeps nothing but never throws. */
+export function keptBy(raw: string, n: number): Set<number> | null {
+  try {
+    const k = (JSON.parse(raw) as { keep?: unknown }).keep;
+    return Array.isArray(k) ? new Set(k.map(Number).filter((i) => Number.isInteger(i) && i >= 0 && i < n)) : null;
+  } catch { return null; }
+}
+/** A different reader, who did not write them and is not trying to be kind. */
+async function secondReader(username: string, brain: unknown, lines: string[]): Promise<Set<number> | null> {
+  if (!lines.length) return new Set();
+  const raw = await generate(`You check first lines written for @${username} before a client sees them. Be strict: turning away half is normal.
+THE BRAND: ${JSON.stringify(brain).slice(0, 3500)}
+LINES:
+${lines.map((l, i) => `${i}. ${l}`).join("\n")}
+Throw a line out if any of these is true:
+- It says something happened, was seen, was done or was spent, by the brand or anybody, and the brand's facts do not say so. "We saw a 72 year old woman today" and "How we ran ads for a vendor in Ikeja" are out unless the facts say it.
+- It belongs to another kind of account. Ask: would this exact business post this? An awards body does not post a doctor's first day at work. A marketing agency does not explain how banks earn money.
+- A customer of this brand would not see themselves, or something they want, in it.
+- It promises what the brand does not sell, attacks somebody, or frightens people.
+- The words are clumsy, or a Nigerian would not say them.
+Reply with JSON only: {"keep":[the numbers of the lines worth posting, best first]}`, { json: true, fast: true, temperature: 0.1, timeoutMs: 20_000, deadlineMs: 30_000 }).catch(() => "");
+  return keptBy(raw, lines.length);
+}
+
 /** Writes new openings for one client. Returns how many passed. */
 export async function growBank(ws: string, accountId: string, want = DAILY): Promise<{ added: number; note?: string }> {
   const acc = await prisma.instagramAccount.findFirst({ where: { id: accountId, workspaceId: ws }, select: { id: true, username: true, name: true } });
@@ -103,7 +127,7 @@ Every opening must pass all of these:
 - No invented numbers, prices, results or quotes. Use [brackets] only for something the client knows and we do not.
 - Spread them across finding new people (reach), earning belief (trust) and asking for business (buy), and use different types.
 For each give: line; show (what the camera or design shows in the first second, filmable on a phone); type (one of ${JSON.stringify(HOOK_TYPES.map((t) => t.id))}); stage (reach, trust or buy); why (one plain sentence: what it does to this customer); from (the number of the example you learned from, or -1).
-Reply with JSON only: {"openings":[{"line":string,"show":string,"type":string,"stage":string,"why":string,"from":number}]}`, { json: true, temperature: 0.9, fast: true, timeoutMs: 40_000, deadlineMs: 70_000 });
+Reply with JSON only: {"openings":[{"line":string,"show":string,"type":string,"stage":string,"why":string,"from":number}]}`, { json: true, temperature: 0.9, fast: true, timeoutMs: 30_000, deadlineMs: 48_000 });
   let made: { line?: string; show?: string; type?: string; stage?: string; why?: string; from?: number }[] = [];
   try { made = (JSON.parse(raw) as { openings?: typeof made }).openings ?? []; } catch { throw new Error("The openings came back unreadable. Try again."); }
   const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]/g, "").trim();
@@ -124,8 +148,12 @@ Reply with JSON only: {"openings":[{"line":string,"show":string,"type":string,"s
       stage: m.stage === "trust" || m.stage === "buy" ? m.stage : "reach", why: cleanText(m.why, 240), added: today, state: "live",
       proof: p ? { from: own ? "own" : p.source === "instagram" ? "rival" : "field", who: p.creator.replace(" (ours)", ""), url: p.url, said: p.said.replace(/\s+/g, " ").slice(0, 200), views: p.value, times: p.multiple } : null,
     });
-    if (fresh.length >= want) break;
   }
+  // If the second reader could not answer, nothing unchecked is shown: it is simply tried again later.
+  const good = await secondReader(acc.username, known.brain, fresh.map((o) => o.line));
+  if (!good) return { added: 0, note: "We could not check the lines just now. Try again in a minute." };
+  const passed = [...good].map((i) => fresh[i]).slice(0, want);
+  fresh.length = 0; fresh.push(...passed);
   if (!fresh.length) return { added: 0, note: "Nothing good enough came back. Try again in a minute." };
   // Newest first, and never so many that nobody reads them.
   const keep = [...fresh, ...live].slice(0, LIVE_MAX);
