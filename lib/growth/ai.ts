@@ -55,8 +55,9 @@ export async function generate(prompt: string, opts: { temperature?: number; jso
     if ((resting.get(model) ?? 0) > Date.now() && awake.length) continue;
     if (i && i >= awake.length) await new Promise((r) => setTimeout(r, Math.min(2500, Math.max(0, left() - 4000))));
     let r: Response;
-    try { r = await call(model); } catch {
-      note(model, "no answer"); slow = true;
+    try { r = await call(model); } catch (e) {
+      const why = e as Error & { cause?: { code?: string; message?: string } };
+      note(model, `no answer (${[why.name, why.message, why.cause?.code, why.cause?.message].filter(Boolean).join(", ").slice(0, 160)})`); slow = true;
       // Somebody is waiting for this one, so for the next minute a slow model is not asked first again.
       if (quick && awake.length > 1) resting.set(model, Date.now() + 60_000);
       continue;
