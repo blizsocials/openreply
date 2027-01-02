@@ -16,7 +16,7 @@ const fmt = (n: number | null) => n == null ? "Not shown" : n.toLocaleString("en
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 /** Connected, client-scoped organic reports. Paid Pinterest activity belongs in Ads. */
-export default function ConnectedGrowthResults({ platform, accounts, range }: { platform: Platform; accounts: Account[]; range: 7 | 30 | 90 }) {
+export default function ConnectedGrowthResults({ platform, accounts, range, connectionIds, allClients = false }: { platform: Platform; accounts: Account[]; range: 7 | 30 | 90; connectionIds?: string[]; allClients?: boolean }) {
   const [today] = useState(() => Date.now());
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
@@ -24,6 +24,7 @@ export default function ConnectedGrowthResults({ platform, accounts, range }: { 
   const since = useMemo(() => iso(today - (range - 1) * DAY), [today, range]);
   const until = useMemo(() => iso(today), [today]);
   const accountKey = accounts.map((a) => `${a.id}:${a.username}`).join("|");
+  const connectionKey = connectionIds?.join("|") ?? "";
 
   useEffect(() => {
     let live = true;
@@ -34,7 +35,7 @@ export default function ConnectedGrowthResults({ platform, accounts, range }: { 
         const payload = await response.json();
         if (!payload.success) throw new Error("Could not load connected clients");
         const connections = (payload.data.connections as Connection[]).filter((c) => c.platform === platform);
-        const targets = connections.filter((c) => accounts.some((a) => c.instagramAccountId === a.id || (!c.instagramAccountId && norm(c.clientName || c.name) === norm(a.username))));
+        const targets = connections.filter((c) => connectionIds ? connectionIds.includes(c.id) : allClients || accounts.some((a) => c.instagramAccountId === a.id || (!c.instagramAccountId && norm(c.clientName || c.name) === norm(a.username))));
         const result: Row[] = new Array(targets.length);
         let next = 0;
         async function worker() {
@@ -66,7 +67,7 @@ export default function ConnectedGrowthResults({ platform, accounts, range }: { 
     }
     void load();
     return () => { live = false; };
-  }, [platform, accountKey, accounts, since, until]);
+  }, [platform, accountKey, accounts, since, until, connectionKey, connectionIds, allClients]);
 
   const readable = rows.filter((row) => row.report);
   const sum = (pick: (row: Row) => number | null) => {
