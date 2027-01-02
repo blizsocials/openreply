@@ -219,6 +219,9 @@ async function runAgent(agent: Agent, now: number): Promise<MercyTickStat> {
       if (d.handoff && thread.stage !== "handoff") {
         stat.handoffs++;
         await alertTeam(agent, account.username, other.username ?? thread.username ?? "someone", d.handoffReason, d.summary, c.id).catch(() => null);
+      } else if (d.stage === "booked" && thread.stage !== "booked") {
+        // The booking page sends no reminders, and a DM cannot start itself the next day. A person has to.
+        await alertTeam(agent, account.username, other.username ?? thread.username ?? "someone", "They say they have booked. Check the booking and their answers, then remind them the day before and one hour before", `They wrote: "${said.slice(0, 200)}". ${d.summary}`, c.id).catch(() => null);
       }
       // Every Instagram DM lead goes to the Academy Client Relations tracker once it is a real lead.
       if (d.handoff || d.phone || d.email || ["warm", "hot", "booked"].includes(d.stage)) {

@@ -135,7 +135,7 @@ const lastFrom = (lines: ChatLine[], who: "them" | "us") => [...lines].reverse()
 /** Did they ask for a call, or say yes to our offer of one? */
 export function callWanted(lines: ChatLine[]): boolean {
   const them = lastFrom(lines, "them");
-  if (/\b(call|zoom|google meet|meeting|meet up|speak (to|with)|talk (to|with|on)|book(ing|ed)?|session|appointment|schedule|link)\b/i.test(them)) return true;
+  if (/\b(call|zoom|google meet|meeting|meet up|speak (to|with)|talk (to|with|on)|book(ing|ed)?|session|appointment|schedule|link|calendly|calendar)\b/i.test(them)) return true;
   // A yes straight after we offered the free call.
   const idx = lines.map((l) => l.from).lastIndexOf("them");
   const before = lines.slice(0, idx).reverse().find((l) => l.from === "us")?.text ?? "";
