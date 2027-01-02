@@ -1,195 +1,64 @@
 "use client";
 
-/** Mercy: the AI sales agent that answers Instagram DMs, with a practice chat and every reply logged. */
+/**
+ * Mercy, the sales agent in Blizsocials' Instagram messages. The page opens on
+ * the two questions that matter: is she awake, and who needs a person now.
+ */
 
-import { useEffect, useState } from "react";
-import { api, Box, Ghost, Msg, Stat, Tabs, useLoad, when, Yellow } from "@/components/growth/ui";
-import { MercyCoach } from "@/components/growth/mercy-coach";
+import { useCallback, useEffect, useState } from "react";
+import { FollowUp, Lessons, Practice, secs, STAGE, Talk, who, type Agent, type Data, type Thread } from "@/components/mercy/parts";
+import { api } from "@/components/growth/ui";
+import { ago, Btn, field, Icon, Say, Switcher, useFast } from "@/components/studio/kit";
 
-type Agent = { id: string; instagramAccountId: string; enabled: boolean; mode: string; name: string; handoffName: string; handoffEmails: string; bookingUrl: string; extraKnowledge: string };
-type Turn = { id: string; conversationId: string; inbound: string; reply: string; status: string; kind: string; stage: string; latencyMs: number | null; createdAt: string; error: string | null };
-type Thread = { conversationId: string; username: string | null; personName: string | null; stage: string; summary: string; pausedUntil: string | null; updatedAt: string };
-type Data = { accounts: { id: string; username: string }[]; agents: Agent[]; turns: Turn[]; threads: Thread[]; pulse: { at: string; checked: number; errors: string[]; brain?: { ok: boolean; error?: string } } | null; stuck: { id: string; inbound: string; error: string | null; who: string | null }[]; week: { replies: number; drafts: number; handoffs: number; conversations: number; medianSeconds: number | null; p95Seconds: number | null; under5min: number | null } };
-
-const TABS = [["setup", "Setup"], ["practice", "Practice chat"], ["replies", "Replies"], ["leads", "Leads"]] as const;
+const TABS = [["leads", "Leads"], ["follow", "Follow-ups"], ["try", "Try her"], ["learn", "Lessons"], ["setup", "Setup"]] as const;
 type Tab = (typeof TABS)[number][0];
-const BLANK = { enabled: false, mode: "draft", name: "Mercy", handoffName: "Loveth", handoffEmails: "", bookingUrl: "https://blizsocials.com/discover", extraKnowledge: "" };
+const BLANK: Agent = { instagramAccountId: "", enabled: false, mode: "draft", name: "Mercy", handoffName: "Loveth", handoffEmails: "", bookingUrl: "https://blizsocials.com/discover", extraKnowledge: "" };
+const GROUPS = [["person", "Needs a person now"], ["talking", "Talking"], ["booked", "Booked a call"], ["over", "Finished"]] as const;
+type Mode = "live" | "draft" | "off";
 
 export default function MercyPage() {
-  const { data, error, reload } = useLoad<Data>("/api/mercy");
-  const [tab, setTab] = useState<Tab>("setup");
-  const [acct, setAcct] = useState("");
-  const [f, setF] = useState(BLANK);
-  const [saving, setSaving] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
+  const { data, error, reload } = useFast<Data>("/api/mercy");
+  const [tab, setTab] = useState<Tab>("leads"), [open, setOpen] = useState<Thread | null>(null), [say, setSay] = useState<{ bad?: boolean; text: string } | null>(null), [now, setNow] = useState(() => Date.now()), [over, setOver] = useState(false), [busy, setBusy] = useState<Mode | "">("");
+  // Fresh every half minute while somebody is looking, the same beat Mercy works to.
+  useEffect(() => { const t = setInterval(() => { if (!document.hidden) { setNow(Date.now()); reload(); } }, 30_000); return () => clearInterval(t); }, [reload]);
+  const close = useCallback(() => setOpen(null), []);
+  if (!data) return error ? <Say say={{ bad: true, text: error }} /> : <div className="h-[460px] animate-pulse rounded-[20px] bg-white" aria-label="Loading" />;
+  const acct = data.accounts[0], kept = data.agents.find((x) => x.instagramAccountId === acct?.id) ?? { ...BLANK, instagramAccountId: acct?.id ?? "" }, a: Agent = /calendly/i.test(kept.bookingUrl) ? { ...kept, bookingUrl: BLANK.bookingUrl } : kept, mode: Mode = a.enabled ? (a.mode === "live" ? "live" : "draft") : "off", p = data.pulse, seen = p ? now - Date.parse(p.at) : Infinity;
+  if (!acct) return <Say say={{ bad: true, text: "Connect the Blizsocials Instagram page in Clients first. Mercy only answers there." }} />;
+  const awake = seen < 4 * 60_000, thinks = p?.brain?.ok !== false, lastOut = data.turns.filter((t) => t.sentAt).map((t) => t.sentAt!).sort().at(-1), drafts = data.turns.filter((t) => t.status === "DRAFT"), well = mode === "off" || (awake && thinks && !data.stuck.length);
+  const setMode = async (m: Mode) => { if (m === mode) return; setBusy(m); try { await api("/api/mercy", { ...a, enabled: m !== "off", mode: m === "off" ? a.mode : m }); setSay({ text: m === "live" ? `${a.name} is answering by herself, day and night.` : m === "draft" ? `${a.name} writes, and you press send.` : `${a.name} is off. Nobody is answering unless the team does.` }); reload(); } catch (e) { setSay({ bad: true, text: e instanceof Error ? e.message : "Not changed." }); } finally { setBusy(""); } };
+  const lists = GROUPS.map(([k, l]) => [k, l, data.threads.filter((t) => (STAGE[t.stage]?.[1] ?? "talking") === k && (k !== "talking" || t.lastInboundAt || t.summary || now - Date.parse(t.updatedAt) < 7 * 86_400_000))] as const);
+  const check = (ok: boolean, good: string, bad: string) => <li className="flex items-start gap-2.5 text-[14.5px] leading-snug"><span className={`mt-px flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${ok ? "bg-[#FFD701] text-[#0E0E0E]" : "bg-[#E5483F] text-white"}`}><Icon n={ok ? "check" : "close"} size={11} w={3} /></span><span className={ok ? "text-white/80" : "font-medium"}>{ok ? good : bad}</span></li>;
 
-  useEffect(() => {
-    if (!data || acct) return;
-    const bliz = data.accounts.find((a) => a.username.toLowerCase() === "blizsocials") ?? data.accounts[0];
-    if (bliz) Promise.resolve().then(() => setAcct(bliz.id));
-  }, [data, acct]);
-  useEffect(() => {
-    if (!data || !acct) return;
-    const a = data.agents.find((x) => x.instagramAccountId === acct);
-    Promise.resolve().then(() => setF(a ? { enabled: a.enabled, mode: a.mode, name: a.name, handoffName: a.handoffName, handoffEmails: a.handoffEmails, bookingUrl: /calendly\.com/i.test(a.bookingUrl) ? "https://blizsocials.com/discover" : a.bookingUrl, extraKnowledge: a.extraKnowledge } : BLANK));
-  }, [data, acct]);
+  return <div className="grid grid-cols-[minmax(0,1fr)] gap-5">
+    <header className="flex flex-wrap items-center gap-3"><h1 className="mr-auto text-[28px] font-semibold tracking-[-.03em]">{a.name}</h1><Switcher label={`${a.name}'s work`} value={busy || mode} onChange={(m) => void setMode(m)} items={[["live", "Answers"], ["draft", "Writes, I send"], ["off", "Off"]] as const} /></header>
+    <Say say={say} onClose={() => setSay(null)} />
+    {(tab === "leads" || !well) && <section className="overflow-hidden rounded-[22px] bg-[#0E0E0E] text-white"><div className="grid gap-5 p-5 sm:p-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-center">
+        <div><h2 className="flex items-center gap-3 text-[22px] font-semibold tracking-[-.02em]"><span aria-hidden className={`h-3 w-3 shrink-0 rounded-full ${mode === "off" ? "bg-white/30" : well ? "bg-[#FFD701] motion-safe:animate-pulse" : "bg-[#E5483F]"}`} />{mode === "off" ? `${a.name} is off` : well ? (mode === "live" ? "Awake and answering" : "Awake and writing") : "She needs help"}</h2><p className="mt-1.5 max-w-[48ch] text-[14.5px] leading-relaxed text-white/70">{mode === "off" ? "New messages wait for the team." : p ? `Looked at the chats ${seen < 60_000 ? `${Math.max(1, Math.round(seen / 1000))} seconds ago` : ago(p.at, now)}. ${lastOut ? `Last reply ${ago(lastOut, now)}.` : "No reply sent yet."}` : "She has not looked at the chats today."}</p></div>
+        {mode !== "off" && <ul className="grid gap-2.5 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">{check(awake, "Sees every message", "Cannot see the chats")}{check(thinks, "Can think of answers", p?.brain?.error ?? "Cannot think of answers")}{check(!data.stuck.length, "Nobody left waiting", `${data.stuck.length} waiting for an answer`)}</ul>}</div>
+      <dl className="grid grid-cols-2 border-t border-white/10 sm:grid-cols-4">{[["Replies this week", data.week.replies.toLocaleString("en-NG")], ["Usual wait", secs(data.week.medianSeconds)], ["Given to the team", data.week.handoffs.toLocaleString("en-NG")], ["Booked a call", String(data.threads.filter((t) => t.stage === "booked").length)]].map(([l, v], i) => <div key={l} className={`border-white/10 px-5 py-4 sm:px-6 ${i % 2 ? "" : "max-sm:border-r"} ${i < 2 ? "max-sm:border-b" : ""} sm:border-r sm:last:border-0`}><dd className="text-[22px] font-semibold leading-none tracking-[-.02em]">{v}</dd><dt className="mt-2 text-[13.5px] text-white/65">{l}</dt></div>)}</dl></section>}
 
-  async function save(next = f) {
-    setSaving(true); setNote(null);
-    try { await api("/api/mercy", { ...next, instagramAccountId: acct }); setF(next); setNote("Saved"); reload(); }
-    catch (e) { setNote(e instanceof Error ? e.message : "Failed"); } finally { setSaving(false); }
-  }
+    {data.stuck.length > 0 && <section role="alert" className="rounded-[20px] bg-[#FDECEA] p-5 text-[#6E1414]"><b className="text-[16px] font-semibold">Please answer {data.stuck.length === 1 ? "this person" : "these people"} in the Inbox</b><ul className="mt-2 grid gap-2 text-[14.5px] leading-relaxed">{data.stuck.map((s) => <li key={s.id}><b className="font-semibold">{s.who ? `@${s.who}` : "Somebody"}</b>: {s.inbound.slice(0, 160)}</li>)}</ul><a href="/inbox" className="mt-3 inline-flex h-11 items-center rounded-xl bg-[#0E0E0E] px-4 text-[14px] font-medium text-white">Open the Inbox</a></section>}
 
-  if (error) return <Msg error={error} />;
-  if (!data) return <Msg />;
-  const w = data.week;
-  const input = "h-9 w-full rounded-lg border border-border px-2 text-sm";
+    <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0"><div className="w-max"><Switcher label="Mercy" value={tab} onChange={setTab} items={TABS.map(([k, l]) => [k, k === "follow" && drafts.length ? `${l} (${drafts.length})` : l] as const)} /></div></div>
 
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Tabs tabs={TABS} value={tab} onChange={setTab} />
-        <select className="h-9 rounded-lg border border-border px-2 text-sm" value={acct} onChange={(e) => setAcct(e.target.value)}>
-          {data.accounts.map((a) => <option key={a.id} value={a.id}>@{a.username}</option>)}
-        </select>
-        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${f.enabled ? (f.mode === "live" ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-900") : "bg-gray-100 text-gray-700"}`}>
-          {f.enabled ? (f.mode === "live" ? `${f.name} is answering live` : `${f.name} is drafting for approval`) : `${f.name} is off`}
-        </span>
-      </div>
-
-      {f.enabled && (data.pulse ? <p className="text-sm text-muted">Last looked at the chats {when(data.pulse.at)}.</p> : <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm font-medium text-red-800">{f.name} has not looked at the chats today. Tell Diana.</p>)}
-      {f.enabled && data.pulse?.brain && !data.pulse.brain.ok && <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm font-medium text-red-800">{f.name} can see the chats but cannot think of replies: {data.pulse.brain.error}</p>}
-      {data.stuck.length > 0 && <div role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-800"><p className="font-semibold">{data.stuck.length === 1 ? "One customer is" : `${data.stuck.length} customers are`} waiting because {f.name} could not answer. Please take it in the Inbox.</p><ul className="mt-2 space-y-1">{data.stuck.map((s) => <li key={s.id}>@{s.who ?? "someone"}: {s.inbound.slice(0, 120)}{s.error && <span className="block opacity-80">{s.error}</span>}</li>)}</ul></div>}
-
-      <div className="grid gap-3 sm:grid-cols-4">
-        <Stat label="Replies this week" value={w.replies} />
-        <Stat label="Conversations" value={w.conversations} />
-        <Stat label="Handed to the team" value={w.handoffs} />
-        <Stat label="Reply time (median / slowest 5%)" value={w.medianSeconds == null ? "—" : `${w.medianSeconds}s / ${w.p95Seconds}s`} />
-      </div>
-
-      {tab === "setup" && (
-        <Box className="space-y-3">
-          <div className="flex flex-wrap gap-2">
-            <Yellow disabled={saving} onClick={() => save({ ...f, enabled: true, mode: "live" })}>Answer live, day and night</Yellow>
-            <Ghost disabled={saving} onClick={() => save({ ...f, enabled: true, mode: "draft" })}>Draft for approval</Ghost>
-            <Ghost disabled={saving} onClick={() => save({ ...f, enabled: false })}>Switch off</Ghost>
-          </div>
-          <p className="text-xs text-muted">Live: {f.name} replies within about a minute, 24 hours a day. Draft: replies wait in the Replies tab for a person to send. When anyone on the team replies in a chat, {f.name} steps back from that chat for 12 hours.</p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <label className="text-sm">Agent name<input className={input} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
-            <label className="text-sm">Hands strong leads to<input className={input} value={f.handoffName} onChange={(e) => setF({ ...f, handoffName: e.target.value })} /></label>
-            <label className="text-sm">Discovery call link<input className={input} value={f.bookingUrl} onChange={(e) => setF({ ...f, bookingUrl: e.target.value })} /></label>
-            <label className="text-sm">Email hot leads to (comma separated)<input className={input} placeholder="loveth@…, clients@blizsocials.com" value={f.handoffEmails} onChange={(e) => setF({ ...f, handoffEmails: e.target.value })} /></label>
-          </div>
-          <label className="block text-sm">Extra notes for {f.name} (offers this month, holidays, anything new)
-            <textarea className="w-full rounded-lg border border-border p-2 text-sm" rows={3} value={f.extraKnowledge} onChange={(e) => setF({ ...f, extraKnowledge: e.target.value })} placeholder="e.g. December: studio days booked out until 6 January." />
-          </label>
-          <div className="flex items-center gap-3"><Yellow disabled={saving} onClick={() => save()}>Save</Yellow>{note && <span className="text-sm text-muted">{note}</span>}</div>
-          <p className="text-xs text-muted">{f.name} knows every package and price on blizsocials.com, your real case studies, and the Sales and Client Relations Training Manual. Every reply is checked against the manual&apos;s rules before it goes out (call link only after a yes, price when asked, one question, no pressure or discounts). When a lead goes quiet she sends one kind nudge, then writes the day 3 and day 7 follow-ups for the team to send from the Instagram app. She never invents prices or results, says honestly that she is an AI assistant if asked, and anyone can type &quot;human&quot; to reach {f.handoffName}.</p>
-        </Box>
-      )}
-
-      {tab === "setup" && acct && data?.agents.some((x) => x.instagramAccountId === acct) && <MercyCoach client={acct} name={f.name} onApplied={reload} />}
-
-      {tab === "practice" && <Practice cfg={f} />}
-
-      {tab === "replies" && (
-        <Box className="space-y-3">
-          {data.turns.length === 0 && <p className="text-sm text-muted">No DMs answered yet.</p>}
-          {data.turns.some((t) => t.status === "DRAFT" && t.kind.startsWith("follow_up_day")) && (
-            <p className="rounded-lg bg-[#FFF6C2] p-3 text-xs">Day 3 and day 7 follow-ups can only be sent from the Instagram app, because Instagram stops apps replying 24 hours after the customer&apos;s last message. Copy the message, open the chat, send it, then press Mark as sent.</p>
-          )}
-          {data.turns.map((t) => <TurnRow key={t.id} t={t} username={data.threads.find((x) => x.conversationId === t.conversationId)?.username ?? null} onDone={reload} />)}
-        </Box>
-      )}
-
-      {tab === "leads" && (
-        <Box className="space-y-2">
-          {data.threads.length === 0 && <p className="text-sm text-muted">No conversations yet.</p>}
-          {data.threads.map((t) => (
-            <div key={t.conversationId} className="rounded-xl border border-border p-3 text-sm">
-              <div className="flex flex-wrap items-center gap-2"><b>{t.personName || `@${t.username ?? "someone"}`}</b>{t.username && <span className="text-muted">@{t.username}</span>}<span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs">{t.stage}</span>{t.pausedUntil && new Date(t.pausedUntil) > new Date() && <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs text-blue-800">team is replying</span>}<span className="ml-auto text-xs text-muted">{when(t.updatedAt)}</span></div>
-              {t.summary && <p className="mt-1 text-muted">{t.summary}</p>}
-            </div>
-          ))}
-        </Box>
-      )}
-    </div>
-  );
+    {tab === "leads" && (data.threads.length === 0 ? <div className="rounded-[20px] border border-[#E6E6E6] bg-white px-6 py-14 text-center"><p className="text-[18px] font-semibold">Nobody has written yet</p></div> : <div className="grid gap-6">{lists.filter(([, , l]) => l.length).map(([k, label, l]) => <section key={k}><div className="mb-2.5 flex items-center gap-3"><h2 className="text-[17px] font-semibold">{label}</h2><span className="text-[14px] text-[#666]">{l.length}</span>{k === "over" && <button type="button" aria-expanded={over} onClick={() => setOver(!over)} className="ml-auto h-9 text-[14px] font-medium underline underline-offset-4">{over ? "Hide" : "Show"}</button>}</div>
+      {(k !== "over" || over) && <ul className="overflow-hidden rounded-[20px] border border-[#E6E6E6] bg-white">{l.map((t) => { const last = data.turns.find((x) => x.conversationId === t.conversationId && x.inbound); return <li key={t.conversationId} className="border-b border-[#EEE] last:border-0"><button type="button" onClick={() => setOpen(t)} className="grid w-full gap-x-6 gap-y-1 px-4 py-3.5 text-left outline-none hover:bg-[#FAFAFA] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-black sm:px-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)_auto] lg:items-center"><span className="min-w-0"><b className="block truncate text-[15.5px] font-semibold">{who(t)}</b><span className={`text-[13.5px] ${k === "person" ? "font-semibold text-[#8A5A00]" : "text-[#666]"}`}>{STAGE[t.stage]?.[0] ?? t.stage}</span></span><span className="line-clamp-2 min-w-0 text-[14.5px] leading-snug text-[#333]">{t.summary || last?.inbound || "The team has this chat."}</span><span className="whitespace-nowrap text-[13px] text-[#777] max-lg:hidden">{ago(t.lastInboundAt ?? t.updatedAt, now)}</span></button></li>; })}</ul>}</section>)}</div>)}
+    {tab === "follow" && (drafts.length ? <><p className="max-w-[64ch] text-[14.5px] leading-relaxed text-[#555]">{a.name} wrote these. Instagram only lets a person send them, because more than a day has passed.</p><ul className="grid items-start gap-3 lg:grid-cols-2">{drafts.map((t) => <FollowUp key={t.id} t={t} thread={data.threads.find((x) => x.conversationId === t.conversationId)} onDone={(text) => { setSay({ text }); reload(); }} />)}</ul></> : <div className="rounded-[20px] border border-[#E6E6E6] bg-white px-6 py-14 text-center"><p className="text-[18px] font-semibold">Nothing to send</p><p className="mx-auto mt-1.5 max-w-[46ch] text-[14.5px] leading-relaxed text-[#555]">When a lead goes quiet for three days, {a.name} writes something useful for you to send. A week later she writes a kind goodbye.</p></div>)}
+    {tab === "try" && <Practice cfg={a} />}
+    {tab === "learn" && <Lessons client={acct.id} name={a.name} onApplied={reload} />}
+    {tab === "setup" && <Setup key={a.extraKnowledge} a={a} onSaved={(text) => { setSay({ text }); reload(); }} />}
+    {open && <Talk t={open} turns={data.turns} name={a.name} onClose={close} />}
+  </div>;
 }
 
-const KIND_LABEL: Record<string, string> = { reply: "", follow_up: "follow-up", follow_up_day3: "day 3 value touch", follow_up_day7: "day 7 close" };
-
-function TurnRow({ t, username, onDone }: { t: Turn; username: string | null; onDone: () => void }) {
-  const [text, setText] = useState(t.reply);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-  const inApp = t.kind.startsWith("follow_up_day");
-  async function act(discard?: boolean, sentInApp?: boolean) {
-    setBusy(true); setErr(null);
-    try { await api("/api/mercy/send", { turnId: t.id, text, discard, sentInApp }); onDone(); } catch (e) { setErr(e instanceof Error ? e.message : "Failed"); } finally { setBusy(false); }
-  }
-  async function copy() {
-    try { await navigator.clipboard.writeText(text); setCopied(true); } catch { setErr("Copy failed. Select the text and copy it."); }
-  }
-  return (
-    <div className="rounded-xl border border-border p-3 text-sm">
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted"><span className="rounded-full bg-gray-100 px-2 py-0.5 font-semibold text-gray-800">{t.status}</span><span>{KIND_LABEL[t.kind] || t.stage}</span>{t.latencyMs != null && t.status !== "DRAFT" && <span>answered in {Math.round(t.latencyMs / 1000)}s</span>}<span className="ml-auto">{when(t.createdAt)}</span></div>
-      {t.inbound && <p className="mt-2"><span className="text-muted">They said:</span> {t.inbound}</p>}
-      {t.status === "DRAFT" ? (
-        <div className="mt-2 space-y-2">
-          <textarea className="w-full rounded-lg border border-border p-2 text-sm" rows={3} value={text} onChange={(e) => setText(e.target.value)} />
-          {inApp ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <Yellow disabled={busy} onClick={() => void copy()}>{copied ? "Copied" : "Copy message"}</Yellow>
-              {username && <a href={`https://ig.me/m/${encodeURIComponent(username)}`} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-border px-3 py-1.5 text-sm font-semibold">Open chat in Instagram</a>}
-              <Ghost disabled={busy} onClick={() => act(false, true)}>Mark as sent</Ghost>
-              <Ghost disabled={busy} onClick={() => act(true)}>Discard</Ghost>
-              {err && <span className="text-red-700">{err}</span>}
-            </div>
-          ) : (
-            <div className="flex gap-2"><Yellow disabled={busy} onClick={() => act()}>Send</Yellow><Ghost disabled={busy} onClick={() => act(true)}>Discard</Ghost>{err && <span className="text-red-700">{err}</span>}</div>
-          )}
-        </div>
-      ) : t.reply ? <p className="mt-1"><span className="text-muted">Reply:</span> {t.reply}</p> : null}
-    </div>
-  );
-}
-
-function Practice({ cfg }: { cfg: typeof BLANK }) {
-  const [lines, setLines] = useState<{ from: "them" | "us"; text: string }[]>([]);
-  const [msg, setMsg] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [meta, setMeta] = useState<string | null>(null);
-  async function send() {
-    if (!msg.trim()) return;
-    const next = [...lines, { from: "them" as const, text: msg.trim() }];
-    setLines(next); setMsg(""); setBusy(true); setMeta(null);
-    try {
-      const d = await api<{ reply: string; stage: string; handoff: boolean; handoffReason: string; summary: string; ms: number }>("/api/mercy/test", { lines: next, ...cfg });
-      if (d.reply) setLines([...next, { from: "us", text: d.reply }]);
-      setMeta(`Stage: ${d.stage}${d.handoff ? ` · hands to ${cfg.handoffName}: ${d.handoffReason}` : ""} · ${(d.ms / 1000).toFixed(1)}s${d.summary ? ` · Team note: ${d.summary}` : ""}`);
-    } catch (e) { setMeta(e instanceof Error ? e.message : "Failed"); } finally { setBusy(false); }
-  }
-  return (
-    <Box className="space-y-3">
-      <p className="text-xs text-muted">Play a customer. Nothing here is sent to Instagram.</p>
-      <div className="max-h-[480px] space-y-2 overflow-y-auto">
-        {lines.map((l, i) => (
-          <div key={i} className={`flex ${l.from === "us" ? "justify-start" : "justify-end"}`}>
-            <p className={`max-w-[80%] whitespace-pre-line rounded-2xl px-3 py-2 text-sm ${l.from === "us" ? "bg-gray-100" : "bg-[#FFD701] text-black"}`}>{l.text}</p>
-          </div>
-        ))}
-        {busy && <p className="text-xs text-muted">{cfg.name} is typing…</p>}
-      </div>
-      {meta && <p className="text-xs text-muted">{meta}</p>}
-      <div className="flex gap-2">
-        <input className="h-10 flex-1 rounded-lg border border-border px-3 text-sm" placeholder="e.g. Hi, how much is social media management?" value={msg} onChange={(e) => setMsg(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void send(); }} />
-        <Yellow disabled={busy} onClick={() => void send()}>Send</Yellow>
-        <Ghost onClick={() => { setLines([]); setMeta(null); }}>Restart</Ghost>
-      </div>
-    </Box>
-  );
+function Setup({ a, onSaved }: { a: Agent; onSaved: (t: string) => void }) {
+  const [f, setF] = useState(a), [busy, setBusy] = useState(false), [bad, setBad] = useState(""), put = (k: keyof Agent) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }), same = JSON.stringify(f) === JSON.stringify(a);
+  const save = async () => { setBusy(true); setBad(""); try { await api("/api/mercy", f); onSaved(`Saved. ${f.name} uses it from her next reply.`); } catch (e) { setBad(e instanceof Error ? e.message : "Not saved."); } finally { setBusy(false); } };
+  const row = (k: keyof Agent, label: string, more: React.InputHTMLAttributes<HTMLInputElement> = {}) => <label className="grid gap-1.5 text-[14px] font-medium">{label}<input value={String(f[k])} onChange={put(k)} className={field} {...more} /></label>;
+  return <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]"><section className="grid gap-4 rounded-[20px] border border-[#E6E6E6] bg-white p-5 sm:p-6">
+      <label className="grid gap-1.5 text-[14px] font-medium">What is new this month?<textarea rows={5} maxLength={4000} value={f.extraKnowledge} onChange={put("extraKnowledge")} placeholder="Studio days are full until 12 January." className={field} /><span className="font-normal text-[#666]">Offers, holidays, anything not on the website. {(4000 - f.extraKnowledge.length).toLocaleString("en-NG")} letters left.</span></label>
+      <div className="grid gap-4 sm:grid-cols-2">{row("name", "Her name")}{row("handoffName", "Calls in")}</div>{row("handoffEmails", "Emails them at", { placeholder: "With commas between" })}{row("bookingUrl", "Link for a call", { inputMode: "url" })}
+      {bad && <p role="alert" className="text-[14px] font-medium text-[#8A1C1C]">{bad}</p>}<div><Btn skin="yellow" busy={busy && "Saving"} disabled={same} onClick={() => void save()}>Save</Btn></div></section>
+    <aside className="rounded-[20px] border border-[#E6E6E6] bg-white p-5 text-[14.5px] leading-relaxed"><h2 className="text-[16px] font-semibold">How she works</h2><ul className="mt-3 grid gap-3 text-[#444]">{["She answers what they asked, then asks one thing about their goal.", "Prices come from blizsocials.com/packages. She never discounts and never promises results.", "The call link goes out only after they say yes to a call.", "If the team is talking, she waits. If a customer is left for ten minutes, she carries on.", "After 20 quiet hours she sends one kind nudge. Day three and day seven are yours to send.", "If anybody asks, she says she is Blizsocials' AI assistant."].map((x) => <li key={x}>{x}</li>)}</ul></aside></div>;
 }

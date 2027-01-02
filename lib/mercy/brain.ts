@@ -20,6 +20,9 @@ export type MercyDecision = {
 
 export type MercyConfig = { name: string; handoffName: string; bookingUrl: string; extraKnowledge?: string };
 
+/** Mercy knows Blizsocials and nothing else, so she may only ever speak on this page. On a client's page she would sell our packages to their customers. */
+export const MERCY_PAGE = "blizsocials";
+
 /** The one link for a call (sales manual rule 3). */
 export const DISCOVER_URL = "https://blizsocials.com/discover";
 const STAGES = ["new", "qualifying", "warm", "call_offered", "link_sent", "booked", "hot", "handoff", "lost", "not_a_lead"];

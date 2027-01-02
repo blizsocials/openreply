@@ -6,7 +6,7 @@ import { sendDirectMessage } from "@/lib/instagram/send-messages";
 import { upsertContact } from "@/lib/growth/contacts";
 import { sendEmail, workspaceEmails } from "@/lib/notify/email";
 import { onceADay } from "@/lib/growth/once";
-import { holdingReply, mercyDecide, type ChatLine } from "./brain";
+import { holdingReply, MERCY_PAGE, mercyDecide, type ChatLine } from "./brain";
 import type { InstagramMessage } from "@/lib/meta/client";
 import type { FollowUpStep } from "./playbook";
 
@@ -103,6 +103,7 @@ async function runAgent(agent: Agent, now: number): Promise<MercyTickStat> {
   const account = await prisma.instagramAccount.findUnique({ where: { id: agent.instagramAccountId } });
   if (!account) { stat.errors.push("Account not connected"); return stat; }
   stat.account = account.username;
+  if (account.username.toLowerCase() !== MERCY_PAGE) { stat.errors.push("Mercy only answers for Blizsocials"); return stat; }
   const context = await createInstagramContext(account);
   const convos = await getConversations({ context, igUserId: account.instagramId });
   const me = account.instagramId;

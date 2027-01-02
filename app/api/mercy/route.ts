@@ -3,7 +3,7 @@ export const maxDuration = 60;
 import { getCurrentWorkspaceId } from "@/lib/auth";
 import { prisma } from "@/lib/db/client";
 import { readPulse } from "@/lib/mercy/pulse";
-import { bookingLink } from "@/lib/mercy/brain";
+import { bookingLink, MERCY_PAGE } from "@/lib/mercy/brain";
 
 /** Mercy settings, recent replies and measured response times for this workspace. */
 export async function GET() {
@@ -12,10 +12,10 @@ export async function GET() {
   const week = new Date(Date.now() - 7 * 24 * 3600_000);
   const [pulse, accounts, agents, turns, threads] = await Promise.all([
     readPulse(),
-    prisma.instagramAccount.findMany({ where: { workspaceId }, select: { id: true, username: true }, orderBy: { username: "asc" } }),
+    prisma.instagramAccount.findMany({ where: { workspaceId, username: MERCY_PAGE }, select: { id: true, username: true }, orderBy: { username: "asc" } }),
     prisma.dmAgent.findMany({ where: { workspaceId } }),
-    prisma.dmAgentTurn.findMany({ where: { workspaceId }, orderBy: { createdAt: "desc" }, take: 60 }),
-    prisma.dmAgentThread.findMany({ where: { workspaceId }, orderBy: { updatedAt: "desc" }, take: 60 }),
+    prisma.dmAgentTurn.findMany({ where: { workspaceId, createdAt: { gt: new Date(Date.now() - 30 * 24 * 3600_000) } }, orderBy: { createdAt: "desc" }, take: 500 }),
+    prisma.dmAgentThread.findMany({ where: { workspaceId }, orderBy: { updatedAt: "desc" }, take: 150 }),
   ]);
   const recent = turns.filter((t) => t.createdAt >= week);
   const sent = recent.filter((t) => t.sentAt && t.latencyMs != null).map((t) => t.latencyMs as number).sort((a, b) => a - b);
@@ -45,6 +45,7 @@ export async function POST(req: NextRequest) {
   const accountId = String(b.instagramAccountId ?? "");
   const account = await prisma.instagramAccount.findFirst({ where: { id: accountId, workspaceId } });
   if (!account) return NextResponse.json({ success: false, error: "Choose an Instagram account" }, { status: 400 });
+  if (account.username.toLowerCase() !== MERCY_PAGE) return NextResponse.json({ success: false, error: "Mercy only knows Blizsocials, so she can only answer on the Blizsocials page." }, { status: 400 });
   const data = {
     enabled: Boolean(b.enabled),
     mode: b.mode === "live" ? "live" : "draft",
