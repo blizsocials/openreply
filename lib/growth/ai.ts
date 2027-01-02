@@ -42,6 +42,7 @@ export async function generate(prompt: string, opts: { temperature?: number; jso
   if (!key) throw new Error("The AI assistant needs a free Gemini key. Create one at aistudio.google.com/apikey and add it in Vercel as GEMINI_API_KEY.");
   // deadlineMs caps all attempts together, so a request never outlives the server limit.
   const started = Date.now(), deadline = opts.deadlineMs ?? 52_000, left = () => deadline - (Date.now() - started);
+  const quick = deadline <= 30_000; // a customer is waiting: every model gets a turn before the time is up
   const all = modelsFor(opts), awake = all.filter((m) => (resting.get(m) ?? 0) < Date.now());
   let slow = false, spent = 0, refused = "";
   // Twice round: what was busy a moment ago often answers the second time.
@@ -50,7 +51,12 @@ export async function generate(prompt: string, opts: { temperature?: number; jso
     if ((resting.get(model) ?? 0) > Date.now() && awake.length) continue;
     if (i && i >= awake.length) await new Promise((r) => setTimeout(r, Math.min(2500, Math.max(0, left() - 4000))));
     let r: Response;
-    try { r = await call(model); } catch { slow = true; continue; }
+    try { r = await call(model); } catch {
+      slow = true;
+      // Somebody is waiting for this one, so for the next minute a slow model is not asked first again.
+      if (quick && awake.length > 1) resting.set(model, Date.now() + 60_000);
+      continue;
+    }
     const d = (await r.json().catch(() => ({}))) as { error?: { message?: string; details?: unknown }; candidates?: { content?: { parts?: { text?: string }[] } }[] };
     if (r.ok) {
       const text = d.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
@@ -70,7 +76,7 @@ export async function generate(prompt: string, opts: { temperature?: number; jso
 
   function call(model: string) {
     // No single model may use up the time the others need.
-    const wait = Math.max(3000, Math.min(opts.timeoutMs ?? 30_000, left(), Math.max(12_000, left() * 0.6)));
+    const wait = Math.max(3000, Math.min(opts.timeoutMs ?? 30_000, left(), quick ? Math.max(5000, left() * 0.36) : Math.max(12_000, left() * 0.6)));
     return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": key as string },
