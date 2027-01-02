@@ -98,8 +98,8 @@ Keep what was good, keep it warm and human, ${isBrief(lines) && !opts.followUp ?
     personName: d.personName ? String(d.personName).slice(0, 60) : null,
     goal: d.goal ? String(d.goal).slice(0, 200) : null,
     stage: reply.includes(link) && !opts.followUp && !["booked", "handoff", "hot"].includes(stage) ? "link_sent" : stage,
-    handoff: Boolean(d.handoff),
-    handoffReason: String(d.handoffReason ?? ""),
+    handoff: Boolean(d.handoff) || isUpsetClient(lines),
+    handoffReason: String(d.handoffReason ?? "") || (isUpsetClient(lines) ? "An existing client is not happy" : ""),
     summary: String(d.summary ?? "").slice(0, 400),
     business: d.business ? String(d.business).slice(0, 120) : null,
     email: d.email ? String(d.email).slice(0, 120) : null,
@@ -142,6 +142,14 @@ export function callWanted(lines: ChatLine[]): boolean {
   return /\b(call|strategy session|session)\b/i.test(before) && /^\s*(yes|yeah|yep|yh|sure|ok(ay)?|alright|please|pls|let'?s|definitely|of course|i would|i'?d (like|love)|that would|go ahead|send)/i.test(them);
 }
 
+const CLIENT = /\b(i'?m|i am|we are|we're) (already )?(your|a|an) (existing |current |paying )?(client|customer)\b|\bon (your|the|our|my) (\w+ )?(ignition|accelerator|dominance|ignite|mastery|package|plan)\b|\b(my|our) account (manager|lead)\b|\b(the|my|our|that|your) (post|video|reel|design|flyer|graphic|caption|ad|advert) (went|that went|you|has gone|is wrong|has the wrong|has a wrong)\b|\byou(r team)? posted\b/i;
+const UPSET = /\b(wrong|mistakes?|errors?|embarrass\w*|disappoint\w*|unhappy|not happy|angry|upset|annoy\w*|complain\w*|slow|stopping|stop|cancel\w*|refund|rubbish|nonsense|not (seeing|getting) (any )?results?|no results?)\b/i;
+/** Somebody we already work for, judged by what they say in this chat. */
+export const isClient = (lines: ChatLine[]) => lines.some((l) => l.from === "them" && CLIENT.test(l.text));
+/** A client with something wrong. Never sold to, and always passed to a person. */
+export const isUpsetClient = (lines: ChatLine[]) => isClient(lines) && UPSET.test(lastFrom(lines, "them"));
+const SAYS_FIXED = /\b(has been|have been|is now|i have|we have|i've|we've|i will|we will|i'll|we'll|let us|let me|shall we) (just )?(pull|fix|correct|remov|tak|updat|chang|replac)\w*/i;
+
 const PRICE_ASK = /\b(how much|price|prices|pricing|cost|costs|rate|rates|charge|fee|fees|package|packages|budget)\b|\bhm\b|₦|naira/i;
 const HAS_PRICE = /₦|£|\$|\b\d{2,3},\d{3}\b|\b\d+k\b|blizsocials\.com\/packages/i;
 const PRESSURE = /\b(last chance|only today|today only|ends today|offer ends|expires?|slots? (are )?(left|finishing|remaining|filling)|limited slots|prices? (will )?(go|goes|going) up|hurry|act now|before it'?s too late|guarantee[ds]?)\b/i;
@@ -159,7 +167,10 @@ export function checkReply(reply: string, ctx: CheckContext): string[] {
   if (OTHER_LINKS.test(reply)) out.push(`Use only the one call link ${ctx.link}, never a calendar, form or WhatsApp link.`);
   if (hasDiscover && ctx.step !== "never_booked" && !callWanted(ctx.lines))
     out.push(`${LINK_EARLY}: they have not asked for a call or said yes to one. Offer the free Strategy Session as a question instead, without any link.`);
-  if (!ctx.step && PRICE_ASK.test(them) && /\b(how much|price|pricing|cost|rate|charge|fee)/i.test(them) && !HAS_PRICE.test(reply))
+  const client = isClient(ctx.lines), upset = isUpsetClient(ctx.lines);
+  if (upset && (HAS_PRICE.test(reply) || /\b(package|starter|ignition|accelerator|dominance|strategy session)\b/i.test(reply))) out.push("They are already a client and something is wrong. Do not sell or quote anything. Name the exact thing that went wrong, say it should not have happened, and say the team will come back to them today.");
+  if (upset && SAYS_FIXED.test(reply)) out.push("You cannot fix it yourself, so do not say or offer that it is being fixed. Say you are passing it to the team now and they will come back to them today.");
+  if (!ctx.step && !client && PRICE_ASK.test(them) && /\b(how much|price|pricing|cost|rate|charge|fee)/i.test(them) && !HAS_PRICE.test(reply))
     out.push("They asked about price. Give the matching published price from KNOWLEDGE (or the starting price) and what it covers, then one goal question.");
   if ((reply.match(/\?/g) ?? []).length > 1) out.push("Ask only ONE question in the message.");
   const words = reply.split(/\s+/).filter(Boolean).length, brief = !ctx.step && isBrief(ctx.lines);
