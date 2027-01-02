@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentWorkspaceId } from "@/lib/auth";
+import { namesOf } from "@/lib/growth/client-names";
 import { prisma } from "@/lib/db/client";
 
 export const runtime = "nodejs";
@@ -19,11 +20,12 @@ export async function GET() {
     );
   }
 
-  const instagramAccounts = await prisma.instagramAccount.findMany({
+  const [nameOf, accounts] = await Promise.all([namesOf(workspaceId), prisma.instagramAccount.findMany({
     where: { workspaceId },
     orderBy: { connectedAt: "desc" },
     select: { id: true, username: true, instagramId: true, name: true },
-  });
+  })]);
+  const instagramAccounts = accounts.map((a) => ({ ...a, label: nameOf(a) }));
 
   return NextResponse.json({
     success: true,

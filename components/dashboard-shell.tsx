@@ -43,7 +43,7 @@ export default function DashboardShell({
   const path = usePathname();
   // Builders use the whole screen. Automations and Ads pages are wide, on grey.
   const builder = /^\/campaigns\/(new|flow|review|[^/]+\/edit)$/.test(path) || path === "/ads/new";
-  const wide = /^\/(campaigns|ads|clients|portal|schedule|growth-studio|campaign-ideas|production|competitors|assistant)(\/|$)/.test(path);
+  const wide = /^\/(campaigns|ads|clients|portal|schedule|growth-studio|campaign-ideas|production|competitors|assistant|contacts|email)(\/|$)/.test(path);
 
   // The inboxes are full-height, like a messaging app.
   const full = /^\/(inbox|whatsapp|social-inbox)$/.test(path);

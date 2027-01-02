@@ -1,3 +1,4 @@
+import { namesOf } from "@/lib/growth/client-names";
 import { adaptProven, bankView, mark } from "@/lib/studio/bank";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db/client";
@@ -38,17 +39,6 @@ async function liveOf(ws: string, ids: string[]): Promise<Record<string, Live>> 
   const reach = media.length ? await prisma.$queryRaw<{ media_id: string; reach: number | null }[]>`SELECT media_id, reach::float8 AS reach FROM growth.post_results WHERE workspace_id=${ws} AND media_id = ANY(${media})`.catch(() => []) : [];
   const by = new Map(reach.map((r) => [r.media_id, r.reach]));
   return Object.fromEntries(posts.map((p) => { const t = p.coverAssetId ?? p.mediaAssetIds[0]; return [p.id, { status: p.status, permalink: p.permalink, thumb: t ? `/api/media/${t}` : null, reach: p.publishedMediaId ? by.get(p.publishedMediaId) ?? null : null, hasMedia: p.mediaAssetIds.length > 0 || !!p.videoUrl, scheduledAt: p.scheduledAt.toISOString() }]; }));
-}
-
-/** The name the team uses for a client, not the sentence in their Instagram bio. */
-async function namesOf(ws: string): Promise<(a: { id: string; username: string; name: string | null }) => string> {
-  const [links, portals] = await Promise.all([
-    prisma.socialConnection.findMany({ where: { workspaceId: ws, instagramAccountId: { not: null } }, select: { instagramAccountId: true, clientName: true } }),
-    prisma.portalLink.findMany({ where: { workspaceId: ws }, select: { instagramAccountId: true, clientName: true } }),
-  ]);
-  const by = new Map<string, string>();
-  for (const l of [...portals, ...links]) if (l.instagramAccountId && l.clientName && !/[|\u2022]/.test(l.clientName) && l.clientName.length <= 40) by.set(l.instagramAccountId, l.clientName);
-  return (a) => by.get(a.id) ?? ((a.name ?? "").split(/[|\u2022]| - /)[0].trim().slice(0, 40) || a.username);
 }
 
 async function everyone(ws: string, month: string) {
