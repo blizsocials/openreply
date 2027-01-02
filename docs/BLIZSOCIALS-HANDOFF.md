@@ -39,6 +39,7 @@ Approved design (follow it closely; Diana: "this is my vision"): https://claude.
 - Busy moments: lib/growth/http.ts answers 503 with `x-busy: not-started|started`; lib/ask-again.ts (installed in dashboard-shell.tsx) asks again by itself. Saving is repeated only when nothing had started.
 - AI: lib/growth/ai.ts tries every free model in turn. Waits must be whole milliseconds. `aiTrail()` says what each model answered; the Mercy practice chat returns it as `trail`.
 - Mercy: an existing client with a problem is never sold to and always goes to a person (`isUpsetClient` in lib/mercy/brain.ts). Meta ads are included in Ignition (Diana, 2 Jan 2027).
+- Videos: deleted from storage 48 hours after the last post that uses them goes live (Diana, 2 Jan 2027). lib/publishing/clean-videos.ts, every hour from the worker. Owner or admin: GET /api/drive/clean lists what is kept.
 - Lead forms: catchUpLeads() in lib/growth/leads.ts runs every hour. Diagnostics wording: lib/ops/plain-health.ts. What each used hook brought in: lib/studio/used.ts.
 
 ## Accounts and IDs (no secrets here)
