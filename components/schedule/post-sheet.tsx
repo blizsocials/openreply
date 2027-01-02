@@ -55,7 +55,7 @@ export default function PostSheet({
   onEdit: () => void;
   onDuplicate: () => void;
   onMove: (at: Date) => Promise<void>;
-  onRetry: (live?: Record<string, boolean>) => Promise<void>;
+  onRetry: (live: Record<string, boolean>) => Promise<void>;
   onDelete: () => Promise<void>;
   onStopRepeat: () => Promise<void>;
 }) {
