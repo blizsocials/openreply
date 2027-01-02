@@ -11,13 +11,14 @@ const DAY = 86_400_000;
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
 
-export default function LinkedInGrowthResults({ accounts, range, allClients = false }: { accounts: Account[]; range: 7 | 30 | 90; allClients?: boolean }) {
+export default function LinkedInGrowthResults({ accounts, range, allClients = false, connectionIds }: { accounts: Account[]; range: 7 | 30 | 90; allClients?: boolean; connectionIds?: string[] }) {
   const [connections, setConnections] = useState<Connection[]>([]);
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [today] = useState(() => Date.now());
   const accountKey = accounts.map((account) => account.id).join("|");
+  const connectionKey = connectionIds?.join("|") ?? "";
   const dates = useMemo(() => ({ since: iso(today - (range - 1) * DAY), until: iso(today) }), [today, range]);
 
   useEffect(() => {
@@ -33,7 +34,7 @@ export default function LinkedInGrowthResults({ accounts, range, allClients = fa
     let live = true;
     const targets = connections.filter((connection) => connection.platform === "linkedin").map((connection) => {
       const account = accounts.find((item) => item.id === connection.instagramAccountId || normalize(item.username) === normalize(connection.clientName || connection.name));
-      return account || allClients ? { connection, query: `connectionId=${encodeURIComponent(connection.id)}` } : null;
+      return (connectionIds ? connectionIds.includes(connection.id) : account || allClients) ? { connection, query: `connectionId=${encodeURIComponent(connection.id)}` } : null;
     }).filter((item): item is { connection: Connection; query: string } => item !== null);
     void Promise.resolve().then(() => setLoading(true));
     void Promise.all(targets.map(async ({ connection, query }): Promise<Row> => {
@@ -47,7 +48,7 @@ export default function LinkedInGrowthResults({ accounts, range, allClients = fa
       }
     })).then((next) => { if (live) { setRows(next); setLoading(false); } });
     return () => { live = false; };
-  }, [connections, accountKey, accounts, dates, allClients]);
+  }, [connections, accountKey, accounts, dates, allClients, connectionKey, connectionIds]);
 
   const available = rows.filter((row) => row.organic);
   const value = (key: "followers" | "impressions" | "engagements") => available.length ? available.reduce((sum, row) => sum + (key === "engagements" ? (row.organic?.reactions ?? 0) + (row.organic?.comments ?? 0) + (row.organic?.shares ?? 0) : row.organic?.[key] ?? 0), 0).toLocaleString("en-NG") : "Not available";
