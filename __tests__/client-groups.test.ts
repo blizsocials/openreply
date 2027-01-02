@@ -4,6 +4,16 @@ import { groupScheduleClients, selectionBelongsToClient } from "../lib/schedule/
 const accounts = [{ id: "school", username: "schoolhub_africa" }, { id: "trivo", username: "trivogames" }];
 
 describe("Schedule client groups", () => {
+  it("names a client by its business name, not an X handle, and leaves ad accounts out", () => {
+    const groups = groupScheduleClients([{ id: "nhea", username: "nigerianhealthcareawards" }], [
+      { id: "x", platform: "x", clientName: "NHEAeventlive", name: "NHEAeventlive", instagramAccountId: "nhea" },
+      { id: "li", platform: "linkedin", clientName: "Nigerian Healthcare Excellence Award", name: "NHEA", instagramAccountId: "nhea" },
+      { id: "ads", platform: "meta_ads", clientName: "Meta ads", name: "Ads", instagramAccountId: null },
+    ]);
+    expect(groups.map((g) => g.label)).toEqual(["Nigerian Healthcare Excellence Award"]);
+    expect(groups[0].channels.map((c) => c.id)).toEqual(["x", "li"]);
+  });
+
   it("shows every connected SchoolHub channel under one client", () => {
     const groups = groupScheduleClients(accounts, [
       { id: "li", platform: "linkedin", clientName: "SchoolHub", name: "SchoolHub Page", instagramAccountId: null },

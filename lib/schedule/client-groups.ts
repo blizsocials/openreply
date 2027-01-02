@@ -41,6 +41,8 @@ export function groupScheduleClients(accounts: Account[], channels: Channel[], l
   }
 
   for (const channel of channels) {
+    // An ad account is not a client.
+    if (channel.platform === "meta_ads") continue;
     const name = channel.clientName?.trim() || channel.name?.trim() || "Unassigned";
     const key = name === "Unassigned" ? "" : normalized(name);
     let group = channel.instagramAccountId ? byAccount.get(channel.instagramAccountId) : undefined;
@@ -60,7 +62,8 @@ export function groupScheduleClients(accounts: Account[], channels: Channel[], l
       groups.push(group);
     }
     group.channels.push(channel);
-    if (group.account && group.label.startsWith("@") && name !== "Unassigned") group.label = name;
+    // X and TikTok give a handle, not the business name.
+    if (group.account && group.label.startsWith("@") && name !== "Unassigned" && channel.platform !== "x" && channel.platform !== "tiktok") group.label = name;
     if (key) rememberName(key, group);
   }
   return groups;
