@@ -10,7 +10,7 @@ import { PlatformIcon, type PlatformId } from "@/components/platform-icon";
 const PLACES: { href: string; label: string; logos: PlatformId[] }[] = [
   { href: "/inbox", label: "Instagram and Facebook", logos: ["instagram", "facebook"] },
   { href: "/whatsapp", label: "WhatsApp", logos: ["whatsapp"] },
-  { href: "/social-inbox", label: "LinkedIn and Telegram", logos: ["linkedin", "telegram"] },
+  { href: "/social-inbox", label: "TikTok, LinkedIn and Telegram", logos: ["tiktok", "linkedin", "telegram"] },
 ];
 
 export function Places({ here }: { here: string }) {

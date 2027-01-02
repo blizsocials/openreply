@@ -15,7 +15,7 @@ function HeatPick({ value, onPick, clear }: { value: Heat | null; onPick: (h: He
 
 export function Lead({ t, st, messages, known, onSaved, close }: { t: Thread; st?: State; messages: Msg[]; known: Known | null; onSaved: (c: Contact, labels: string[], board: boolean | null) => void; close: () => void }) {
   const c = known?.contact, theirs = messages.filter((m) => !m.fromMe).map((m) => m.text), seen = found(t.kind === "comment" ? [t.preview] : theirs);
-  const [name, setName] = useState(c?.name && c.name !== bare(t.name) ? c.name : t.platform !== "ig" && t.name !== "A LinkedIn member" && !/^\+?\d+$/.test(t.name) ? bare(t.name) : "");
+  const [name, setName] = useState(c?.name && c.name !== bare(t.name) ? c.name : t.platform !== "ig" && t.name !== "A LinkedIn member" && t.name !== "TikTok user" && !/^\+?\d+$/.test(t.name) ? bare(t.name) : "");
   const [phone, setPhone] = useState(c?.phone ?? (t.platform === "wa" ? `+${t.contactId}` : seen.phone));
   const [email, setEmail] = useState(c?.email ?? seen.email);
   const [wants, setWants] = useState(() => (t.kind === "comment" ? t.preview : [...theirs].reverse().find((x) => x.trim().split(/\s+/).length > 3) ?? "").slice(0, 300));

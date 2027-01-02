@@ -32,8 +32,8 @@ async function fromWhatsApp(ws: string, key: string) {
 
 /** Telegram and LinkedIn chats are saved as "tg:<connection>:<chat>" and "li:<connection>:<person>". */
 async function fromSocial(ws: string, key: string) {
-  const m = key.match(/^(tg|li):([^:]+):.+$/);
-  const c = m && await prisma.socialConnection.findFirst({ where: { id: m[2], workspaceId: ws, platform: m[1] === "tg" ? "telegram" : "linkedin" }, select: { instagramAccountId: true } });
+  const m = key.match(/^(tg|li|tt):([^:]+):.+$/);
+  const c = m && await prisma.socialConnection.findFirst({ where: { id: m[2], workspaceId: ws, platform: m[1] === "tg" ? "telegram" : m[1] === "tt" ? "tiktok" : "linkedin" }, select: { instagramAccountId: true } });
   return c ? { client: c.instagramAccountId } : null;
 }
 
@@ -43,8 +43,8 @@ export async function GET(req: NextRequest) {
     const state = key ? await prisma.inboxThreadState.findUnique({ where: { workspaceId_key: { workspaceId: ws, key } }, select: { leadId: true } }) : null;
     const wa = q.get("platform") === "wa" ? await fromWhatsApp(ws, key) : null;
     if (q.get("platform") === "wa" && !wa) return bad("WhatsApp chat not found");
-    const social = ["tg", "li"].includes(q.get("platform") ?? "") ? await fromSocial(ws, key) : null;
-    if (["tg", "li"].includes(q.get("platform") ?? "") && !social) return bad("Chat not found");
+    const social = ["tg", "li", "tt"].includes(q.get("platform") ?? "") ? await fromSocial(ws, key) : null;
+    if (["tg", "li", "tt"].includes(q.get("platform") ?? "") && !social) return bad("Chat not found");
     const contact = social ? (state?.leadId ? await find({ ws, client: social.client, leadId: state.leadId }) : null) : wa ? await find({ ws, client: wa.client, leadId: state?.leadId, phone: wa.phone }) : await find({ ws, client, leadId: state?.leadId, ...ids(q.get("platform") ?? "", q.get("kind") ?? "", q.get("contactId"), q.get("username")) });
     const activity = contact ? await prisma.contactActivity.findMany({ where: { workspaceId: ws, contactId: contact.id }, orderBy: { at: "desc" }, take: 6, select: { id: true, summary: true, at: true } }) : [];
     return ok({ contact, activity });
@@ -52,7 +52,7 @@ export async function GET(req: NextRequest) {
 }
 
 const body = z.object({
-  key: z.string().min(3).max(300), client: z.string().max(60), platform: z.enum(["ig", "fb", "wa", "tg", "li"]), kind: z.enum(["dm", "comment"]), contactId: z.string().max(80).nullish(), username: z.string().max(120).nullish(),
+  key: z.string().min(3).max(300), client: z.string().max(60), platform: z.enum(["ig", "fb", "wa", "tg", "li", "tt"]), kind: z.enum(["dm", "comment"]), contactId: z.string().max(80).nullish(), username: z.string().max(120).nullish(),
   name: z.string().trim().max(120), phone: z.string().trim().max(40), email: z.string().trim().max(160), wants: z.string().trim().max(600), heat: z.enum(["Hot", "Warm", "Cold"]).default("Warm"),
 });
 
@@ -65,8 +65,8 @@ export async function POST(req: NextRequest) {
     if (b.email && !email) return bad("That email does not look right");
     const wa = b.platform === "wa" ? await fromWhatsApp(ws, b.key) : null;
     if (b.platform === "wa" && !wa) return bad("WhatsApp chat not found");
-    const social = b.platform === "tg" || b.platform === "li" ? await fromSocial(ws, b.key) : null;
-    if ((b.platform === "tg" || b.platform === "li") && !social) return bad("Chat not found");
+    const social = ["tg", "li", "tt"].includes(b.platform) ? await fromSocial(ws, b.key) : null;
+    if (["tg", "li", "tt"].includes(b.platform) && !social) return bad("Chat not found");
     const owner = wa ? wa.client : social ? social.client : b.client;
     const acct = owner ? await prisma.instagramAccount.findFirst({ where: { id: owner, workspaceId: ws }, select: { id: true, username: true } }) : null;
     if (!acct && !wa && !social) return bad("Choose a client");
@@ -75,7 +75,7 @@ export async function POST(req: NextRequest) {
     const state = await prisma.inboxThreadState.findUnique({ where: { workspaceId_key: { workspaceId: ws, key: b.key } } });
     // On WhatsApp the number they write from is who they are, even if they leave a different one.
     const old = (wa && !state?.leadId ? await find({ ws, client, phone: wa.phone }) : null) ?? await find({ ws, client, leadId: state?.leadId, ...who, phone, email });
-    const where = wa ? "WhatsApp" : b.platform === "tg" ? "Telegram" : b.platform === "li" ? "LinkedIn" : b.platform === "ig" ? "Instagram" : "Facebook";
+    const where = wa ? "WhatsApp" : b.platform === "tg" ? "Telegram" : b.platform === "li" ? "LinkedIn" : b.platform === "tt" ? "TikTok" : b.platform === "ig" ? "Instagram" : "Facebook";
     const data = {
       name: b.name || old?.name || b.username || (wa?.phone ?? ""), phone: phone ?? old?.phone ?? wa?.phone ?? null, email: email ?? old?.email ?? null,
       instagramId: old?.instagramId ?? who.instagramId ?? null, facebookId: old?.facebookId ?? who.facebookId ?? null, instagramUsername: who.username ?? old?.instagramUsername ?? null,

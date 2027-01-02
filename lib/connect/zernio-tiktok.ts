@@ -38,7 +38,7 @@ export async function zernioKey(workspaceId: string): Promise<string | null> {
   return c ? decryptToken(c.apiKey) : null;
 }
 
-async function open(connectionId: string) {
+export async function open(connectionId: string) {
   const c = await prisma.socialConnection.findUnique({ where: { id: connectionId } });
   if (!c || !isZernio(c.externalId)) throw new Error("TikTok account is no longer connected");
   const key = await zernioKey(c.workspaceId);
