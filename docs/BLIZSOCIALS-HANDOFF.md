@@ -185,6 +185,11 @@ Speed: `getAllUserMedia` takes `since` and stops paging once posts are older. Re
 - `where` (`ng`/`world`) lives in the newest snapshot's `topPosts`.
 - `POST /api/competitors {action:"check", usernames}` confirms names without watching them and without AI.
 
+## Mercy in real chats (2 Jan 2027)
+- She never answered anybody from 10 December to 2 January: GEMINI_API_KEY, EMAIL_SERVER and ACADEMY_INTAKE_KEY exist only in Vercel, so every AI job in the Northflank worker failed and the reason was deleted. The practice chat runs on Vercel, so it passed.
+- `lib/ops/ask-web.ts`: the worker asks the website (`/api/internal/worker`, signed with ENCRYPTION_KEY) for AI, team emails and Academy leads. Any new key-based job must work in both places. Always test a worker feature in the worker.
+- `lib/mercy/run.ts`: failed replies are kept with their reason and retried; a holding line goes out after 3 minutes and the team is emailed; a teammate goes first but after 10 minutes Mercy carries on; Instagram instant replies do not count as an answer; our own pages are left alone. Tests: `mercy-answers.test.ts`. `mercy:pulse` in Redis shows she is awake.
+
 ## Hook bank (1 Jan 2027)
 - Hooks and scripts opens on the bank: Today's three, Ready (hand-written lines, `lib/studio/ready-lines.ts`, two per kind per brand), Videos that worked and Hot right now (`growth.hook_proofs` through `lib/studio/bank.ts`), Who to study, New every day (AI openings). Scripts: `lib/studio/ready-scripts.ts`. Nothing here waits for an AI.
 - Diana asked for this bank and was upset when it was merged away. Do not hide or remove it.

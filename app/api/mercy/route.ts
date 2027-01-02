@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 export const maxDuration = 60;
 import { getCurrentWorkspaceId } from "@/lib/auth";
 import { prisma } from "@/lib/db/client";
+import { readPulse } from "@/lib/mercy/pulse";
 import { bookingLink } from "@/lib/mercy/brain";
 
 /** Mercy settings, recent replies and measured response times for this workspace. */
@@ -9,7 +10,8 @@ export async function GET() {
   const workspaceId = await getCurrentWorkspaceId();
   if (!workspaceId) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
   const week = new Date(Date.now() - 7 * 24 * 3600_000);
-  const [accounts, agents, turns, threads] = await Promise.all([
+  const [pulse, accounts, agents, turns, threads] = await Promise.all([
+    readPulse(),
     prisma.instagramAccount.findMany({ where: { workspaceId }, select: { id: true, username: true }, orderBy: { username: "asc" } }),
     prisma.dmAgent.findMany({ where: { workspaceId } }),
     prisma.dmAgentTurn.findMany({ where: { workspaceId }, orderBy: { createdAt: "desc" }, take: 60 }),
@@ -21,7 +23,8 @@ export async function GET() {
   return NextResponse.json({
     success: true,
     data: {
-      accounts, agents, turns, threads,
+      accounts, agents, turns, threads, pulse,
+      stuck: turns.filter((t) => t.kind === "reply" && (t.status === "FAILED" || (t.status === "PENDING" && Date.now() - t.createdAt.getTime() > 5 * 60_000)) && Date.now() - t.createdAt.getTime() < 24 * 3600_000).map((t) => ({ id: t.id, inbound: t.inbound, error: t.error, who: threads.find((x) => x.conversationId === t.conversationId)?.username ?? null })),
       week: {
         replies: recent.filter((t) => t.status === "SENT" || t.status === "HANDOFF").length,
         drafts: recent.filter((t) => t.status === "DRAFT").length,

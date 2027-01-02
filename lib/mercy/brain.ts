@@ -66,7 +66,7 @@ Return the JSON only.`;
   try {
     d = JSON.parse(raw.replace(/^```(json)?|```$/g, "").trim());
   } catch {
-    d = { reply: "", stage: "new", handoff: true, handoffReason: "AI answer could not be read", summary: "" };
+    throw new Error("The AI answer could not be read."); // tried again in a moment, never taken as "say nothing"
   }
   let reply = clean(String(d.reply ?? ""));
   const ctx: CheckContext = { lines, step: opts.followUp ?? null, link };
@@ -103,6 +103,19 @@ Keep what was good, keep it warm and human, under 60 words, at most one question
     phone: d.phone ? String(d.phone).slice(0, 40) : null,
     fixed,
   };
+}
+
+/**
+ * What Mercy says when the AI has kept somebody waiting: true, warm and useful,
+ * so the chat stays alive while the proper answer is tried again. Nothing for
+ * job seekers, whom she must not sell to.
+ */
+export function holdingReply(name: string, them: string): string {
+  if (/\b(vacanc(y|ies)|nysc|corp(er|s)?( member)?s?|internship|intern|cv|resume|job|work with you|join(ing)? your team|employ\w*|direct posting)\b/i.test(them)) return "";
+  const hi = `Hi, this is ${name} from Blizsocials 👋`;
+  return PRICE_ASK.test(them)
+    ? `${hi} Thank you for asking. Full page management starts from ₦350,000 a month and monthly content starts from ₦85,000. Everything each one covers is at blizsocials.com/packages. What is the one result you most want from your social media right now?`
+    : `${hi} Thank you for reaching out, I have your message. So I point you the right way, what is the one result you most want from your social media right now?`;
 }
 
 export type CheckContext = { lines: ChatLine[]; step: FollowUpStep | null; link: string };

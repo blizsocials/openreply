@@ -1,3 +1,5 @@
+import { askWeb, canAskWeb } from "@/lib/ops/ask-web";
+
 /**
  * Sends a lead to the Academy Client Relations tracker (academy_crm_channel_intake).
  * One record per person: the Academy matches by phone or email and adds a
@@ -21,7 +23,7 @@ export type AcademyChannelLead = {
 
 export async function sendLeadToAcademy(lead: AcademyChannelLead): Promise<boolean> {
   const key = process.env.ACADEMY_INTAKE_KEY;
-  if (!key) return false;
+  if (!key) return canAskWeb() ? askWeb<boolean>("academy", { lead }) : false;
   const res = await fetch(RPC, {
     method: "POST",
     headers: { apikey: PUBLIC_KEY, "Content-Type": "application/json" },

@@ -12,6 +12,9 @@ import { runAdsMonitor } from "@/lib/meta/ads-tools";
 import { evaluateAdRules } from "@/lib/meta/ad-rules";
 import { runGrowthTick } from "@/lib/growth/tick";
 
+// Lets lib/ops/ask-web.ts know it may ask the website for what only the website holds.
+process.env.BLIZ_WORKER = "1";
+
 const worker = createDMWorker();
 const startedAt = new Date().toISOString();
 const HEARTBEAT_INTERVAL_MS = 30_000;
@@ -175,21 +178,23 @@ const pollTimer = setInterval(() => void poll(), POLL_INTERVAL_MS);
 // sends them to us. Somebody is waiting with the chat open, so this is quick.
 const tapTimer = setInterval(() => void sweepTaps().then((r) => { if (r.taps || r.keywords) console.log("[Taps]", r); }).catch((e) => console.error("[Taps] failed:", e instanceof Error ? e.message : e)), 20_000);
 
-// Mercy, the AI sales agent for Instagram DMs: checks enabled accounts every minute.
+// Mercy, the AI sales agent for Instagram DMs: checks enabled accounts every 30 seconds.
 let mercyBusy = false;
 async function mercyTick() {
   if (mercyBusy) return;
   mercyBusy = true;
   try {
     const { runMercy } = await import("@/lib/mercy/run");
-    for (const s of await runMercy()) if (s.answered || s.drafted || s.followUps || s.handoffs || s.errors.length) console.log("[Mercy]", JSON.stringify(s));
+    const round = await runMercy();
+    await (await import("@/lib/mercy/pulse")).leavePulse({ at: new Date().toISOString(), checked: round.reduce((n, s) => n + s.checked, 0), answered: round.reduce((n, s) => n + s.answered, 0), errors: round.flatMap((s) => s.errors) }).catch(() => null);
+    for (const s of round) if (s.answered || s.drafted || s.followUps || s.handoffs || s.errors.length) console.log("[Mercy]", JSON.stringify(s));
   } catch (error) {
     console.error("[Mercy] tick failed:", error instanceof Error ? error.message : error);
   } finally {
     mercyBusy = false;
   }
 }
-const mercyTimer = setInterval(() => void mercyTick(), 60_000);
+const mercyTimer = setInterval(() => void mercyTick(), 30_000);
 setTimeout(() => void mercyTick(), 30_000);
 
 async function shutdown(signal: string) {

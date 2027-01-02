@@ -1,3 +1,4 @@
+import { askWeb, canAskWeb } from "@/lib/ops/ask-web";
 import nodemailer from "nodemailer";
 import { prisma } from "@/lib/db/client";
 
@@ -11,7 +12,7 @@ export async function sendEmail(to: string[], subject: string, text: string, htm
     return;
   }
   const key = process.env.RESEND_API_KEY;
-  if (!key) return;
+  if (!key) { if (canAskWeb()) await askWeb("email", { to, subject, text, html }); return; }
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },

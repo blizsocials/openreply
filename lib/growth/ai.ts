@@ -5,9 +5,11 @@
  * never send passwords, payment details or private customer data.
  */
 
+import { askWeb, canAskWeb } from "@/lib/ops/ask-web";
+
 const MODEL = () => process.env.GEMINI_MODEL || "gemini-flash-latest";
 
-export const aiReady = () => !!process.env.GEMINI_API_KEY;
+export const aiReady = () => !!process.env.GEMINI_API_KEY || canAskWeb();
 
 const HOUSE_STYLE = `You write for Blizsocials, a social media agency in Lagos, Nigeria, run by its Creative Director, Diana.
 Rules: warm, human, never corporate or robotic. No em dashes or en dashes. Nigerian English is fine where natural. Never invent facts, prices, quotes or results. Keep it concise.`;
@@ -22,7 +24,8 @@ const LIGHT = [LITE, "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
 const STRONG = () => [...new Set([MODEL(), "gemini-3.8-flash", "gemini-3.6-flash"])];
 export function modelsFor(o: { fast?: boolean; bulk?: boolean }): string[] {
   const [a, b, c] = LIGHT, s = STRONG();
-  return o.bulk ? [a, b, c] : o.fast ? [a, b, c, ...s] : [s[0], s[1], a, ...s.slice(2), b, c];
+  // Background work never touches the last one, so Mercy always has something left to answer a customer with.
+  return o.bulk ? [a, b] : o.fast ? [a, b, c, ...s] : [s[0], s[1], a, ...s.slice(2), b, c];
 }
 /** Models that said no, and until when there is no point asking again. */
 const resting = new Map<string, number>();
@@ -35,6 +38,7 @@ const at = (t: number) => new Date(t).toLocaleTimeString("en-GB", { hour: "numer
 
 export async function generate(prompt: string, opts: { temperature?: number; json?: boolean; fast?: boolean; bulk?: boolean; timeoutMs?: number; deadlineMs?: number } = {}) {
   const key = process.env.GEMINI_API_KEY;
+  if (!key && canAskWeb()) return askWeb<string>("ai", { prompt, opts });
   if (!key) throw new Error("The AI assistant needs a free Gemini key. Create one at aistudio.google.com/apikey and add it in Vercel as GEMINI_API_KEY.");
   // deadlineMs caps all attempts together, so a request never outlives the server limit.
   const started = Date.now(), deadline = opts.deadlineMs ?? 52_000, left = () => deadline - (Date.now() - started);
@@ -86,10 +90,11 @@ export async function generate(prompt: string, opts: { temperature?: number; jso
  */
 export async function generateFromYoutube(videoUrl: string, prompt: string, opts: { timeoutMs?: number } = {}) {
   const key = process.env.GEMINI_API_KEY;
+  if (!key && canAskWeb()) return askWeb<string>("watch", { url: videoUrl, prompt, opts });
   if (!key) throw new Error("Hook Lab needs the free Gemini key (GEMINI_API_KEY in Vercel).");
   let last = "";
   // Reading a video's opening is bulk work: the lighter model first.
-  for (const model of [...LIGHT, MODEL()]) {
+  for (const model of [...LIGHT.slice(0, 2), MODEL()]) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": key },

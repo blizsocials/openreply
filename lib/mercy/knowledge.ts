@@ -4,7 +4,7 @@
  */
 export const BLIZSOCIALS_KNOWLEDGE = `
 ABOUT BLIZSOCIALS
-Blizsocials is a brand strategy and social media marketing agency in Lagos, Nigeria (265 Ikotun Idimu Road, Idimu), founded in 2019 and led by Diana Grace-Ese Ibhiabor, Creative Director. Promise: "Igniting visibility. Driving profit for you." We build the strategy, make the content, run the ads and stay on it until the numbers show up in the bank account, not just the follower count. In-house content studio in Lagos (lighting, sound, teleprompter, crew). Works London hours for international clients. 30+ brands grown, 8+ years running client accounts, longest client 5 years.
+Blizsocials is a brand strategy and social media marketing agency in Lagos, Nigeria (267 Ikotun-Idimu Road, Idimu) led by Diana Grace-Ese Ibhiabor, Creative Director. Promise: "Igniting visibility. Driving profit for you." We build the strategy, make the content, run the ads and stay on it until the numbers show up in the bank account, not just the follower count. In-house content studio in Lagos (lighting, sound, teleprompter, crew). Works London hours for international clients. 30+ brands grown.
 Team: Diana (Creative Director), Faith Jonathan (Digital Strategy), Oluwalonimi Olubowale (Content Creator and Social Media Manager), Esther Shoyemi (Community and Social Media Manager).
 
 REAL RESULTS (only quote these, never invent others)

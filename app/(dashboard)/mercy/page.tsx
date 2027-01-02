@@ -9,7 +9,7 @@ import { MercyCoach } from "@/components/growth/mercy-coach";
 type Agent = { id: string; instagramAccountId: string; enabled: boolean; mode: string; name: string; handoffName: string; handoffEmails: string; bookingUrl: string; extraKnowledge: string };
 type Turn = { id: string; conversationId: string; inbound: string; reply: string; status: string; kind: string; stage: string; latencyMs: number | null; createdAt: string; error: string | null };
 type Thread = { conversationId: string; username: string | null; personName: string | null; stage: string; summary: string; pausedUntil: string | null; updatedAt: string };
-type Data = { accounts: { id: string; username: string }[]; agents: Agent[]; turns: Turn[]; threads: Thread[]; week: { replies: number; drafts: number; handoffs: number; conversations: number; medianSeconds: number | null; p95Seconds: number | null; under5min: number | null } };
+type Data = { accounts: { id: string; username: string }[]; agents: Agent[]; turns: Turn[]; threads: Thread[]; pulse: { at: string; checked: number; errors: string[] } | null; stuck: { id: string; inbound: string; error: string | null; who: string | null }[]; week: { replies: number; drafts: number; handoffs: number; conversations: number; medianSeconds: number | null; p95Seconds: number | null; under5min: number | null } };
 
 const TABS = [["setup", "Setup"], ["practice", "Practice chat"], ["replies", "Replies"], ["leads", "Leads"]] as const;
 type Tab = (typeof TABS)[number][0];
@@ -56,6 +56,9 @@ export default function MercyPage() {
           {f.enabled ? (f.mode === "live" ? `${f.name} is answering live` : `${f.name} is drafting for approval`) : `${f.name} is off`}
         </span>
       </div>
+
+      {f.enabled && (data.pulse ? <p className="text-sm text-muted">Last looked at the chats {when(data.pulse.at)}.</p> : <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm font-medium text-red-800">{f.name} has not looked at the chats today. Tell Diana.</p>)}
+      {data.stuck.length > 0 && <div role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-800"><p className="font-semibold">{data.stuck.length === 1 ? "One customer is" : `${data.stuck.length} customers are`} waiting because {f.name} could not answer. Please take it in the Inbox.</p><ul className="mt-2 space-y-1">{data.stuck.map((s) => <li key={s.id}>@{s.who ?? "someone"}: {s.inbound.slice(0, 120)}{s.error && <span className="block opacity-80">{s.error}</span>}</li>)}</ul></div>}
 
       <div className="grid gap-3 sm:grid-cols-4">
         <Stat label="Replies this week" value={w.replies} />
