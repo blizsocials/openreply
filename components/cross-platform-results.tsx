@@ -8,12 +8,11 @@ type Platform = "facebook" | "youtube";
 type Post = { timestamp: string; reach: number | null; views: number | null; likes: number; comments: number; shares: number | null };
 type Report = { followers: number | null; posts: Post[] };
 type Row = { key: string; name: string; current: Report | null; previous: Report | null; error: string | null };
-type Connection = { platform: string; instagramAccountId: string | null; clientName: string; name: string };
+type Connection = { id: string; platform: string; instagramAccountId: string | null; clientName: string; name: string };
 
 const DAY = 86_400_000;
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const fmt = (value: number) => value.toLocaleString("en-NG");
-const norm = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, "");
 const metric = (report: Report | null, platform: Platform) => {
   if (!report) return null;
   if (!report.posts.length) return 0;
@@ -23,7 +22,7 @@ const metric = (report: Report | null, platform: Platform) => {
 const engagements = (report: Report | null) => report?.posts.reduce((sum, post) => sum + post.likes + post.comments + (post.shares ?? 0), 0) ?? null;
 
 /** Only reports returned by the platform API contribute to totals. A missing connection never becomes zero. */
-export default function CrossPlatformResults({ platform, accounts, range }: { platform: Platform; accounts: Account[]; range: 7 | 30 | 90 }) {
+export default function CrossPlatformResults({ platform, accounts, range, connectionIds }: { platform: Platform; accounts: Account[]; range: 7 | 30 | 90; connectionIds?: string[] }) {
   const [today] = useState(() => Date.now());
   const [connections, setConnections] = useState<Connection[]>([]);
   const [rows, setRows] = useState<Row[]>([]);
@@ -32,6 +31,7 @@ export default function CrossPlatformResults({ platform, accounts, range }: { pl
   const current = useMemo(() => ({ since: iso(today - (range - 1) * DAY), until: iso(today) }), [today, range]);
   const previous = useMemo(() => ({ since: iso(today - (2 * range - 1) * DAY), until: iso(today - range * DAY) }), [today, range]);
   const accountKey = accounts.map((account) => `${account.id}:${account.username}`).join("|");
+  const connectionKey = connectionIds?.join("|") ?? "";
 
   useEffect(() => {
     let live = true;
@@ -51,10 +51,9 @@ export default function CrossPlatformResults({ platform, accounts, range }: { pl
     let live = true;
     const targets = platform === "facebook"
       ? accounts.map((account) => ({ key: account.id, name: `@${account.username}`, query: `instagramAccountId=${encodeURIComponent(account.id)}` }))
-      : connections.filter((connection) => connection.platform === "youtube").map((connection) => {
-        const account = accounts.find((item) => item.id === connection.instagramAccountId || norm(item.username) === norm(connection.clientName || connection.name));
-        return { key: account?.id ?? `conn:${connection.clientName || connection.name}`, name: connection.clientName || connection.name, query: account ? `instagramAccountId=${encodeURIComponent(account.id)}` : `clientName=${encodeURIComponent(connection.clientName || connection.name)}` };
-      }).filter((target, index, list) => list.findIndex((other) => other.key === target.key) === index);
+      : connections.filter((connection) => connection.platform === "youtube" && (!connectionIds || connectionIds.includes(connection.id))).map((connection) => {
+        return { key: connection.id, name: connection.clientName || connection.name, query: `connectionId=${encodeURIComponent(connection.id)}` };
+      });
     void Promise.resolve().then(() => { setRows([]); setLoading(true); });
     const get = async (query: string, period: { since: string; until: string }): Promise<Report> => {
       const response = await fetch(`/api/${platform}/report?${query}&since=${period.since}&until=${period.until}`, { signal: AbortSignal.timeout(60_000) });
@@ -84,7 +83,7 @@ export default function CrossPlatformResults({ platform, accounts, range }: { pl
     void Promise.all(Array.from({ length: Math.min(2, targets.length) }, () => worker()))
       .then(() => { if (live) { setRows(results); setLoading(false); } });
     return () => { live = false; };
-  }, [platform, accountKey, accounts, connections, current, previous]);
+  }, [platform, accountKey, accounts, connections, current, previous, connectionKey, connectionIds]);
 
   const available = rows.filter((row) => row.current);
   const total = (pick: (report: Report) => number | null) => {
