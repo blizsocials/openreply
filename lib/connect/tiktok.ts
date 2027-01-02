@@ -1,6 +1,6 @@
 import { openVideo } from "@/lib/connect/gdrive";
 import { prisma } from "@/lib/db/client";
-import { bufferTiktokCreator, bufferTiktokReady, bufferTiktokStatus, isBuffer, postToBufferTiktok } from "@/lib/connect/buffer-tiktok";
+import { bufferTiktokCreator, bufferReady, bufferTiktokStatus, isBuffer, postToBufferTiktok } from "@/lib/connect/buffer";
 import { isZernio, postToZernioTiktok, zernioTiktokCreator, zernioTiktokReady, zernioTiktokStatus } from "@/lib/connect/zernio-tiktok";
 import { deliveryUrl } from "@/lib/publishing/video-delivery";
 import { hasEnv, refreshOnWeb } from "@/lib/connect/refresh-on-web";
@@ -64,7 +64,7 @@ export async function tiktokAccessToken(connectionId: string): Promise<string> {
   const c = await prisma.socialConnection.findUnique({ where: { id: connectionId } });
   if (!c) throw new Error("TikTok account is no longer connected");
   if (isZernio(c.externalId)) { await zernioTiktokReady(c.id); return ""; }
-  if (isBuffer(c.externalId)) { await bufferTiktokReady(c.id); return ""; }
+  if (isBuffer(c.externalId)) { await bufferReady(c.id); return ""; }
   if (c.expiresAt && c.expiresAt.getTime() > Date.now() + 60_000) return decryptToken(c.accessToken);
   if (!c.refreshToken) throw new Error("TikTok connection expired; reconnect the account");
   if (!hasEnv("TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET")) {

@@ -13,7 +13,7 @@ import { alertPostFailed } from "@/lib/publishing/alerts";
 import { CONFIRMED, sendOnce, Unconfirmed, type Ids, type Note } from "@/lib/publishing/send-once";
 import { createPin } from "@/lib/connect/pinterest";
 import { findOnX, postToX } from "@/lib/connect/x";
-import { findBufferTiktok, isBuffer } from "@/lib/connect/buffer-tiktok";
+import { findOnBuffer, isBuffer, postToBufferX } from "@/lib/connect/buffer";
 import { findZernioTiktok, isZernio } from "@/lib/connect/zernio-tiktok";
 import { createGoogleBusinessPost, findGoogleBusinessPost } from "@/lib/connect/google-business";
 import { captionFor, formatFor, type PlatformSettings } from "@/lib/schedule/platform-settings";
@@ -179,8 +179,8 @@ async function publishOne(postId: string) {
         key: connectionId, name, ids: done, save,
         ...(connection.platform === "threads" ? { look: (n: Note) => (n.ref ? findOnThreads(connection.id, n.ref, words("threads")) : Promise.resolve(undefined)) } : {}),
         ...(connection.platform === "tiktok" && isZernio(connection.externalId) ? { look: (n: Note) => findZernioTiktok(connection.id, n.ref) } : {}),
-        ...(connection.platform === "tiktok" && isBuffer(connection.externalId) ? { look: (n: Note) => findBufferTiktok(connection.id, words("tiktok"), n.at - 60_000) } : {}),
-        ...(connection.platform === "x" ? { look: (n: Note) => findOnX(connection.id, connection.externalId, words("x"), n.at - 60_000) } : {}),
+        ...(isBuffer(connection.externalId) ? { look: (n: Note) => findOnBuffer(connection.id, words(connection.platform === "x" ? "x" : "tiktok"), n.at - 60_000) } : {}),
+        ...(connection.platform === "x" && !isBuffer(connection.externalId) ? { look: (n: Note) => findOnX(connection.id, connection.externalId, words("x"), n.at - 60_000) } : {}),
         ...(connection.platform === "google_business" ? { look: (n: Note) => findGoogleBusinessPost(connection.id, words("google_business"), n.at - 60_000) } : {}),
         send: async (beforePublic) => {
           switch (connection.platform) {
@@ -201,6 +201,7 @@ async function publishOne(postId: string) {
               if (isVideo) throw new Error("Telegram video posting is not switched on yet; post text or images");
               return telegramPublish(await telegramToken(connection.id), connection.externalId, words("telegram"), media, beforePublic);
             case "x":
+              if (isBuffer(connection.externalId)) return postToBufferX(connection.id, words("x"), { images: isVideo ? [] : media, video: isVideo && post.videoUrl ? await deliveryUrl(post.videoUrl) : null }, beforePublic);
               return postToX(connection.id, words("x"), { images: isVideo ? [] : media, video: isVideo ? post.videoUrl : null }, beforePublic);
             case "google_business":
               if (isVideo) throw new Error("Google Business takes words and a picture, not video");

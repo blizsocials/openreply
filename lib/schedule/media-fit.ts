@@ -165,7 +165,7 @@ export function fitFor(platform: SchedulePlatform, m: MediaFacts, format: "POST"
       if (tooLong) return block("Too long", "X takes 280 characters. Write a shorter version for it.");
       if (m.kind === "VIDEO" && secs != null && secs > 1200) return block("Too long", "X videos can be up to 20 minutes.");
       if (m.kind === "CAROUSEL" && m.images > 4) return warn("First 4 pictures", "X takes up to 4 pictures, so it gets the first 4.");
-      return ok(m.kind === "TEXT" ? "Post" : m.kind === "VIDEO" ? "Video" : m.kind === "CAROUSEL" ? `${m.images} pictures` : "Post with a picture", "Leave links out. X charges much more for a post with a link.");
+      return ok(m.kind === "TEXT" ? "Post" : m.kind === "VIDEO" ? "Video" : m.kind === "CAROUSEL" ? `${m.images} pictures` : "Post with a picture", "Leave links out, unless this X account was added through Buffer.");
     }
     case "google_business": {
       if (m.kind === "VIDEO") return block("Picture or words only", "Google Business updates take words and one picture, not video.");

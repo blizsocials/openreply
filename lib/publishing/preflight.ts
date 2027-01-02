@@ -8,6 +8,7 @@ import { tiktokAccessToken } from "@/lib/connect/tiktok";
 import { youtubeAccessToken } from "@/lib/connect/youtube";
 import { pinterestAccessToken } from "@/lib/connect/pinterest";
 import { xAccessToken } from "@/lib/connect/x";
+import { bufferReady, isBuffer } from "@/lib/connect/buffer";
 import { googleBusinessAccessToken } from "@/lib/connect/google-business";
 import { threadsAccessToken } from "@/lib/connect/threads";
 import { settingsProblem, type PlatformSettings } from "@/lib/schedule/platform-settings";
@@ -61,7 +62,7 @@ async function checkPost(post: Due, accountProblem: Map<string, string | null>, 
 
   const platformsHere: string[] = [...post.platforms];
   for (const connectionId of post.socialConnectionIds) {
-    const c = await prisma.socialConnection.findUnique({ where: { id: connectionId }, select: { platform: true, name: true } });
+    const c = await prisma.socialConnection.findUnique({ where: { id: connectionId }, select: { platform: true, name: true, externalId: true } });
     if (!c) {
       problems.push("One of the selected accounts was disconnected. Reconnect it or untick it.");
       continue;
@@ -73,7 +74,7 @@ async function checkPost(post: Due, accountProblem: Map<string, string | null>, 
       if (c.platform === "tiktok") await tiktokAccessToken(connectionId);
       if (c.platform === "linkedin") await linkedinAccessToken(connectionId);
       if (c.platform === "pinterest") await pinterestAccessToken(connectionId);
-      if (c.platform === "x") await xAccessToken(connectionId);
+      if (c.platform === "x") await (isBuffer(c.externalId) ? bufferReady : xAccessToken)(connectionId);
       if (c.platform === "google_business") await googleBusinessAccessToken(connectionId);
       if (c.platform === "threads") await threadsAccessToken(connectionId);
     } catch {

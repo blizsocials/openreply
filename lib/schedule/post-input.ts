@@ -69,7 +69,7 @@ export async function checkPost(input: PostInput, workspaceId: string): Promise<
   if (input.instagramAccountId && !account) return fail("Account not found", 404);
 
   const conns = input.socialConnectionIds.length
-    ? await prisma.socialConnection.findMany({ where: { id: { in: input.socialConnectionIds }, workspaceId }, select: { id: true, platform: true } })
+    ? await prisma.socialConnection.findMany({ where: { id: { in: input.socialConnectionIds }, workspaceId }, select: { id: true, platform: true, externalId: true } })
     : [];
   if (conns.length !== input.socialConnectionIds.length) return fail("Connected account not found");
   if (conns.some((connection) => !POSTABLE.includes(connection.platform as SchedulePlatform))) return fail("This connection cannot publish posts");
@@ -106,7 +106,7 @@ export async function checkPost(input: PostInput, workspaceId: string): Promise<
     if (conns.some((c) => c.platform === "x")) {
       const words = captionFor(input.caption, settings, "x");
       if (xLength(words) > X_LIMIT) return fail("X takes up to 280 characters. Write a shorter version for it");
-      if (hasLink(words)) return fail("X charges much more for a post with a link. Write a version for X without the link");
+      if (hasLink(words) && conns.some((c) => c.platform === "x" && !c.externalId.startsWith("buffer:"))) return fail("X charges much more for a post with a link. Write a version for X without the link");
     }
     if (conns.some((c) => c.platform === "google_business")) {
       const words = captionFor(input.caption, settings, "google_business");
