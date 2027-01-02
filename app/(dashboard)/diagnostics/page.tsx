@@ -1,289 +1,33 @@
 "use client";
 
-import { useI18n } from "@/lib/i18n/provider";
-import { useEffect, useState } from "react";
-import StatusBadge from "@/components/status-badge";
+/** Is everything working, and if not, what do I do? */
 
-interface DiagnosticsData {
-  queueCounts: Record<string, number>;
-  workerHealth: {
-    healthy: boolean;
-    ageMs: number | null;
-    heartbeat: {
-      checkedAt: string;
-      hostname?: string;
-      pid: number;
-      startedAt?: string;
-    } | null;
-  };
-  workerAlerts: Array<{
-    level: string;
-    message: string;
-    jobId?: string;
-    commentId?: string;
-    createdAt: string;
-  }>;
-  webhookFailures: Array<{
-    id: string;
-    object: string | null;
-    errorMessage: string | null;
-    createdAt: string;
-  }>;
-  dmFailures: Array<{
-    id: string;
-    status: string;
-    commentId: string;
-    commentText: string;
-    errorMessage: string | null;
-    updatedAt: string;
-    automation: { name: string };
-  }>;
-  tokenRefreshFailures: Array<{
-    id: string;
-    message: string;
-    createdAt: string;
-  }>;
-  operationalEvents: Array<{
-    id: string;
-    source: string;
-    level: string;
-    message: string;
-    createdAt: string;
-    resolvedAt: string | null;
-  }>;
-}
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { ago, Btn, Icon, Say } from "@/components/studio/kit";
+import { checksFrom, troublesFrom, type Check, type Trouble } from "@/lib/ops/plain-health";
 
-function formatDate(value: string, locale: string) {
-  return new Date(value).toLocaleString(locale);
-}
+const get = (u: string) => fetch(u, { cache: "no-store" }).then((r) => r.json()).catch(() => null);
+type Seen = { checks: Check[]; troubles: Trouble[]; at: number };
 
-function EmptyState({ label }: { label: string }) {
-  return <p className="py-5 text-center text-sm text-muted">{label}</p>;
-}
-
-function Section({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="panel rounded p-4 sm:p-6">
-      <h2 className="text-base font-semibold text-foreground">{title}</h2>
-      <div className="mt-4">{children}</div>
-    </section>
-  );
+async function look(): Promise<Seen> {
+  const [h, d, c, a, m] = await Promise.all([get("/api/health"), get("/api/admin/diagnostics"), get("/api/clients/health"), get("/api/instagram/accounts"), get("/api/mercy")]);
+  if (!h && !d) throw new Error("Nothing answered. Check your internet, then press Check again.");
+  const label = new Map(((a?.data?.instagramAccounts ?? []) as { id: string; label?: string; username: string }[]).map((x) => [x.id, x.label || x.username]));
+  const out = ((c?.data?.clients ?? []) as { id: string; instagram: string }[]).filter((x) => x.instagram === "out").map((x) => label.get(x.id) ?? "A client");
+  return { checks: checksFrom(h ?? {}, m?.data?.pulse ?? null, out, ((m?.data?.agents ?? []) as { enabled: boolean }[]).some((x) => x.enabled)), troubles: troublesFrom(d?.data ?? {}), at: Date.now() };
 }
 
 export default function DiagnosticsPage() {
-  const { t, label, locale } = useI18n();
-  const [data, setData] = useState<DiagnosticsData | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  async function refreshDiagnostics() {
-    setLoading(true);
-    const response = await fetch("/api/admin/diagnostics");
-    const payload = await response.json();
-    if (payload.success) {
-      setData(payload.data);
-    }
-    setLoading(false);
-  }
-
-  useEffect(() => {
-    let active = true;
-
-    async function loadInitialDiagnostics() {
-      const response = await fetch("/api/admin/diagnostics");
-      const payload = await response.json();
-      if (active && payload.success) {
-        setData(payload.data);
-      }
-      if (active) {
-        setLoading(false);
-      }
-    }
-
-    void loadInitialDiagnostics();
-
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  if (loading && !data) {
-    return <div className="panel rounded p-8 h-64" />;
-  }
-
-  const workerAgeSeconds =
-    data?.workerHealth.ageMs == null
-      ? null
-      : Math.round(data.workerHealth.ageMs / 1000);
-
-  return (
-    <div className="mx-auto max-w-5xl space-y-6">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground">
-            {t("Production Diagnostics")}
-          </h1>
-          <p className="mt-1 text-sm text-muted">
-            {t("Health, queues, webhook failures, billing events, and worker alerts.")}
-          </p>
-        </div>
-        <button
-          onClick={() => void refreshDiagnostics()}
-          className="rounded border border-border bg-surface px-4 py-2 text-sm font-semibold text-foreground transition hover:border-border-hover"
-        >
-          {t("Refresh")}
-        </button>
-      </div>
-
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3">
-        <div className="panel rounded p-4 sm:p-5">
-          <p className="text-xs font-semibold uppercase text-muted">
-            {t("Worker health")}
-          </p>
-          <p
-            className={`mt-3 text-2xl font-bold ${
-              data?.workerHealth.healthy ? "text-success" : "text-warning"
-            }`}
-          >
-            {data?.workerHealth.healthy ? t("Healthy") : t("Needs attention")}
-          </p>
-          <p className="mt-2 text-xs text-muted">
-            {workerAgeSeconds == null
-              ? t("No heartbeat found")
-              : t("Last heartbeat {seconds}s ago", { seconds: workerAgeSeconds })}
-          </p>
-        </div>
-        {["waiting", "active", "delayed", "failed"].map((key) => (
-          <div key={key} className="panel rounded p-4 sm:p-5">
-            <p className="text-xs font-semibold uppercase text-muted">
-              {t("Queue")} {label(key)}
-            </p>
-            <p className="mt-3 text-2xl font-bold text-foreground">
-              {data?.queueCounts[key] ?? 0}
-            </p>
-          </div>
-        ))}
-      </div>
-
-      <Section title={t("Recent Worker Alerts")}>
-        {data?.workerAlerts.length ? (
-          <div className="space-y-3">
-            {data.workerAlerts.map((alert) => (
-              <div
-                key={`${alert.createdAt}-${alert.jobId ?? alert.message}`}
-                className="rounded border border-border bg-surface/50 p-4"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-                  <p className="min-w-0 flex-1 break-words text-sm font-semibold text-foreground">
-                    {alert.message}
-                  </p>
-                  <span className="shrink-0 rounded-full bg-error/10 px-2 py-1 text-xs font-semibold text-error">
-                    {alert.level}
-                  </span>
-                </div>
-                <p className="mt-2 text-xs text-muted">
-                  {formatDate(alert.createdAt, locale)}
-                  {alert.commentId ? ` · ${alert.commentId}` : ""}
-                </p>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <EmptyState label={t("No worker alerts recorded.")} />
-        )}
-      </Section>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Section title={t("Campaign DM Failures And Skips")}>
-          {data?.dmFailures.length ? (
-            <div className="space-y-3">
-              {data.dmFailures.map((item) => (
-                <div key={item.id} className="border-b border-border pb-3 last:border-0">
-                  <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-                    <p className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">
-                      {item.automation.name}
-                    </p>
-                    <StatusBadge status={item.status} />
-                  </div>
-                  <p className="mt-1 truncate text-xs text-muted">
-                    {item.commentText}
-                  </p>
-                  {item.errorMessage && (
-                    <p className="mt-1 text-xs text-error">{item.errorMessage}</p>
-                  )}
-                </div>
-              ))}
-            </div>
-          ) : (
-            <EmptyState label={t("No DM failures or skips.")} />
-          )}
-        </Section>
-
-        <Section title={t("Webhook Failures")}>
-          {data?.webhookFailures.length ? (
-            <div className="space-y-3">
-              {data.webhookFailures.map((event) => (
-                <div key={event.id} className="border-b border-border pb-3 last:border-0">
-                  <p className="text-sm font-semibold text-foreground">
-                    {event.object ?? t("Instagram webhook")}
-                  </p>
-                  <p className="mt-1 text-xs text-error">
-                    {event.errorMessage ?? t("Unknown error")}
-                  </p>
-                  <p className="mt-1 text-xs text-muted">
-                    {formatDate(event.createdAt, locale)}
-                  </p>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <EmptyState label={t("No failed webhook events.")} />
-          )}
-        </Section>
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Section title={t("Token Refresh Failures")}>
-          {data?.tokenRefreshFailures.length ? (
-            <div className="space-y-3">
-              {data.tokenRefreshFailures.map((event) => (
-                <div key={event.id} className="border-b border-border pb-3 last:border-0">
-                  <p className="text-sm font-semibold text-foreground">
-                    {event.message}
-                  </p>
-                  <p className="mt-1 text-xs text-muted">
-                    {formatDate(event.createdAt, locale)}
-                  </p>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <EmptyState label={t("No token refresh failures.")} />
-          )}
-        </Section>
-
-      </div>
-
-      <Section title={t("Operational Event Timeline")}>
-        {data?.operationalEvents.length ? (
-          <div className="space-y-3">
-            {data.operationalEvents.map((event) => (
-              <div key={event.id} className="grid gap-2 border-b border-border pb-3 last:border-0 sm:grid-cols-[140px_1fr_auto]">
-                <p className="text-xs font-semibold text-muted">{event.source}</p>
-                <p className="text-sm text-foreground">{event.message}</p>
-                <p className="text-xs text-muted">{formatDate(event.createdAt, locale)}</p>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <EmptyState label={t("No operational events recorded.")} />
-        )}
-      </Section>
-    </div>
-  );
+  const [seen, setSeen] = useState<Seen | null>(null), [busy, setBusy] = useState(false), [bad, setBad] = useState(""), [many, setMany] = useState(8);
+  const check = useCallback(() => { setBusy(true); setBad(""); return look().then(setSeen).catch((e) => setBad(e instanceof Error ? e.message : "That did not work.")).finally(() => setBusy(false)); }, []);
+  useEffect(() => { void look().then(setSeen).catch((e) => setBad(e instanceof Error ? e.message : "That did not work.")); const t = setInterval(() => void look().then(setSeen).catch(() => undefined), 60_000); return () => clearInterval(t); }, []);
+  if (!seen) return bad ? <Say say={{ bad: true, text: bad }} /> : <div className="grid gap-5" aria-label="Loading"><div className="h-[120px] animate-pulse rounded-[22px] bg-[#E9E9E9]" /><div className="h-[360px] animate-pulse rounded-[20px] bg-white" /></div>;
+  const wrong = seen.checks.filter((c) => !c.good), rows = [...wrong, ...seen.checks.filter((c) => c.good)];
+  return <div className="mx-auto grid w-full max-w-[980px] grid-cols-[minmax(0,1fr)] gap-6">
+    {bad && <Say say={{ bad: true, text: bad }} onClose={() => setBad("")} />}
+    <section className="overflow-hidden rounded-[22px] bg-[#0E0E0E] text-white"><div className="flex flex-wrap items-center gap-4 p-5 sm:p-7"><div className="mr-auto min-w-0"><h1 className="text-balance text-[28px] font-semibold leading-tight tracking-[-.03em] sm:text-[34px]">{!wrong.length ? "Everything is working" : wrong.length === 1 ? "One thing needs you" : `${wrong.length} things need you`}</h1><p className="mt-1.5 text-[14.5px] text-white/70">Checked {ago(new Date(seen.at).toISOString(), seen.at)}. It checks itself every minute.</p></div><Btn skin="yellow" busy={busy && "Checking"} onClick={() => void check()}>Check again</Btn></div>
+      <ul className="grid gap-px border-t border-white/15 bg-white/15 sm:grid-cols-2">{rows.map((c) => <li key={c.id} className="flex items-start gap-3.5 bg-[#0E0E0E] px-5 py-4 last:odd:sm:col-span-2 sm:px-7"><span aria-hidden="true" className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${c.good ? "bg-[#FFD701] text-[#0E0E0E]" : "bg-[#E5483F] text-white"}`}><Icon n={c.good ? "check" : "close"} size={13} w={2.8} /></span><span className="min-w-0"><b className="block text-[15.5px] font-semibold leading-6">{c.title}{!c.good && <span className="sr-only"> (not working)</span>}</b><span className="text-[14px] leading-relaxed text-white/70">{c.tell}</span>{c.go && <Link href={c.go.href} className="mt-1 block w-max text-[14px] font-medium text-[#FFD701] underline underline-offset-4">{c.go.label}</Link>}</span></li>)}</ul></section>
+    <section><h2 className="mb-2.5 text-[18px] font-semibold tracking-[-.01em]">What went wrong lately</h2>{seen.troubles.length ? <ul className="overflow-hidden rounded-[20px] border border-[#E6E6E6] bg-white">{seen.troubles.slice(0, many).map((t) => <li key={t.key} className="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-[#EEE] px-5 py-3.5 last:border-0"><p className="min-w-0 flex-1 basis-[260px] text-[15px] leading-relaxed">{t.text}{t.times > 1 && <span className="ml-2 whitespace-nowrap rounded-md bg-[#F1F1F1] px-1.5 py-0.5 text-[13px] font-medium text-[#555]">{t.times} times</span>}</p><span className="text-[13.5px] text-[#666]">{ago(t.at, seen.at)}</span>{t.go && <Link href={t.go.href} className="text-[14px] font-medium underline underline-offset-4">{t.go.label}</Link>}</li>)}</ul> : <p className="rounded-[20px] border border-[#E6E6E6] bg-white px-5 py-10 text-center text-[15px] text-[#555]">Nothing. A quiet week.</p>}{seen.troubles.length > many && <Btn className="mt-3" onClick={() => setMany(99)}>Show all {seen.troubles.length}</Btn>}</section>
+  </div>;
 }

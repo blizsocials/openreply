@@ -648,7 +648,7 @@ export function SetupChecklist({ setup }: { setup: Insights["setup"] }) {
       title: "Send a test comment",
       body: "Comment the keyword from a second account. The dashboard fills in right after the DM arrives.",
       href: "/logs",
-      cta: "Watch the DM logs",
+      cta: "See messages sent",
     },
   ];
   const doneCount = steps.filter((s) => s.done).length;

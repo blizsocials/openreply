@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
 
 /**
  * Blizsocials Automations: the map of the app. Related pages live under one
@@ -19,7 +20,7 @@ export const SECTION_GROUPS: Array<{ title: string; sections: Section[] }> = [
       { label: "Results", icon: "results", tabs: [{ href: "/dashboard", label: "Automation results" }, { href: "/overview", label: "Account growth" }, { href: "/reports", label: "Client reports" }] },
       { label: "Schedule", icon: "schedule", tabs: [{ href: "/schedule", label: "Schedule" }] },
       { label: "Inbox", icon: "inbox", tabs: [{ href: "/inbox", label: "Instagram and Facebook" }, { href: "/whatsapp", label: "WhatsApp" }, { href: "/social-inbox", label: "LinkedIn and Telegram" }] },
-      { label: "Automations", icon: "automations", tabs: [{ href: "/campaigns", label: "Automations" }, { href: "/mercy", label: "Mercy, the DM sales agent" }, { href: "/logs", label: "DM logs" }] },
+      { label: "Automations", icon: "automations", tabs: [{ href: "/campaigns", label: "Automations" }, { href: "/mercy", label: "Mercy, the DM sales agent" }, { href: "/logs", label: "Messages sent" }] },
       { label: "Ads", icon: "ads", tabs: [{ href: "/ads", label: "Ads" }] },
     ],
   },
@@ -54,11 +55,13 @@ export function sectionOf(pathname: string): Section | null {
 /** Tabs across the top of a page whose section has more than one page. */
 export function SectionTabs() {
   const pathname = usePathname();
-  const section = sectionOf(pathname);
+  const section = sectionOf(pathname), bar = useRef<HTMLElement>(null);
+  // On a phone the open page's tab can sit past the edge. Bring it into view without moving the page.
+  useEffect(() => { const nav = bar.current, on = nav?.querySelector<HTMLElement>("[aria-current=page]"); if (nav && on) nav.scrollLeft = Math.max(0, on.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2); }, [pathname]);
   // Clients carries its own two-page switch beside its title.
   if (!section || section.tabs.length < 2 || section.icon === "clients") return null;
   return (
-    <nav aria-label={`${section.label} pages`} className="-mx-4 mb-5 overflow-x-auto px-4 print:hidden lg:mx-0 lg:px-0">
+    <nav ref={bar} aria-label={`${section.label} pages`} className="-mx-4 mb-5 relative overflow-x-auto px-4 [scrollbar-width:none] print:hidden lg:mx-0 lg:px-0">
       <ul className="flex min-w-max gap-1 border-b border-border">
         {section.tabs.map((tab) => {
           const active = matches(pathname, tab.href);

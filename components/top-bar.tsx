@@ -35,7 +35,7 @@ const subtitles: Record<string, string> = {
 };
 
 const plainTitles: Record<string, string> = {
-  "/logs": "DM logs",
+  "/logs": "Messages sent",
   "/ads": "Ads",
   "/contacts": "Contacts",
   "/whatsapp": "WhatsApp",

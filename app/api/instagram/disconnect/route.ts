@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db/client";
+import { encryptToken } from "@/lib/meta/oauth";
 import {
   canManageWorkspace,
   getCurrentWorkspaceContext,
@@ -22,15 +23,13 @@ export async function POST(request: NextRequest) {
   }
 
   const body = await request.json().catch(() => ({}));
-  const instagramAccountId =
-    typeof body.instagramAccountId === "string" ? body.instagramAccountId : null;
-
-  await prisma.instagramAccount.deleteMany({
-    where: {
-      workspaceId: context.workspaceId,
-      ...(instagramAccountId ? { id: instagramAccountId } : {}),
-    },
+  const id = typeof body.instagramAccountId === "string" ? body.instagramAccountId : "";
+  // Never "all of them" by accident, and never a delete: removing the row would take the client's
+  // automations, messages and results with it. We only give up the key. Signing in again puts it back.
+  if (!id) return NextResponse.json({ success: false, error: "Choose which account to disconnect." }, { status: 400 });
+  const { count } = await prisma.instagramAccount.updateMany({
+    where: { workspaceId: context.workspaceId, id },
+    data: { accessToken: encryptToken("disconnected"), tokenExpiresAt: new Date(), webhookSubscribed: false },
   });
-
-  return NextResponse.json({ success: true });
+  return count ? NextResponse.json({ success: true }) : NextResponse.json({ success: false, error: "That account is not here any more." }, { status: 404 });
 }

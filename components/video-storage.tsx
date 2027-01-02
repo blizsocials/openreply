@@ -57,7 +57,7 @@ export function VideoStorage({ canManage }: { canManage: boolean }) {
   const tone = percent !== null && percent >= 95 ? "bg-[#C62828]" : percent !== null && percent >= 80 ? "bg-[#CA8A04]" : "bg-[#0E0E0E]";
 
   return (
-    <section id="video-storage" className="panel rounded p-4 sm:p-6 space-y-4">
+    <section id="video-storage" className="space-y-4 rounded-[20px] border border-[#E6E6E6] bg-white p-5 sm:p-7">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 className="text-base font-semibold">Video storage</h2>

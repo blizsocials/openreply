@@ -373,7 +373,7 @@ export default function CampaignsPage({ onAccountsLoaded }: { onAccountsLoaded?:
             ["Runs", automations.reduce((n, a) => n + a._count.dmLogs, 0), ""],
             ["DMs delivered", automations.reduce((n, a) => n + a.analytics.sent, 0), ""],
             ["Link clicks", automations.reduce((n, a) => n + a.analytics.clicks, 0), ""],
-            ["Failed", automations.reduce((n, a) => n + a.analytics.failed, 0), "See DM logs"],
+            ["Failed", automations.reduce((n, a) => n + a.analytics.failed, 0), "See messages sent"],
           ] as const).map(([k, v, note]) => (
             <div key={k} className="rounded-2xl border border-border bg-white p-4">
               <p className="text-xs font-medium text-muted">{k}</p>

@@ -233,7 +233,7 @@ export function buildAttention(
         id: `${account.id}:failures`,
         severity: "high",
         client,
-        message: `${Math.round(failureRate)}% of DMs failed in this period. Open the DM logs to see why.`,
+        message: `${Math.round(failureRate)}% of DMs failed in this period. Open Messages sent to see why.`,
         href: "/logs",
       });
     }

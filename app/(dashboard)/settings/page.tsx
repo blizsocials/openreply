@@ -5,7 +5,7 @@ import { useI18n } from "@/lib/i18n/provider";
 import { Suspense, useEffect, useState } from "react";
 import type { AccountOption } from "@/components/account-select";
 import { VideoStorage } from "@/components/video-storage";
-import { ZernioConnection } from "@/components/zernio-connection";
+import { Btn, field, Window } from "@/components/studio/kit";
 import { InstagramConnectNotice } from "@/components/instagram-connect-notice";
 
 interface SettingsData {
@@ -60,6 +60,7 @@ export default function SettingsPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"ADMIN" | "MEMBER">("MEMBER");
+  const [leaving, setLeaving] = useState<{ id: string; username: string } | null>(null), [copied, setCopied] = useState("");
   const [memberError, setMemberError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -81,10 +82,6 @@ export default function SettingsPage() {
   }
 
   async function disconnectInstagram(instagramAccountId: string) {
-    if (!confirm(t("Disconnect Instagram? Campaigns for this account will stop sending DMs."))) {
-      return;
-    }
-
     setBusy(`disconnect:${instagramAccountId}`);
     await fetch("/api/instagram/disconnect", {
       method: "POST",
@@ -124,242 +121,30 @@ export default function SettingsPage() {
     setBusy(null);
   }
 
-  if (loading) {
-    return <div className="panel rounded p-8 h-64" />;
-  }
+  if (loading) return <div className="mx-auto grid w-full max-w-[820px] gap-5" aria-label="Loading"><div className="h-[220px] animate-pulse rounded-[20px] bg-white" /><div className="h-[320px] animate-pulse rounded-[20px] bg-white" /></div>;
 
-  const accounts = data?.instagramAccounts ?? [];
-  const canManageMembers =
-    membersData?.currentUserRole === "OWNER" ||
-    membersData?.currentUserRole === "ADMIN";
+  const accounts = data?.instagramAccounts ?? [], canManageMembers = membersData?.currentUserRole === "OWNER" || membersData?.currentUserRole === "ADMIN";
+  const day = (d: string) => new Date(d).toLocaleDateString(locale, { day: "numeric", month: "long", year: "numeric" });
+  const card = "rounded-[20px] border border-[#E6E6E6] bg-white p-5 sm:p-7", h2 = "text-[19px] font-semibold tracking-[-.015em]";
+  const ROLE: Record<string, string> = { OWNER: "Owner", ADMIN: "Can manage", MEMBER: "Team member" };
 
-  return (
-    <div className="max-w-2xl mx-auto space-y-8">
-      {/* Surfaces the ?instagram= code the OAuth routes redirect back with.
-          Needs a Suspense boundary: useSearchParams in a prerendered client
-          page fails the production build without one. */}
-      <Suspense fallback={null}>
-        <InstagramConnectNotice />
-      </Suspense>
+  return <div className="mx-auto grid w-full max-w-[820px] grid-cols-[minmax(0,1fr)] gap-5">
+    <h1 className="text-[28px] font-semibold tracking-[-.03em]">Settings</h1>
+    {/* Says what came of a sign-in. useSearchParams needs its own boundary to build. */}
+    <Suspense fallback={null}><InstagramConnectNotice /></Suspense>
 
-      <section className="panel rounded p-4 sm:p-6 space-y-3">
-        <h2 className="text-base font-semibold">{t("Interface language")}</h2>
-        <LanguageSwitcher />
-        <p className="text-sm text-muted">{t("Saved in this browser. Campaign messages stay unchanged.")}</p>
-      </section>
+    <section className={card}><h2 className={h2}>{t("Team")}</h2>
+      <ul className="mt-3 divide-y divide-[#EEE]">{membersData?.members.map((m) => <li key={m.id} className="flex items-center gap-4 py-3"><span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0E0E0E] text-[14px] font-semibold text-[#FFD701]">{(m.user.name ?? m.user.email ?? "?").slice(0, 1).toUpperCase()}</span><span className="min-w-0 flex-1"><b className="block truncate text-[15.5px] font-semibold">{m.user.name ?? m.user.email ?? t("Unknown member")}</b>{m.user.name && <span className="block truncate text-[14px] text-[#666]">{m.user.email}</span>}</span><span className="text-[14px] text-[#555]">{ROLE[m.role] ?? label(m.role)}</span></li>)}</ul>
+      {!!membersData?.invitations.length && <><h3 className="mt-5 text-[15px] font-semibold">Invited, not joined yet</h3><ul className="mt-1 divide-y divide-[#EEE]">{membersData.invitations.map((v) => <li key={v.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"><span className="min-w-0 flex-1 basis-[200px]"><b className="block truncate text-[15px] font-medium">{v.email}</b><span className="text-[14px] text-[#666]">{ROLE[v.role] ?? label(v.role)}, until {day(v.expiresAt)}</span></span><Btn onClick={() => void navigator.clipboard?.writeText(v.inviteUrl).then(() => setCopied(v.id))}>{copied === v.id ? "Copied" : "Copy their link"}</Btn><Btn busy={busy === `invite:${v.id}` && "Removing"} onClick={() => void removeInvitation(v.id)}>Cancel it</Btn></li>)}</ul></>}
+      {canManageMembers && <form onSubmit={inviteMember} className="mt-5 grid gap-2 border-t border-[#EEE] pt-5 sm:grid-cols-[minmax(0,1fr)_170px_auto]"><input type="email" required aria-label="Their email" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} placeholder="Their email" className={field} /><select aria-label="What they can do" value={inviteRole} onChange={(e) => setInviteRole(e.target.value as "ADMIN" | "MEMBER")} className={field}><option value="MEMBER">Team member</option><option value="ADMIN">Can manage</option></select><Btn type="submit" skin="yellow" busy={busy === "invite" && "Inviting"}>Invite</Btn>{memberError && <p role="alert" className="text-[14px] font-medium text-[#8A1C1C] sm:col-span-3">{memberError}</p>}</form>}</section>
 
-      <Suspense fallback={null}>
-        <VideoStorage canManage={canManageMembers} />
-      </Suspense>
+    <section className={card}><div className="flex flex-wrap items-center gap-3"><h2 className={`${h2} mr-auto`}>Instagram accounts</h2><a href="/api/facebook/connect" className="inline-flex h-11 items-center rounded-xl bg-[#0E0E0E] px-4 text-[14px] font-medium text-white hover:bg-[#2A2A2A]">Add or refresh with Facebook</a></div>
+      {accounts.length ? <ul className="mt-3 divide-y divide-[#EEE]">{accounts.map((a) => <li key={a.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"><span className="min-w-0 flex-1 basis-[180px]"><b className="block truncate text-[15.5px] font-semibold">@{a.username}</b><span className="text-[14px] text-[#666]">{a.tokenExpiresAt ? `Signed in until ${day(a.tokenExpiresAt)}` : "Signed in"}{a.webhookSubscribed ? "" : ", new comments not coming in yet"}</span></span><button type="button" onClick={() => setLeaving({ id: a.id, username: a.username })} className="h-11 rounded-xl px-3 text-[14px] font-medium text-[#8A1C1C] hover:bg-[#FDECEA]">Disconnect</button></li>)}</ul> : <p className="mt-3 text-[14.5px] text-[#555]">None yet. Add one to start.</p>}
+      <p className="mt-4 border-t border-[#EEE] pt-4 text-[14px] text-[#666]">Facebook not working for an account? <a href="/api/instagram/connect" className="font-medium text-[#0E0E0E] underline underline-offset-4">Sign in with Instagram</a> instead.</p></section>
 
-      <ZernioConnection canManage={canManageMembers} />
+    <Suspense fallback={null}><VideoStorage canManage={canManageMembers} /></Suspense>
 
-      <section className="panel rounded p-4 sm:p-6">
-        <h2 className="text-base font-semibold mb-6">{t("Instagram Connection")}</h2>
-
-        <div className="space-y-4">
-          <div className="flex items-center justify-between gap-3 py-3 border-b border-border">
-            <div>
-              <p className="text-sm font-medium text-foreground">{t("Status")}</p>
-              <p className="text-xs text-muted mt-0.5">
-                {t("Comment webhooks and private replies depend on this connection.")}
-              </p>
-            </div>
-            <span
-              className={`px-3 py-1.5 rounded-full text-xs font-medium ${
-                accounts.length > 0
-                  ? "bg-success/10 text-success"
-                  : "bg-warning/10 text-warning"
-              }`}
-            >
-              {accounts.length > 0 ? t("Connected") : t("Not connected")}
-            </span>
-          </div>
-
-          <div className="flex items-center justify-between gap-3 py-3 border-b border-border">
-            <div>
-              <p className="text-sm font-medium text-foreground">{t("Accounts")}</p>
-              <p className="text-xs text-muted mt-0.5">
-                {t(accounts.length === 1 ? "{count} connected Instagram profile" : "{count} connected Instagram profiles", { count: accounts.length })}
-              </p>
-            </div>
-            <span className="text-sm text-muted">
-              {accounts.length > 0 ? t("{count} connected", { count: accounts.length }) : t("None")}
-            </span>
-          </div>
-
-          <div className="space-y-3 py-3">
-            {accounts.length === 0 && (
-              <p className="text-sm text-muted">
-                {t("Connect an Instagram professional account to launch campaigns.")}
-              </p>
-            )}
-            {accounts.map((account) => (
-              <div
-                key={account.id}
-                className="flex flex-col gap-3 rounded border border-border bg-surface/70 p-4 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div>
-                  <p className="text-sm font-semibold text-foreground">
-                    @{account.username}
-                  </p>
-                  <p className="mt-1 text-xs text-muted">
-                    {account.provider === "ZERNIO" ? t("Connected via Zernio") : <>{t("Token expires")}{" "}
-                    {account.tokenExpiresAt
-                      ? new Date(account.tokenExpiresAt).toLocaleDateString(locale)
-                      : t("not available")}</>}{" "}
-                    · {account.webhookSubscribed ? t("Webhook ready") : t("Webhook pending")}
-                  </p>
-                </div>
-                <button
-                  onClick={() => disconnectInstagram(account.id)}
-                  disabled={busy === `disconnect:${account.id}`}
-                  className="inline-flex items-center justify-center rounded border border-error/20 px-4 py-2 text-sm font-medium text-error transition-all hover:border-error/40 hover:bg-error/10 disabled:opacity-50"
-                >
-                  {busy === `disconnect:${account.id}`
-                    ? t("Disconnecting...")
-                    : t("Disconnect")}
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="mt-6 pt-4 border-t border-border flex flex-wrap gap-3">
-          <a
-            href="/api/facebook/connect"
-            className="px-4 py-2 rounded text-sm font-semibold transition-colors text-white"
-            style={{ background: "#1877F2" }}
-          >
-            Continue with Facebook (all clients)
-          </a>
-          <a
-            href="/api/instagram/connect"
-            className="px-4 py-2 rounded text-sm font-medium transition-colors bg-accent text-white hover:bg-accent-hover"
-          >
-            {t("Connect using your own Meta app")}
-          </a>
-        </div>
-      </section>
-
-      <section className="panel rounded p-4 sm:p-6">
-        <h2 className="text-base font-semibold mb-6">{t("Team")}</h2>
-        <div className="space-y-3">
-          {membersData?.members.map((member) => (
-            <div
-              key={member.id}
-              className="flex items-center justify-between gap-4 border-b border-border py-3 last:border-0"
-            >
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-foreground">
-                  {member.user.name ?? member.user.email ?? t("Unknown member")}
-                </p>
-                <p className="text-xs text-muted">{member.user.email}</p>
-              </div>
-              <span className="rounded-full border border-border px-3 py-1 text-xs font-semibold text-muted">
-                {label(member.role)}
-              </span>
-            </div>
-          ))}
-        </div>
-
-        {membersData?.invitations.length ? (
-          <div className="mt-6 border-t border-border pt-4">
-            <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-zinc-500">
-              {t("Pending invites")}
-            </p>
-            <div className="space-y-3">
-              {membersData.invitations.map((invitation) => (
-                <div
-                  key={invitation.id}
-                  className="flex flex-col gap-3 rounded border border-border bg-surface/70 p-3 sm:flex-row sm:items-center sm:justify-between"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-foreground">
-                      {invitation.email}
-                    </p>
-                    <p className="truncate text-xs text-muted">
-                      {label(invitation.role)} · {invitation.inviteUrl}
-                    </p>
-                  </div>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void navigator.clipboard?.writeText(invitation.inviteUrl)
-                      }
-                      className="rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:border-border-hover hover:text-foreground"
-                    >
-                      {t("Copy")}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => removeInvitation(invitation.id)}
-                      disabled={busy === `invite:${invitation.id}`}
-                      className="rounded-lg border border-error/20 px-3 py-1.5 text-xs font-medium text-error transition-colors hover:bg-error/10 disabled:opacity-50"
-                    >
-                      {t("Revoke")}
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        ) : null}
-
-        {canManageMembers && (
-          <form
-            onSubmit={inviteMember}
-            className="mt-6 grid gap-3 border-t border-border pt-4 sm:grid-cols-[1fr_140px_auto]"
-          >
-            <input
-              type="email"
-              value={inviteEmail}
-              onChange={(event) => setInviteEmail(event.target.value)}
-              placeholder="teammate@agency.com"
-              className="rounded border border-border bg-surface px-4 py-2 text-sm text-foreground outline-none transition-colors focus:border-accent/40"
-              required
-            />
-            <select
-              value={inviteRole}
-              onChange={(event) =>
-                setInviteRole(event.target.value as "ADMIN" | "MEMBER")
-              }
-              className="rounded border border-border bg-surface px-3 py-2 text-sm text-foreground outline-none transition-colors focus:border-accent/40"
-            >
-              <option value="MEMBER">{t("Member")}</option>
-              <option value="ADMIN">{t("Admin")}</option>
-            </select>
-            <button
-              type="submit"
-              disabled={busy === "invite"}
-              className="rounded bg-accent px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
-            >
-              {busy === "invite" ? t("Inviting...") : t("Invite")}
-            </button>
-            {memberError && (
-              <p className="sm:col-span-3 text-sm text-error">{memberError}</p>
-            )}
-          </form>
-        )}
-      </section>
-
-      <section className="panel rounded p-4 sm:p-6">
-        <h2 className="text-base font-semibold mb-6">{t("Usage")}</h2>
-        <div className="flex items-center justify-between gap-3 py-3">
-          <div>
-            <p className="text-sm font-medium text-foreground">
-              {t("DMs sent this month")}
-            </p>
-            <p className="text-xs text-muted mt-0.5">
-              {t("Self-hosted — no plan limits.")}
-            </p>
-          </div>
-          <span className="text-sm font-semibold text-foreground">
-            {data?.workspace.dmsSentThisPeriod ?? 0}
-          </span>
-        </div>
-      </section>
-    </div>
-  );
+    <section className={card}><div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3"><div><h2 className={h2}>{t("Interface language")}</h2><p className="mt-0.5 text-[14px] text-[#666]">{t("Saved in this browser. Campaign messages stay unchanged.")}</p></div><LanguageSwitcher /></div><div className="mt-5 flex items-center justify-between gap-4 border-t border-[#EEE] pt-5"><span className="text-[15px]">{t("DMs sent this month")}</span><b className="text-[19px] font-semibold tabular-nums">{(data?.workspace.dmsSentThisPeriod ?? 0).toLocaleString("en-NG")}</b></div></section>
+    {leaving && <Window title={`Disconnect @${leaving.username}?`} sub="Their automations, posts and inbox stop. Everything saved stays, and it all works again when they sign back in." onClose={() => setLeaving(null)} foot={<><Btn onClick={() => setLeaving(null)}>Keep it</Btn><Btn skin="black" busy={busy === `disconnect:${leaving.id}` && "Disconnecting"} onClick={() => void disconnectInstagram(leaving.id)}>Disconnect</Btn></>}><span /></Window>}
+  </div>;
 }
