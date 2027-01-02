@@ -29,7 +29,7 @@ const pct = (a: number, b: number) => (b ? Math.round(((a - b) / b) * 1000) / 10
 const COLORS = [["#FFE0D6", "#B23A12"], ["#DDF0FF", "#0B5C9E"], ["#E3F6E8", "#1E7A3C"], ["#F0E6FF", "#6B2FC4"], ["#FFF3C4", "#7A6300"], ["#EEEEEE", "#444444"]];
 
 export default function ResultsOverview({ accounts, range, dmsDelivered, dmsChange, showAutomationDms = true, allClients = false }: { accounts: Account[]; range: 7 | 30 | 90; dmsDelivered: number; dmsChange: number | null; showAutomationDms?: boolean; allClients?: boolean }) {
-  const [platform, setPlatform] = useState<"instagram" | "facebook" | "youtube" | "linkedin" | "threads" | "pinterest" | "tiktok">("instagram");
+  const [platform, setPlatform] = useState<"instagram" | "facebook" | "youtube" | "linkedin" | "threads" | "pinterest" | "tiktok" | "google_business">("instagram");
   const [today] = useState(() => Date.now());
   const cur = useMemo(() => ({ from: iso(today - (range - 1) * DAY), to: iso(today) }), [today, range]);
   const prev = useMemo(() => ({ from: iso(today - (2 * range - 1) * DAY), to: iso(today - range * DAY) }), [today, range]);
@@ -110,7 +110,7 @@ export default function ResultsOverview({ accounts, range, dmsDelivered, dmsChan
         </span>}
         {!showAutomationDms && <div className="flex-1" />}
         <div className="flex flex-wrap rounded-xl bg-[#EBEBEB] p-[3px]" role="group" aria-label="Results platform">
-          {([ ["instagram", "Instagram"], ["facebook", "Facebook"], ["youtube", "YouTube"], ["linkedin", "LinkedIn"], ["threads", "Threads"], ["pinterest", "Pinterest"], ["tiktok", "TikTok"] ] as const).map(([id, name]) => (
+          {([ ["instagram", "Instagram"], ["facebook", "Facebook"], ["youtube", "YouTube"], ["linkedin", "LinkedIn"], ["threads", "Threads"], ["pinterest", "Pinterest"], ["tiktok", "TikTok"], ["google_business", "Google Business"] ] as const).map(([id, name]) => (
             <button key={id} type="button" aria-pressed={platform === id} onClick={() => setPlatform(id)} className="flex h-9 items-center gap-1.5 rounded-lg px-3 text-[13.5px] font-medium hover:text-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black" style={platform === id ? { background: "#fff", boxShadow: "0 1px 2px #0002" } : { color: "#555" }}>
               <PlatformIcon id={id} size={14} />{name}
             </button>
@@ -118,13 +118,7 @@ export default function ResultsOverview({ accounts, range, dmsDelivered, dmsChan
         </div>
       </div>
 
-      {platform === "facebook" || platform === "youtube" ? <CrossPlatformResults platform={platform} accounts={accounts} range={range} /> : platform === "linkedin" ? <LinkedInGrowthResults accounts={accounts} range={range} allClients={allClients} /> : platform === "threads" || platform === "pinterest" ? <ConnectedGrowthResults key={platform} platform={platform} accounts={accounts} range={range} /> : platform === "tiktok" ? (
-        <section className="rounded-2xl border border-border bg-white p-6">
-          <h2 className="text-lg font-semibold">TikTok results</h2>
-          <p className="mt-2 max-w-2xl text-sm text-muted">TikTok publishing is being prepared for verification. This overview cannot show reliable TikTok reach or automation delivery yet. We will display numbers here only after the account access and reporting source are verified.</p>
-          <div className="mt-4 flex flex-wrap gap-2"><Link href="/clients" className="rounded-lg bg-black px-4 py-2 text-sm font-semibold text-white">Check TikTok connection</Link><Link href="/schedule" className="rounded-lg border border-border px-4 py-2 text-sm font-semibold">Open publishing</Link></div>
-        </section>
-      ) : <>
+      {platform === "facebook" || platform === "youtube" ? <CrossPlatformResults platform={platform} accounts={accounts} range={range} /> : platform === "linkedin" ? <LinkedInGrowthResults accounts={accounts} range={range} allClients={allClients} /> : platform !== "instagram" ? <ConnectedGrowthResults key={platform} platform={platform} accounts={accounts} range={range} /> : <>
 
       {!loading && accounts.length > 0 && rows.every((row) => !row.a) && <p role="alert" className="rounded-2xl border border-[#F0C9C4] bg-[#FFF5F3] p-4 text-sm text-[#9B2D21]">Instagram reporting is unavailable for the selected client. Refresh the Meta connection under <Link href="/clients" className="font-semibold underline">Clients</Link>. Other platform tabs remain available.</p>}
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">

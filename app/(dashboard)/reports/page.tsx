@@ -12,6 +12,8 @@ import { PaidAdsReport } from "@/components/paid-ads-report";
 import { useEffect, useMemo, useState } from "react";
 import { onClientChange, readClient, writeClient } from "@/lib/client-selection";
 import { PlatformIcon } from "@/components/platform-icon";
+import { Block, Metric, fmt } from "@/components/reports/parts";
+import ChannelReport from "@/components/reports/channel-report";
 
 type Post = { id: string; caption: string | null; permalink: string | null; thumbnailUrl: string | null; mediaType: string; timestamp: string; views: number | null; reach: number | null; likes: number; comments: number; saved: number | null; shares: number | null };
 type Overview = { account: { id: string; username: string }; followers: number | null; followerHistory: Array<{ date: string; followers: number }>; insightsAvailable: boolean; totals: { posts: number; views: number; reach: number; likes: number; comments: number; saved: number; shares: number; interactions: number }; posts: Post[] };
@@ -20,7 +22,6 @@ type Range = { from: string; to: string };
 const DAY = 86_400_000;
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const days = (r: Range) => Math.round((Date.parse(r.to) - Date.parse(r.from)) / DAY) + 1;
-const fmt = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(2).replace(/\.?0+$/, "")}M` : n >= 1e4 ? `${(n / 1e3).toFixed(1).replace(/\.0$/, "")}K` : n.toLocaleString("en-NG"));
 const label = (r: Range) => {
   const o: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" };
   return `${new Date(r.from + "T12:00:00Z").toLocaleDateString("en-GB", o)} to ${new Date(r.to + "T12:00:00Z").toLocaleDateString("en-GB", { ...o, year: "numeric" })}`;
@@ -103,7 +104,7 @@ export default function ReportsPage() {
       const list = p?.data?.instagramAccounts ?? [];
       setAccounts(list);
       const names = new Set(((c?.success ? c.data.connections : []) as Array<{ platform: string; name: string; clientName: string; instagramAccountId: string | null }>)
-        .filter((x) => !x.instagramAccountId && ["linkedin", "youtube", "pinterest", "threads"].includes(x.platform))
+        .filter((x) => !x.instagramAccountId && ["linkedin", "youtube", "pinterest", "threads", "tiktok", "google_business"].includes(x.platform))
         .map((x) => x.clientName || x.name));
       const conns = [...names].map((n) => ({ id: `conn:${n}`, label: n }));
       setPages(conns);
@@ -178,7 +179,7 @@ export default function ReportsPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2 print:hidden">
-        <select value={client} onChange={(e) => { const v = e.target.value; setClient(v); if (v.startsWith("conn:")) { if (!["youtube", "linkedin", "pinterest", "threads"].includes(platform)) setPlatform("youtube"); } else writeClient(v); }} className="h-9 rounded-lg border border-border bg-white px-3 text-sm font-semibold">
+        <select value={client} onChange={(e) => { const v = e.target.value; setClient(v); if (v.startsWith("conn:")) { if (!["youtube", "linkedin", "pinterest", "threads", "tiktok", "google_business"].includes(platform)) setPlatform("youtube"); } else writeClient(v); }} className="h-9 rounded-lg border border-border bg-white px-3 text-sm font-semibold">
           {accounts.map((x) => <option key={x.id} value={x.id}>@{x.username}</option>)}
           {pages.map((x) => <option key={x.id} value={x.id}>{x.label}, no Instagram</option>)}
         </select>
@@ -210,7 +211,7 @@ export default function ReportsPage() {
 
         <div className="space-y-4 p-4 sm:p-6">
           <div className="flex flex-wrap gap-2 print:hidden">
-            {[["instagram", "Instagram"], ["facebook", "Facebook"], ["tiktok", "TikTok"], ["youtube", "YouTube"], ["linkedin", "LinkedIn"], ["threads", "Threads"], ["x", "X"], ["pinterest", "Pinterest"]].map(([id, nm]) => (
+            {[["instagram", "Instagram"], ["facebook", "Facebook"], ["tiktok", "TikTok"], ["youtube", "YouTube"], ["linkedin", "LinkedIn"], ["threads", "Threads"], ["x", "X"], ["pinterest", "Pinterest"], ["google_business", "Google Business"]].map(([id, nm]) => (
               <button key={id} type="button" onClick={() => setPlatform(id)} className="flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold" style={platform === id ? { background: "#0E0E0E", color: "#fff", borderColor: "#0E0E0E" } : { borderColor: "var(--color-border, #E6E6E6)" }}>
                 <PlatformIcon id={id as never} size={14} />{nm}
               </button>
@@ -224,6 +225,8 @@ export default function ReportsPage() {
             <PaidAdsReport from={range.from} to={range.to} prevFrom={prev.from} prevTo={prev.to} rangeLabel={label(range)} />
           ) : platform === "threads" ? (
             <ThreadsReport client={client} range={range} prev={prev} rangeLabel={label(range)} prevLabel={label(prev)} />
+          ) : platform === "tiktok" || platform === "google_business" ? (
+            <ChannelReport key={platform} platform={platform} query={client ? clientQuery(client) : ""} range={range} prev={prev} rangeLabel={label(range)} prevLabel={label(prev)} />
           ) : platform === "pinterest" ? (
             <PinterestReport client={client} range={range} prev={prev} rangeLabel={label(range)} prevLabel={label(prev)} />
           ) : platform === "linkedin" ? (
@@ -449,36 +452,6 @@ function Seg<T extends string>({ options, value, onChange, labels }: { options: 
       {options.map((o) => (
         <button key={o} type="button" onClick={() => onChange(o)} className="h-8 whitespace-nowrap rounded-md px-3 text-xs font-semibold" style={value === o ? { background: "#fff", boxShadow: "0 1px 2px #0002" } : { color: "#555" }}>{labels?.[o] ?? o}</button>
       ))}
-    </div>
-  );
-}
-
-function Block({ title, children, cols }: { title: string; children: React.ReactNode; cols?: number }) {
-  return (
-    <div className="rounded-xl border border-border">
-      <p className="px-4 pt-3 text-sm font-semibold" style={{ fontFamily: "var(--font-display)" }}>{title}</p>
-      <div className={`grid ${cols === 1 ? "grid-cols-1" : "grid-cols-2 md:grid-cols-4"}`}>{children}</div>
-    </div>
-  );
-}
-
-function Metric({ label, value, prev, perDay, note }: { label: string; value: number | null | undefined; prev?: number | null; perDay?: number; note?: string }) {
-  const d = value != null && prev ? Math.round(((value - prev) / Math.abs(prev)) * 1000) / 10 : null;
-  return (
-    <div className="px-4 py-3">
-      <p className="text-[10.5px] font-bold uppercase tracking-wider text-[#555]">{label}</p>
-      {value == null ? (
-        <p className="mt-2 text-sm text-[#aaa]">{note ?? "Not available yet"}</p>
-      ) : (
-        <>
-          <p className="mt-1 flex items-baseline gap-2 text-2xl font-semibold sm:text-3xl" style={{ fontFamily: "var(--font-display)" }}>
-            {fmt(value)}
-            {d != null && <span className="text-xs font-bold" style={{ color: d < 0 ? "#E0433A" : "#1F9D55", fontFamily: "inherit" }}>{d < 0 ? "↓" : "↑"} {Math.abs(d)}%</span>}
-          </p>
-          {perDay ? <p className="text-xs text-muted">Avg. per day: <b className="text-foreground">{value / perDay < 1 && value > 0 ? "<1" : Math.round(value / perDay).toLocaleString("en-NG")}</b></p> : null}
-          {prev != null && <p className="text-[11px] text-[#999]">Before: {fmt(prev)}</p>}
-        </>
-      )}
     </div>
   );
 }
