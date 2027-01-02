@@ -7,6 +7,7 @@ import { linkedinAccessToken } from "@/lib/connect/linkedin";
 import { tiktokAccessToken } from "@/lib/connect/tiktok";
 import { youtubeAccessToken } from "@/lib/connect/youtube";
 import { pinterestAccessToken } from "@/lib/connect/pinterest";
+import { googleBusinessAccessToken } from "@/lib/connect/google-business";
 import { threadsAccessToken } from "@/lib/connect/threads";
 import { settingsProblem, type PlatformSettings } from "@/lib/schedule/platform-settings";
 import type { SchedulePlatform } from "@/lib/schedule/media-fit";
@@ -71,6 +72,7 @@ async function checkPost(post: Due, accountProblem: Map<string, string | null>, 
       if (c.platform === "tiktok") await tiktokAccessToken(connectionId);
       if (c.platform === "linkedin") await linkedinAccessToken(connectionId);
       if (c.platform === "pinterest") await pinterestAccessToken(connectionId);
+      if (c.platform === "google_business") await googleBusinessAccessToken(connectionId);
       if (c.platform === "threads") await threadsAccessToken(connectionId);
     } catch {
       problems.push(`${c.name} (${c.platform}) login has expired. Reconnect it on the Clients page.`);

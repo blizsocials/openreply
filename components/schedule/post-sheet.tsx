@@ -25,6 +25,7 @@ export function postLinks(post: Post, channelOf: Map<string, Channel>): Array<{ 
     if (platform === "linkedin") links.push({ href: `https://www.linkedin.com/feed/update/${externalId}/`, label: "LinkedIn", platform });
     if (platform === "youtube") links.push({ href: `https://youtu.be/${externalId}`, label: "YouTube", platform });
     if (platform === "threads" && externalId.startsWith("http")) links.push({ href: externalId, label: "Threads", platform });
+    if (platform === "google_business" && externalId.startsWith("http")) links.push({ href: externalId, label: "Google Business", platform });
     if (platform === "pinterest") links.push({ href: `https://www.pinterest.com/pin/${externalId}/`, label: "Pinterest", platform });
   }
   return links;

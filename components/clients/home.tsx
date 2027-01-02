@@ -8,7 +8,7 @@ import { AddPanel, ClientPanel, MINE } from "@/components/clients/panel";
 import { api } from "@/components/flows/ui";
 import { PlatformIcon, type PlatformId } from "@/components/platform-icon";
 
-const NOTICES: Record<string, string> = { connected: "Account connected.", denied: "The connection was cancelled.", no_channel: "That Google account has no YouTube channel.", not_configured: "This platform is not switched on yet.", invalid: "The connection timed out. Please try again.", failed: "The connection failed. Please try again." };
+const NOTICES: Record<string, string> = { connected: "Account connected.", denied: "The connection was cancelled.", no_locations: "That Google account has no business profile.", no_channel: "That Google account has no YouTube channel.", not_configured: "This platform is not switched on yet.", invalid: "The connection timed out. Please try again.", failed: "The connection failed. Please try again." };
 
 export default function ClientsHome() {
   const d = useClientList();
@@ -18,7 +18,7 @@ export default function ClientsHome() {
   const [note, setNote] = useState("");
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
-    const k = ["youtube", "tiktok", "pinterest", "linkedin", "threads"].map((x) => p.get(x)).find(Boolean), why = p.get("reason"), who = p.get("client");
+    const k = ["youtube", "tiktok", "pinterest", "linkedin", "threads", "google_business"].map((x) => p.get(x)).find(Boolean), why = p.get("reason"), who = p.get("client");
     queueMicrotask(() => { if (k) setNote(`${NOTICES[k] ?? k}${why ? ` (${why})` : ""}`); if (who) setOpen(who); });
   }, []);
   const broken = d.clients.filter((c) => c.broken.length);
@@ -34,7 +34,7 @@ export default function ClientsHome() {
 
       <div className="cl-bar mb-4">
         <input className="fx-in" type="search" aria-label="Find a client" value={q} placeholder="Find a client" onChange={(e) => setQ(e.target.value)} />
-        <span className="fx-pick cl-pick"><span>{only ? `Missing ${LABEL[only]}` : "Everyone"}</span><select aria-label="Show" value={only} onChange={(e) => setOnly(e.target.value)}><option value="">Everyone</option>{["youtube", "tiktok", "linkedin", "pinterest", "threads", "telegram", "facebook"].map((p) => <option key={p} value={p}>Missing {LABEL[p]}</option>)}</select></span>
+        <span className="fx-pick cl-pick"><span>{only ? `Missing ${LABEL[only]}` : "Everyone"}</span><select aria-label="Show" value={only} onChange={(e) => setOnly(e.target.value)}><option value="">Everyone</option>{["youtube", "tiktok", "linkedin", "pinterest", "threads", "google_business", "telegram", "facebook"].map((p) => <option key={p} value={p}>Missing {LABEL[p]}</option>)}</select></span>
         <span className="flex-1" /><button type="button" className="fx-btn fx-desk" onClick={() => setOpen("new")}><Plus />Add a client</button><button type="button" className="fx-btn fx-fab" onClick={() => setOpen("new")}><Plus />Add a client</button>
       </div>
 
@@ -56,9 +56,9 @@ export default function ClientsHome() {
 
       <div className="cl-two mt-5">
         {d.loose.length > 0 && <section className="fx-card p-5"><h2>Whose are these?</h2><p className="fx-g mt-1">Connected, but not under a client yet.</p>{d.loose.map((x) => <Loose key={x.id} x={x} clients={d.clients} done={() => { setNote("Saved. It now shows under that client."); d.reload(); }} />)}</section>}
-        <section className="fx-card p-5"><h2>Connect an account yourself</h2><p className="fx-g mt-1">For accounts you already manage and can sign in to.</p><div className="cl-self mt-3">{MINE.map((p) => <a key={p} href={`/api/connect/${p}/start`}><PlatformIcon id={p} size={19} />{LABEL[p]}</a>)}</div></section>
+        <section className="fx-card p-5"><h2>Connect an account yourself</h2><p className="fx-g mt-1">For accounts you already manage and can sign in to.</p><div className="cl-self mt-3">{MINE.map((p) => <a key={p} href={`/api/connect/${p.replace("_", "-")}/start`}><PlatformIcon id={p} size={19} />{LABEL[p]}</a>)}</div></section>
       </div>
-      {test && <section className="fx-card mt-5 p-5"><h2>Review Test Client</h2><p className="fx-g mt-1">This test client holds no real customer data. Connect each platform with the test account. You will see that platform’s own permission screen, and the account then appears on this page.</p><div className="cl-self mt-3"><a href="/api/facebook/connect"><PlatformIcon id="facebook" size={19} />Facebook and Instagram</a>{MINE.map((p) => <a key={p} href={`/api/connect/${p}/start?link=${token}`}><PlatformIcon id={p} size={19} />{LABEL[p]}</a>)}</div></section>}
+      {test && <section className="fx-card mt-5 p-5"><h2>Review Test Client</h2><p className="fx-g mt-1">This test client holds no real customer data. Connect each platform with the test account. You will see that platform’s own permission screen, and the account then appears on this page.</p><div className="cl-self mt-3"><a href="/api/facebook/connect"><PlatformIcon id="facebook" size={19} />Facebook and Instagram</a>{MINE.map((p) => <a key={p} href={`/api/connect/${p.replace("_", "-")}/start?link=${token}`}><PlatformIcon id={p} size={19} />{LABEL[p]}</a>)}</div></section>}
 
       {open === "new" && <AddPanel links={d.links} reload={d.reload} close={() => setOpen("")} />}
       {chosen && <ClientPanel key={chosen.id} c={chosen} links={d.links} reload={d.reload} close={() => setOpen("")} />}

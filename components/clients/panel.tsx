@@ -10,7 +10,7 @@ import { PlatformIcon, type PlatformId } from "@/components/platform-icon";
 import { writeClient } from "@/lib/client-selection";
 
 /** Platforms a person can sign in to through a connect link. */
-export const MINE: PlatformId[] = ["youtube", "tiktok", "linkedin", "pinterest", "threads"];
+export const MINE: PlatformId[] = ["youtube", "tiktok", "linkedin", "pinterest", "threads", "google_business"];
 const day = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
 
 function Sheet({ label, close, children }: { label: string; close: () => void; children: React.ReactNode }) {
@@ -43,7 +43,7 @@ export function ClientPanel({ c, links, reload, close }: { c: Client; links: Con
   const link = made ?? links.find((l) => l.instagramAccountId === c.id && Date.parse(l.expiresAt) > now) ?? null;
   const name = c.title;
   const make = async () => { setBusy(true); setErr(""); try { const l = await api<ConnectLink>("/api/connect-links", { body: { clientName: name.slice(0, 80), instagramAccountId: c.id } }); setMade(l); return l; } catch (e) { setErr(e instanceof Error ? e.message : "Could not make the link"); return null; } finally { setBusy(false); } };
-  const self = async (p: string) => { const l = link ?? (await make()); if (l) window.location.assign(`/api/connect/${p}/start?link=${l.url.split("/").pop()}`); };
+  const self = async (p: string) => { const l = link ?? (await make()); if (l) window.location.assign(`/api/connect/${p.replace("_", "-")}/start?link=${l.url.split("/").pop()}`); };
   const go = (to: string) => { writeClient(c.id); router.push(to); };
   const meta = c.broken.some((s) => s.id === "instagram" || s.id === "facebook"), gaps = c.spots.filter((s) => s.state === "none" && MINE.includes(s.id));
 

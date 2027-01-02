@@ -2,8 +2,9 @@ import { z } from "zod";
 import { Prisma } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/db/client";
 import { tiktokSettingsProblem } from "@/lib/connect/tiktok";
-import { cleanSettings, platformSettingsSchema, settingsProblem, type PlatformSettings } from "@/lib/schedule/platform-settings";
+import { captionFor, cleanSettings, platformSettingsSchema, settingsProblem, type PlatformSettings } from "@/lib/schedule/platform-settings";
 import type { SchedulePlatform } from "@/lib/schedule/media-fit";
+import { hasPhone } from "@/lib/schedule/media-fit";
 import { POSTABLE } from "@/components/schedule/types";
 import { groupScheduleClients, selectionBelongsToClient } from "@/lib/schedule/client-groups";
 import { readDriveVideoUrl } from "@/lib/schedule/drive-link";
@@ -101,6 +102,13 @@ export async function checkPost(input: PostInput, workspaceId: string): Promise<
     if (isVideo && !input.videoUrl) return fail("Upload a video first");
     if (conns.some((c) => c.platform === "youtube" || c.platform === "tiktok") && !isVideo) return fail("YouTube and TikTok need a video");
     if (conns.some((c) => c.platform === "telegram") && isVideo) return fail("Telegram takes text or images for now; untick it to post this video");
+    if (conns.some((c) => c.platform === "google_business") && isVideo) return fail("Google Business takes words and a picture, not video; untick it to post this video");
+    if (conns.some((c) => c.platform === "google_business")) {
+      const words = captionFor(input.caption, settings, "google_business");
+      if (!words.trim()) return fail("Google Business needs the words");
+      if (words.length > 1500) return fail("Google Business takes up to 1,500 characters. Write a shorter version for it");
+      if (hasPhone(words)) return fail("Google does not accept phone numbers in an update. Write a version without the number for Google Business");
+    }
     if (conns.some((c) => c.platform === "tiktok")) {
       const problem = tiktokSettingsProblem(input.tiktokSettings);
       if (problem) return fail(problem);
@@ -109,7 +117,7 @@ export async function checkPost(input: PostInput, workspaceId: string): Promise<
     const extrasProblem = settingsProblem(settings, { platforms: every, images: input.mediaAssetIds.length, isVideo });
     if (extrasProblem) return fail(extrasProblem);
     if (input.repeatEveryDays && input.repeatUntil && input.scheduledAt && new Date(input.repeatUntil) <= new Date(input.scheduledAt)) return fail("The repeat end date must be after the first post");
-    const textOnly = input.platforms.length === 0 && conns.every((c) => ["linkedin", "telegram", "threads"].includes(c.platform));
+    const textOnly = input.platforms.length === 0 && conns.every((c) => ["linkedin", "telegram", "threads", "google_business"].includes(c.platform));
     if (conns.some((c) => c.platform === "pinterest") && !isVideo && !input.mediaAssetIds.length) return fail("Pinterest needs an image or a video");
     if (!isVideo && !input.mediaAssetIds.length && !(textOnly && input.caption.trim())) return fail(textOnly ? "Write the post text" : "Add at least one image");
   }

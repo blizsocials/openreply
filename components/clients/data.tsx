@@ -13,8 +13,8 @@ export type Spot = { id: PlatformId; state: State; who: string };
 export type Client = Account & { title: string; picture: string | null; followers: number | null; spots: Spot[]; on: number; broken: Spot[] };
 type Health = { clients: { id: string; picture: string | null; followers: number | null; instagram: State; facebook: State; facebookName: string | null }[]; connections: { id: string; state: State }[] };
 
-export const PLATFORMS: PlatformId[] = ["instagram", "facebook", "youtube", "tiktok", "linkedin", "pinterest", "threads", "telegram"];
-export const LABEL: Record<string, string> = { instagram: "Instagram", facebook: "Facebook", youtube: "YouTube", tiktok: "TikTok", linkedin: "LinkedIn", pinterest: "Pinterest", threads: "Threads", telegram: "Telegram", whatsapp: "WhatsApp" };
+export const PLATFORMS: PlatformId[] = ["instagram", "facebook", "youtube", "tiktok", "linkedin", "pinterest", "threads", "google_business", "telegram"];
+export const LABEL: Record<string, string> = { instagram: "Instagram", facebook: "Facebook", youtube: "YouTube", tiktok: "TikTok", linkedin: "LinkedIn", pinterest: "Pinterest", threads: "Threads", telegram: "Telegram", google_business: "Google Business", whatsapp: "WhatsApp" };
 /** Instagram names are often stuffed with search words. Keep the brand, drop the rest. */
 const clean = (s: string) => { const t = s.split(/\s*[|•·]\s*|\s+[-–—]\s+/)[0].trim() || s; return t.replace(/\b[A-Z]{5,}\b/g, (w) => w[0] + w.slice(1).toLowerCase()); };
 const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");

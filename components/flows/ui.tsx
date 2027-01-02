@@ -7,7 +7,7 @@ import type { Out } from "@/lib/flows/decide";
 import "./flows.css";
 
 export type Net = PlatformId | "google";
-export const NAMES: Record<Net, string> = { instagram: "Instagram", facebook: "Facebook", whatsapp: "WhatsApp", telegram: "Telegram", youtube: "YouTube", linkedin: "LinkedIn", threads: "Threads", tiktok: "TikTok", x: "X", pinterest: "Pinterest", snapchat: "Snapchat", google: "Google" };
+export const NAMES: Record<Net, string> = { instagram: "Instagram", facebook: "Facebook", whatsapp: "WhatsApp", telegram: "Telegram", youtube: "YouTube", linkedin: "LinkedIn", threads: "Threads", tiktok: "TikTok", x: "X", pinterest: "Pinterest", snapchat: "Snapchat", google: "Google", google_business: "Google Business" };
 
 export async function api<T>(url: string, init?: { method?: string; body?: unknown }): Promise<T> {
   const r = await fetch(url, { cache: "no-store", method: init?.method ?? (init?.body === undefined ? "GET" : "POST"), ...(init?.body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(init.body) }) });

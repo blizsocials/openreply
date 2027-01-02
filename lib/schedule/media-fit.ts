@@ -4,7 +4,7 @@
  * and covered by tests.
  */
 
-export type SchedulePlatform = "instagram" | "facebook" | "youtube" | "tiktok" | "linkedin" | "threads" | "telegram" | "pinterest";
+export type SchedulePlatform = "instagram" | "facebook" | "youtube" | "tiktok" | "linkedin" | "threads" | "telegram" | "pinterest" | "google_business";
 
 export type VideoFacts = { seconds: number | null; width: number; height: number; bytes: number };
 
@@ -69,7 +69,11 @@ export const CAPTION_LIMIT: Record<SchedulePlatform, number> = {
   telegram: 4096,
   // A Pin's description.
   pinterest: 500,
+  google_business: 1500,
 };
+
+/** Google turns down an update that has a phone number in its words. */
+export const hasPhone = (t: string) => /(?:\+?\d[\s().-]?){10,}/.test(t);
 
 const ok = (label: string, detail = ""): Fit => ({ state: "ok", label, detail });
 const warn = (label: string, detail: string): Fit => ({ state: "warn", label, detail });
@@ -148,6 +152,12 @@ export function fitFor(platform: SchedulePlatform, m: MediaFacts, format: "POST"
       }
       if (tooLong) return captionWarn!;
       return ok(m.kind === "VIDEO" ? "Video Pin" : m.kind === "CAROUSEL" ? `Carousel Pin of ${m.images}` : "Image Pin", m.kind === "IMAGE" ? "Tall 2:3 images get the most room on Pinterest." : "");
+    }
+    case "google_business": {
+      if (m.kind === "VIDEO") return block("Picture or words only", "Google Business updates take words and one picture, not video.");
+      if (!m.captionLength) return block("Write the post", "Google Business needs the words.");
+      if (tooLong) return block("Too long", "Google Business takes up to 1,500 characters. Write a shorter version for it.");
+      return m.kind === "CAROUSEL" ? warn("First picture only", "Google Business takes one picture, so it gets the first.") : ok(m.kind === "TEXT" ? "Update" : "Update with a picture", "Leave phone numbers out of the words. Google turns those down.");
     }
     case "threads": {
       if (m.kind === "TEXT" && !m.captionLength) return block("Write the post", "Threads needs the post text.");
