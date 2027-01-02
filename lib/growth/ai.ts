@@ -34,6 +34,9 @@ export function nextAllowance(now = new Date()): number {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/Los_Angeles", hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(now).map((x) => [x.type, Number(x.value)]));
   return now.getTime() + 86_400_000 - (((p.hour % 24) * 60 + p.minute) * 60 + p.second) * 1000;
 }
+let lastTrail: string[] = [];
+/** What every model said the last time none of them answered, for the team. */
+export const aiTrail = () => lastTrail;
 const at = (t: number) => new Date(t).toLocaleTimeString("en-GB", { hour: "numeric", hour12: true, timeZone: "Africa/Lagos" });
 
 export async function generate(prompt: string, opts: { temperature?: number; json?: boolean; fast?: boolean; bulk?: boolean; timeoutMs?: number; deadlineMs?: number } = {}) {
@@ -45,6 +48,7 @@ export async function generate(prompt: string, opts: { temperature?: number; jso
   const quick = deadline <= 30_000; // a customer is waiting: every model gets a turn before the time is up
   const all = modelsFor(opts), awake = all.filter((m) => (resting.get(m) ?? 0) < Date.now());
   let slow = false, spent = 0, refused = "";
+  const trail: string[] = [], note = (m: string, what: string) => void trail.push(`${m}: ${what} at ${Math.round((Date.now() - started) / 1000)}s`);
   // Twice round: what was busy a moment ago often answers the second time.
   for (const [i, model] of [...(awake.length ? awake : all), ...awake].entries()) {
     if (left() < 4000) break;
@@ -52,7 +56,7 @@ export async function generate(prompt: string, opts: { temperature?: number; jso
     if (i && i >= awake.length) await new Promise((r) => setTimeout(r, Math.min(2500, Math.max(0, left() - 4000))));
     let r: Response;
     try { r = await call(model); } catch {
-      slow = true;
+      note(model, "no answer"); slow = true;
       // Somebody is waiting for this one, so for the next minute a slow model is not asked first again.
       if (quick && awake.length > 1) resting.set(model, Date.now() + 60_000);
       continue;
@@ -64,12 +68,15 @@ export async function generate(prompt: string, opts: { temperature?: number; jso
       // Ranges read as "2 to 3"; any other long dash becomes a comma that sits where a comma should.
       return text.replace(/(\d)\s*[\u2013\u2014]\s*(?=\d)/g, "$1 to ").replace(/\s*[\u2013\u2014]\s*/g, ", ").trim();
     }
+    note(model, `${r.status} ${(d.error?.message ?? "").replace(/\s+/g, " ").slice(0, 140)}`);
     if (r.status === 429) { const day = /per ?day/i.test(JSON.stringify(d.error ?? {})); if (day) spent++; resting.set(model, day ? nextAllowance() : Date.now() + 20_000); continue; }
     // A model that is retired or not open to us is skipped for the day.
     if (r.status === 404 || r.status === 403) { resting.set(model, nextAllowance()); refused = d.error?.message ?? ""; continue; }
     if (r.status >= 500) continue;
     throw new Error(d.error?.message ?? `AI request failed (${r.status})`);
   }
+  for (const m of all) { const t = resting.get(m) ?? 0; if (t > Date.now() && !trail.some((x) => x.startsWith(`${m}:`))) trail.push(`${m}: resting until ${new Date(t).toISOString().slice(11, 19)}`); }
+  lastTrail = trail; console.warn("AI gave no answer", trail.join(" | "));
   if (spent && all.every((m) => (resting.get(m) ?? 0) > Date.now() + 60_000)) throw new Error(`Today's free AI allowance is used up. It starts again at ${at(nextAllowance())}.`);
   if (refused && !slow && !spent) throw new Error(refused);
   throw new Error(slow ? "The AI took too long to answer. Try again." : "The AI is busy right now. Try again in a minute.");
