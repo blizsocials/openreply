@@ -54,10 +54,21 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const workspaceId = await getCurrentWorkspaceId();
   if (!workspaceId) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
   const { id } = await params;
-  const answers = ((await request.json().catch(() => null)) as { live?: Record<string, boolean> } | null)?.live ?? {};
+  const body = (await request.json().catch(() => null)) as {
+    live?: Record<string, boolean>;
+    reviewedDestinations?: boolean;
+    confirmedTimely?: boolean;
+  } | null;
+  if (body?.reviewedDestinations !== true || body?.confirmedTimely !== true) {
+    return NextResponse.json({ success: false, error: "Review every destination and confirm this post is still timely before retrying" }, { status: 400 });
+  }
+  const answers = body.live ?? {};
   const now = await prisma.scheduledPost.findFirst({ where: { id, workspaceId, status: "FAILED" }, select: { externalPostIds: true, updatedAt: true } });
   if (!now) return NextResponse.json({ success: false, error: "Only failed posts can be retried" }, { status: 409 });
   const ids = { ...((now.externalPostIds as Ids | null) ?? {}) };
+  if (unsureKeys(ids).some((key) => typeof answers[key] !== "boolean")) {
+    return NextResponse.json({ success: false, error: "Confirm whether each uncertain destination is already live" }, { status: 400 });
+  }
   for (const key of unsureKeys(ids)) {
     if (typeof answers[key] !== "boolean") continue;
     delete ids[noteKey(key)];
@@ -109,3 +120,5 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   const post = await prisma.scheduledPost.findUnique({ where: { id } });
   return NextResponse.json({ success: true, data: post });
 }
+
+
