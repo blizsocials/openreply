@@ -84,7 +84,7 @@ export async function generate(prompt: string, opts: { temperature?: number; jso
 
   function call(model: string) {
     // No single model may use up the time the others need.
-    const wait = Math.max(3000, Math.min(opts.timeoutMs ?? 30_000, left(), quick ? Math.max(5000, left() * 0.36) : Math.max(12_000, left() * 0.6)));
+    const wait = Math.round(Math.max(3000, Math.min(opts.timeoutMs ?? 30_000, left(), quick ? Math.max(5000, left() * 0.36) : Math.max(12_000, left() * 0.6)))); // whole milliseconds only: a fraction is refused, and the model is never asked
     return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": key as string },
